@@ -975,15 +975,15 @@ function renderConnected(): void {
 }
 // Terms ticked with no account yet, the button says plainly that it goes on as a guest.
 // The label types itself: what differs from the old text is erased, then the new tail is typed in.
-let labelTimer = 0;
+const labelTimers = new WeakMap<HTMLElement, number>();
 function typeLabel(el: HTMLElement, to: string): void {
-  clearTimeout(labelTimer);
+  clearTimeout(labelTimers.get(el));
   if (motionOff()) { el.textContent = to; return; }
   const step = (): void => {
     const cur = el.textContent ?? '';
     if (cur === to) return;
     el.textContent = to.startsWith(cur) ? to.slice(0, cur.length + 1) : cur.slice(0, -1);
-    labelTimer = window.setTimeout(step, to.startsWith(cur) ? 38 : 22);
+    labelTimers.set(el, window.setTimeout(step, to.startsWith(cur) ? 38 : 22));
   };
   step();
 }
@@ -991,7 +991,14 @@ function syncAccountNext(): void {
   accountNext.disabled = !termsBox.checked;
   typeLabel($('#obAccountNextLabel'), termsBox.checked && !user ? 'Continue as Guest' : 'Continue');
 }
-$('#obSignInLink').onclick = () => $<HTMLButtonElement>('[data-signin]', onboardSignin).focus();
+// The GitHub/Google buttons both create and sign in, so the link only flips the wording between the two.
+let signInMode = false;
+$('#obSignInLink').onclick = () => {
+  signInMode = !signInMode;
+  typeLabel($('#accountHeading'), signInMode ? 'Sign in with your account' : 'Create an account');
+  $('#obModeAsk').textContent = signInMode ? "Don't have an account?" : 'Already have an account?';
+  $('#obSignInLink').textContent = signInMode ? 'Create one' : 'Sign in';
+};
 termsBox.onchange = syncAccountNext;
 $$<HTMLAnchorElement>('.ob-terms a').forEach(a => a.onclick = e => { e.preventDefault(); background(api.sys.openExternal(a.href)); });
 // Both ways on need the box ticked, with or without an account. Leaving mid sign-in drops that sign-in.
