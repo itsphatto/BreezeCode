@@ -443,6 +443,8 @@ const MENUS: Menu[] = [
     name: 'Terminal', items: [
       { label: 'New Terminal', act: 'term.new', key: 'Ctrl+Shift+`' },
       { label: 'New Terminal Window', act: 'term.newWindow' },
+      { label: 'New SSH Terminal', act: 'remote.menu' },
+      { label: 'Forward a Port', act: 'ports.open' },
       { label: 'Toggle Terminal', act: 'term.toggle', key: 'Ctrl+`' },
       { sep: true },
       { label: 'Clear Terminal', act: 'term.clear' },

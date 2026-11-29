@@ -1,6 +1,6 @@
 /* ================= Settings ================= */
 // One pop-up for everything: the gear opens it (in the IDE and on Home) and turns while it is open.
-type SettingsTab = 'general' | 'appearance' | 'controls' | 'agents' | 'misc' | 'discord' | 'help' | 'dev';
+type SettingsTab = 'general' | 'appearance' | 'controls' | 'agents' | 'ssh' | 'misc' | 'discord' | 'help' | 'dev';
 // The controller Discord puts beside a game's elapsed time (Lucide's gamepad-2), for the Discord tab's preview.
 // The same language art main.js hands Discord, so the preview shows what friends see.
 const DC_ICON_URL = 'https://raw.githubusercontent.com/leonardssh/vscord/main/assets/icons/';
@@ -10,6 +10,7 @@ const SETTINGS_TABS: [SettingsTab, string, string][] = [
   ['appearance', 'Appearance', 'palette'],
   ['controls', 'Controls', 'keyboard'],
   ['agents', 'Agents', 'terminal'],
+  ['ssh', 'SSH', 'globe'],
   ['discord', 'Discord', 'discord'],
   ['help', 'Help & About', 'info'],
   ['misc', 'Miscellaneous', 'more'],
@@ -1070,6 +1071,7 @@ function settingsBody(tab: SettingsTab): string {
         ${settingRow('Auto-relay', 'A request one agent makes of another is sent on its own. Off, each waits for Send.', switchHtml('sAutoRelay', relayQueue.auto, 'Auto-relay'))}
         ${agents.some(a => a.found) ? `<h5>Usage</h5><div class="usage-list" id="sUsage">${usageHtml(usageAgents())}</div>` : ''}`;
     }
+    case 'ssh': return sshSettingsHtml();
     case 'misc': return `<h4>Miscellaneous</h4>
       <h5>Vibe Code Mode</h5>
       ${settingRow('Vibe Code Mode', 'Play your feed while agents work.', switchHtml('sVibe', appState.vibeArmed, 'Vibe Code Mode'))}
@@ -1199,6 +1201,7 @@ document.addEventListener('pointerdown', e => {
 // The side tab, top to bottom: who you are, a search box, then the sections in groups.
 const SETTINGS_GROUPS: [string, SettingsTab[]][] = [
   ['', ['general', 'appearance', 'controls', 'agents']],
+  ['Remote', ['ssh']],
   ['Apps', ['discord', 'misc']],
   ['Support', ['help', 'dev']],
 ];
@@ -1505,6 +1508,7 @@ function bindSettings(m: HTMLElement, slide = false): void {
   const layoutSwitch = (id: string, act: string) => on(id, () => { run(act); refreshSettings(); });
   const seg = (id: string, fn: (v: string) => void) => $$(`#${id} button`, pane).forEach(b => b.onclick = () => fn(b.dataset.v ?? ''));
 
+  if (settingsTab === 'ssh') bindSshSettings(pane);
   // General
   seg('sPower', v => { if (v !== powerInfo.mode) setPowerMode(v as PowerMode); });
   seg('sAutoSave', v => { const m = AUTO_SAVE_MODES.find(x => x === v); if (m && m !== autoSave) { setAutoSave(m); refreshSettings(); } });

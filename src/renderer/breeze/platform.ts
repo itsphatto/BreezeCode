@@ -292,6 +292,13 @@ function demoAgentTasks(): BreezeApi['agentTask'] {
 }
 
 function demoApi(): BreezeApi {
+  let demoSshHosts: SshHost[] = [];
+  const demoSsh = {
+    key: false,
+    local: { supported: true, state: 'missing', startType: null, admin: true, user: 'you', hasKey: false, busy: null, installing: false } as SshLocalState,
+    hostCbs: [] as ((l: SshHost[]) => void)[], stateCbs: [] as ((s: SshLocalState) => void)[], doneCbs: [] as ((r: SshLocalDone) => void)[],
+    set(p: Partial<SshLocalState>) { this.local = { ...this.local, ...p }; for (const cb of this.stateCbs) cb({ ...this.local }); },
+  };
   const files = new Map(Object.entries(DEMO_FILES));
   const binary = new Set(['assets/beans.jpg']);
   const dirs = new Set(['assets']);
@@ -451,6 +458,64 @@ function demoApi(): BreezeApi {
       onExit() { return () => { }; },
     },
     run: { file() { return Promise.resolve({ error: 'Programs run only in the Breeze desktop app (npm start).' }); } },
+    // Hosts are kept for the page's life so Settings → SSH can be tried; nothing connects in the browser.
+    ssh: {
+      async hosts() { return demoSshHosts.map(h => ({ ...h })); },
+      async saveHost(h) {
+        if (!h.name?.trim() || !h.host?.trim()) return { error: 'Give the host a name and a host' };
+        const host: SshHost = { id: h.id || Math.random().toString(16).slice(2, 18).padEnd(16, '0'), name: h.name.trim(), user: h.user?.trim() ?? '', host: h.host.trim(), port: Number(h.port) || 22, identity: h.identity ?? '' };
+        demoSshHosts = [...demoSshHosts.filter(x => x.id !== host.id), host];
+        return { hosts: demoSshHosts };
+      },
+      async removeHost(id) { demoSshHosts = demoSshHosts.filter(h => h.id !== id); return demoSshHosts; },
+      async pickIdentity() { return null; },
+      async connect() { return { error: 'SSH runs only in the Breeze desktop app (npm start).' }; },
+      async answer() { /* nothing asks in the browser */ },
+      async forward() { return { error: 'Port forwarding runs only in the Breeze desktop app (npm start).' }; },
+      async tunnels() { return []; },
+      async stopTunnel() { return []; },
+      onAsk() { return () => { }; },
+      onTunnels() { return () => { }; },
+      // Set-up in the browser: a pretend key and a pretend Windows PC, so every state of Settings → SSH can be seen.
+      async keyInfo(create) { return create || demoSsh.key ? (demoSsh.key = true, { publicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGJyZWV6ZS1kZW1vLWtleS1vbmx5LW5vdC1yZWFsLWF0LWFsbA breeze-code', keyPath: '~/.ssh/breeze_ed25519' }) : {}; },
+      async useKey(id) {
+        demoSsh.key = true;
+        demoSshHosts = demoSshHosts.map(h => (h.id === id ? { ...h, identity: '~/.ssh/breeze_ed25519' } : h));
+        return { hosts: demoSshHosts };
+      },
+      async setupKey(id) {
+        await wait(900);
+        demoSsh.key = true;
+        demoSshHosts = demoSshHosts.map(h => (h.id === id ? { ...h, identity: '~/.ssh/breeze_ed25519' } : h));
+        return { ok: true, hosts: demoSshHosts };
+      },
+      async local() { return { ...demoSsh.local }; },
+      async localSetup() {
+        if (demoSsh.local.busy) return { error: 'Set-up is already running' };
+        const fresh = demoSsh.local.state === 'missing';
+        demoSsh.set({ busy: 'setup', installing: fresh });
+        setTimeout(() => {
+          demoSsh.key = true;
+          const pc: SshHost = { id: 'f0f0f0f0f0f0f0f0', name: 'This PC', user: 'you', host: '127.0.0.1', port: 22, identity: '~/.ssh/breeze_ed25519' };
+          demoSshHosts = [...demoSshHosts.filter(h => h.id !== pc.id), pc];
+          for (const cb of demoSsh.hostCbs) cb(demoSshHosts);
+          demoSsh.set({ busy: null, installing: false, state: 'working', hasKey: true });
+          for (const cb of demoSsh.doneCbs) cb({ action: 'setup', ok: true, freshInstall: fresh, firewallNote: !fresh, verified: true });
+        }, 2500);
+        return { started: true };
+      },
+      async localOff() {
+        demoSsh.set({ busy: 'off' });
+        setTimeout(() => {
+          demoSsh.set({ busy: null, state: 'off' });
+          for (const cb of demoSsh.doneCbs) cb({ action: 'off', ok: true });
+        }, 1200);
+        return { started: true };
+      },
+      onHosts(cb) { demoSsh.hostCbs.push(cb); return () => { }; },
+      onLocalState(cb) { demoSsh.stateCbs.push(cb); return () => { }; },
+      onLocalDone(cb) { demoSsh.doneCbs.push(cb); return () => { }; },
+    },
     update: { get: () => Promise.resolve({ state: 'idle' }), download: () => Promise.resolve(), install: () => Promise.resolve(), onState: () => () => {} },
     sys: {
       async detect() {

@@ -5500,6 +5500,268 @@ body.preview-full #winControls {
   color: var(--text);
 }
 
+/* ---------- Panel tabs (Terminal, Ports) and the terminal list beside the output (ssh.ts, terminal.ts) ---------- */
+.panel-tabs {
+  display: flex;
+  align-items: stretch;
+  align-self: stretch;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.panel-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: none;
+  background: none;
+  color: var(--text-3);
+  font: 500 11.5px var(--font-ui);
+  cursor: pointer;
+  transition: color .15s ease;
+}
+
+.panel-tab:hover {
+  color: var(--text-2);
+}
+
+.panel-tab.on {
+  color: var(--text);
+}
+
+.panel-tab::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--blue);
+  transform: scaleX(0);
+  transition: transform .33s var(--spring);
+}
+
+.terminal.open .panel-tab.on::after {
+  transform: scaleX(1);
+}
+
+.panel-count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  display: inline-grid;
+  place-items: center;
+  background: var(--bg-3, var(--bg-2));
+  color: var(--text-2);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.term-main {
+  display: flex;
+  min-width: 0;
+}
+
+.term-main > .term-body {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The terminals, one per row down the right of the output, from two terminals on (one needs no list). */
+.term-tabs.term-list {
+  flex: none;
+  width: 170px;
+  contain: size; /* as tall as the output beside it, scrolling past that */
+  margin: 0;
+  padding: 6px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+
+.term-tabs.term-list.solo,
+.terminal:not(.open) .term-tabs.term-list {
+  display: none;
+}
+
+.term-list .term-tab {
+  --tab-h: 24px;
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  padding-left: 8px;
+  gap: 6px;
+}
+
+.term-tab-ico {
+  display: inline-flex;
+  flex: none;
+  opacity: .8;
+}
+
+.term-list .term-tab .term-tab-dot {
+  order: 3;
+}
+
+.term-list .term-tab .term-tab-close {
+  order: 4;
+}
+
+.term-list .term-tab.enter {
+  animation: termListEnter .33s var(--spring) both;
+}
+
+@keyframes termListEnter {
+  from { opacity: 0; transform: translateX(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+.term-list .term-tab.leaving {
+  width: 100% !important;
+  max-width: none !important;
+  height: 0;
+  margin: 0 !important;
+  transition: height .3s var(--spring), opacity .15s ease-out, transform .3s var(--spring) !important;
+}
+
+/* Ports: the output and the list make way for the table. */
+.ports-pane {
+  display: none;
+}
+
+.terminal.show-ports .term-body,
+.terminal.show-ports .term-tabs.term-list,
+.terminal.show-ports .term-only {
+  display: none;
+}
+
+.terminal.show-ports.open .ports-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  height: var(--term-h);
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  font: 12.5px var(--font-ui);
+  color: var(--text-2);
+}
+
+.ports-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.ports-row {
+  display: grid;
+  grid-template-columns: 90px minmax(140px, 1.2fr) minmax(100px, 1fr) 100px 96px;
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ports-row > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ports-headrow {
+  min-height: 28px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ports-port {
+  color: var(--text);
+  font-family: var(--font-code);
+}
+
+.ports-addr a {
+  color: var(--blue-text);
+  text-decoration: none;
+  font-family: var(--font-code);
+}
+
+.ports-addr a:hover {
+  text-decoration: underline;
+}
+
+.ports-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.ports-acts .icon-btn {
+  width: 24px;
+  height: 24px;
+}
+
+.ports-empty {
+  padding: 12px 14px;
+  color: var(--text-3);
+}
+
+.ports-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+}
+
+.ports-add-label {
+  color: var(--text-2);
+  font-weight: 500;
+  margin-right: 4px;
+}
+
+.ports-on {
+  color: var(--text-3);
+}
+
+.ports-add .input {
+  height: 28px;
+  width: 110px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.ports-add select.input {
+  width: auto;
+  min-width: 120px;
+}
+
+/* Beside the editor and in its own window the panel fills its column, so Ports does too. */
+.center.term-side > .terminal .term-main,
+body.term-popout > .terminal .term-main {
+  flex: 1;
+  min-height: 0;
+}
+
+.center.term-side > .terminal.show-ports .ports-pane,
+body.term-popout > .terminal.show-ports .ports-pane {
+  height: auto;
+}
+
+body.layout-animating .center.term-side > .terminal > .term-main {
+  min-width: calc(var(--term-w, 420px) - var(--gap, 6px) - 2px);
+}
+
 .term-out-pane {
   min-height: 0;
 }
@@ -6505,6 +6767,17 @@ button.chat-img-cap:focus-visible {
   color: var(--text-3);
   font-size: 12px;
 }
+
+/* The model the subagent runs on, which can differ from the main chat's picker below. */
+.sub-view-model {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.sub-view-model[hidden] { display: none; }
 
 .sub-live {
   display: flex;
@@ -7726,6 +7999,19 @@ textarea:not(:placeholder-shown) + .ph-rot {
 
 .sb:hover {
   color: var(--text);
+}
+
+/* The remote button at the far left of the status bar (ssh.ts): opens the remote menu in the search field. */
+.sb-remote {
+  padding: 0 10px;
+  background: color-mix(in srgb, var(--blue) 22%, transparent);
+  color: var(--text);
+  transition: background .15s ease;
+}
+
+.sb-remote:hover,
+.sb-remote.on {
+  background: color-mix(in srgb, var(--blue) 45%, transparent);
 }
 
 .sb.live {
@@ -16108,6 +16394,131 @@ body.layout-animating #previewPane {
   font-size: 12px;
 }
 
+/* Settings → SSH (ssh.ts): host rows' buttons, the host form, the forward bar, and ssh's question text. */
+.ssh-btns {
+  display: flex;
+  gap: 6px;
+}
+.ssh-form,
+.ssh-forward {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin: 8px 0 16px;
+}
+.ssh-forward {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+}
+.ssh-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.ssh-field .input {
+  padding: 6px 9px;
+  font-size: 12px;
+}
+.ssh-wide {
+  grid-column: 1 / -1;
+}
+.ssh-pick {
+  display: flex;
+  gap: 6px;
+}
+.ssh-pick .input {
+  flex: 1;
+}
+/* Set-up without a terminal: the paste field's note, a host's key sign-in result, the This PC card and its list of
+   changes, the key sign-in dialog's buttons, and the plain-language notes in the terminal and Ports tab. */
+.ssh-paste-note {
+  min-height: 18px;
+  margin: -4px 0 0;
+  font-size: 12px;
+}
+.ssh-err,
+.ssh-note.err {
+  color: var(--err-text);
+}
+.ssh-note {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+}
+.ssh-note.ok {
+  color: var(--success-text);
+}
+.ssh-warn {
+  color: var(--text-2);
+}
+.ssh-pc .set-row {
+  padding-bottom: 8px;
+}
+.ssh-btns .pill {
+  align-self: center;
+  margin-right: 4px;
+}
+.ssh-changes {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-1);
+}
+.ssh-changes .set-sub {
+  margin: 0;
+  font-size: 12px;
+}
+.ssh-changes ul {
+  margin: 6px 0 8px;
+  padding-left: 18px;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ssh-changes .row {
+  margin-top: 10px;
+}
+.ssh-key-acts {
+  gap: 6px;
+  margin-top: 12px;
+}
+.ssh-grow {
+  flex: 1;
+}
+.ports-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--err-text);
+  font-size: 12px;
+}
+.term-ssh-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+  color: var(--err-text);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+.ssh-prompt {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-2);
+  font-family: var(--font-code, monospace);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+}
+
 /* Sound level: a thin track filled blue up to the knob (--fill is set from the value). */
 .set-volume {
   display: flex;
@@ -22367,3 +22778,4 @@ body > .board-preview.full {
 :root[data-power="saver"] .cmd-body {
   transition-duration: 1ms !important;
 }
+

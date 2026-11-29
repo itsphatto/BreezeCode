@@ -34,11 +34,13 @@ interface PreviewHost {
 }
 
 const PREVIEW_FADE_WAIT = 3000;
+const PREVIEW_LOCAL_URL = /^http:\/\/127\.0\.0\.1:\d{1,5}\/$/;
 const previewViews: PreviewView[] = [];
 
 class PreviewView {
   running = false;
   path: string | null = null;
+  url: string | null = null;      // set instead of path while showing a local server (openUrl)
   inspecting = false;
   private stale = false;          // a reload waited for inspect mode to end
   private fadeGen = 0;
@@ -92,7 +94,7 @@ class PreviewView {
     if (!rootInfo) { toast('Open a folder first'); return; }
     const target = path ?? await this.host.target();
     if (!target) { toast('Add an index.html (or open an .html or .md file) to preview it'); return; }
-    this.path = target;
+    this.path = target; this.url = null;
     if (!this.running) sfx.play('launch');
     this.running = true;
     this.host.started?.();
@@ -100,7 +102,7 @@ class PreviewView {
     await this.reload();
   }
   stop(): void {
-    this.running = false; this.path = null;
+    this.running = false; this.path = null; this.url = null;
     this.render();
     if (this.wantFull && document.fullscreenElement) void document.exitFullscreen();
   }
@@ -115,8 +117,25 @@ class PreviewView {
   changed(paths: string[]): void {
     if (this.running && this.path && paths.some(p => p === this.path || PAGE_ASSET.test(p))) this.autoReload();
   }
+  // A server on this computer instead of a project page: a forwarded port (ssh.ts). Only http://127.0.0.1:<port>/,
+  // which breeze.html's frame-src allows; inspect and in-page edits stay off for it.
+  async openUrl(url: string): Promise<void> {
+    if (!PREVIEW_LOCAL_URL.test(url)) return;
+    if (this.inspecting) this.setInspect(false);
+    if (!this.running) sfx.play('launch');
+    this.path = null; this.url = url; this.running = true;
+    this.host.started?.();
+    this.render();
+    await this.reload();
+  }
   async reload(): Promise<void> {
     const path = this.path, { frame, urlText } = this.els;
+    if (this.running && this.url) {
+      const url = this.url;
+      urlText.textContent = url;
+      await this.fade(() => { frame.removeAttribute('srcdoc'); frame.src = url; });
+      return;
+    }
     if (!this.running || !path) return;
     this.stale = false;
     const url = await api.fs.previewUrl(path).catch(() => '');
@@ -193,6 +212,7 @@ class PreviewView {
   // posts the element under it; Breeze offers to edit it right in the page, show it in the source, or ask the agent
   // about it. A click or Escape in the page posts 'dismiss' (Breeze sees no clicks in there).
   message(d: { breezeInspector?: string; seq?: unknown; x?: unknown; y?: unknown; el?: InspectedEl; chain?: unknown; changes?: unknown } | null): void {
+    if (this.url) return; // a forwarded server's page is not Breeze's inspector: nothing it posts is listened to
     const kind = d?.breezeInspector, frame = this.els.frame;
     if (kind === 'hover-off') this.setInspect(false);
     else if (kind === 'dismiss') { if (this.menuSeq) closeMenu(); }

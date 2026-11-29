@@ -195,6 +195,17 @@ type AgentTaskMsg =
   | { type: 'run-start'; taskId: string; runId: number; mode: 'plan' | 'build'; agent: string; step: number | null }
   | { type: 'memory' };
 
+interface SshHost { id: string; name: string; user: string; host: string; port: number; identity: string }
+interface SshTunnel { id: number; hostId: string; hostName: string; localPort: number; remotePort: number; url: string; state: 'starting' | 'open' | 'failed'; error?: string }
+interface SshAsk { id: number; kind: 'confirm' | 'secret'; prompt: string; label: string }
+// This PC's SSH server (main sshsetup.ts), read without elevation. supported is false off Windows.
+interface SshLocalState {
+  supported: boolean; state?: 'missing' | 'off' | 'on' | 'working' | 'unknown';
+  startType?: 'auto' | 'manual' | 'disabled' | 'other' | null; admin?: boolean; user?: string; hasKey?: boolean;
+  busy?: 'setup' | 'off' | null; installing?: boolean;
+}
+interface SshLocalDone { action: 'setup' | 'off'; ok: boolean; cancelled?: boolean; message?: string; error?: string; freshInstall?: boolean; firewallNote?: boolean; verified?: boolean; note?: string }
+
 interface BreezeApi {
   version?: string;
   platform?: string;
@@ -305,6 +316,31 @@ interface BreezeApi {
     onExit(cb: (id: number, code: number | null) => void): () => void;
   };
   run: { file(rel: string): Promise<{ id?: number; cwd?: string; error?: string }>; };
+  // SSH through the system's ssh (main ssh.ts): saved hosts, terminal tabs, and forwards bound to 127.0.0.1.
+  ssh: {
+    hosts(): Promise<SshHost[]>;
+    saveHost(host: Partial<SshHost>): Promise<{ hosts?: SshHost[]; error?: string }>;
+    removeHost(id: string): Promise<SshHost[]>;
+    pickIdentity(): Promise<string | null>;
+    connect(id: string): Promise<{ id?: number; name?: string; error?: string }>;
+    answer(id: number, answer: string | null): Promise<void>;
+    forward(id: string, localPort: number, remotePort: number): Promise<{ tunnel?: SshTunnel; error?: string }>;
+    tunnels(): Promise<SshTunnel[]>;
+    stopTunnel(id: number): Promise<SshTunnel[]>;
+    onAsk(cb: (q: SshAsk) => void): () => void;
+    onTunnels(cb: (list: SshTunnel[]) => void): () => void;
+    // Breeze's own key (~/.ssh/breeze_ed25519): only its public line comes here; `create` makes it first.
+    keyInfo(create?: boolean): Promise<{ publicKey?: string; keyPath?: string; error?: string }>;
+    useKey(id: string): Promise<{ hosts?: SshHost[]; error?: string }>;
+    // Installs Breeze's key on the host (its password asked once), checks a key-only sign-in, then sets the host's key.
+    setupKey(id: string, kind: 'posix' | 'windows'): Promise<{ ok?: boolean; hosts?: SshHost[]; error?: string; rejected?: boolean }>;
+    local(): Promise<SshLocalState>;
+    localSetup(): Promise<{ started?: boolean; error?: string }>;
+    localOff(): Promise<{ started?: boolean; error?: string }>;
+    onHosts(cb: (list: SshHost[]) => void): () => void;
+    onLocalState(cb: (s: SshLocalState) => void): () => void;
+    onLocalDone(cb: (r: SshLocalDone) => void): () => void;
+  };
   update: { get(): Promise<UpdateState>; download(): Promise<void>; install(): Promise<void>; onState(cb: (s: UpdateState) => void): () => void; };
   sys: { detect(force?: boolean): Promise<Detection>; openExternal(url: string): Promise<void>; runCommand(cmd: string): Promise<boolean>; getPathForFile?(file: File): string; };
   live: { status(): Promise<LiveStatus>; start(): Promise<LiveStatus>; stop(): Promise<LiveStatus>; };

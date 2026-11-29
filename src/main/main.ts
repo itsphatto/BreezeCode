@@ -48,6 +48,9 @@ import { expandAbbr } from './emmet';
 import { markdownBody } from './markdown';
 import { DebugManager, killTree } from './debug';
 import { PowerService } from './power';
+import { AskpassBridge, TunnelManager, loadHosts, validHost, terminalArgs, sshProgram, MAX_HOSTS } from './ssh';
+import type { SshHost, AskRequest } from './ssh';
+import { LocalSetup, ensureBreezeKey, readBreezeKey, setUpKeySignIn, spawnRunner, withThisPc } from './sshsetup';
 import type { AppUpdater } from 'electron-updater';
 import type { Member } from './team';
 import type { AgentMode } from './antigravityAgentService';
@@ -1309,6 +1312,154 @@ handle('term:write', (_e, id, text) => {
   if (stdin?.writable) stdin.write(String(text));
 });
 
+/* ----- SSH: saved hosts, terminal tabs and port forwards (ssh.ts) ----- */
+// Hosts live in breeze-state.json and are checked again when read. The page names a host by id; its fields never
+// reach ssh without passing validHost. ssh's questions (host keys, passwords) come back through AskpassBridge and are
+// asked in the page (ssh:ask); answers are passed on, never kept.
+const sshHosts = (): SshHost[] => loadHosts(loadState().sshHosts);
+const sshHostById = (id: unknown): SshHost | undefined => sshHosts().find(h => h.id === id);
+let nextSshAsk = 1;
+const sshAsks = new Map<number, (answer: string | null) => void>();
+const SSH_ASK_WAIT = 3 * 60 * 1000;
+function askSshUser(q: AskRequest): Promise<string | null> {
+  if (!win || win.isDestroyed()) return Promise.resolve(null);
+  const id = nextSshAsk++;
+  return new Promise(res => {
+    const timer = setTimeout(() => { sshAsks.delete(id); res(null); }, SSH_ASK_WAIT);
+    sshAsks.set(id, a => { clearTimeout(timer); sshAsks.delete(id); res(a); });
+    if (win!.isMinimized()) win!.restore();
+    win!.focus();
+    win!.webContents.send('ssh:ask', { id, ...q });
+  });
+}
+const askpass = new AskpassBridge({
+  dir: path.join(app.getPath('userData'), 'ssh'),
+  exec: process.execPath,
+  helper: path.join(__dirname, 'sshaskpass.js'),
+  ask: askSshUser,
+});
+const tunnels = new TunnelManager({
+  spawn, program: sshProgram(),
+  env: label => askpass.env(label),
+  release: token => askpass.release(token),
+  changed: list => win?.webContents.send('ssh:tunnels', list),
+});
+handle('ssh:hosts', () => sshHosts());
+handle('ssh:saveHost', (_e, input) => {
+  const r = validHost(input);
+  if (!r.ok) return { error: r.error };
+  const list = sshHosts();
+  const at = list.findIndex(h => h.id === r.value.id);
+  if (at >= 0) list[at] = r.value;
+  else if (list.length >= MAX_HOSTS) return { error: `At most ${MAX_HOSTS} hosts` };
+  else list.push(r.value);
+  saveState({ sshHosts: list });
+  return { hosts: list };
+});
+handle('ssh:removeHost', (_e, id) => {
+  const list = sshHosts().filter(h => h.id !== id);
+  saveState({ sshHosts: list });
+  return list;
+});
+handle('ssh:pickIdentity', async () => {
+  const r = await dialog.showOpenDialog(win!, { title: 'Choose an identity file', defaultPath: path.join(os.homedir(), '.ssh'), properties: ['openFile', 'showHiddenFiles'] });
+  return r.canceled ? null : r.filePaths[0] ?? null;
+});
+// A terminal tab running ssh: its output and exit arrive as term:data and term:exit, like any command's.
+handle('ssh:connect', async (_e, hostId) => {
+  const h = sshHostById(hostId);
+  if (!h) return { error: 'That host is no longer saved' };
+  const { env, token } = await askpass.env(h.name);
+  const id = nextTermId++;
+  const child = spawn(sshProgram(), terminalArgs(h), { env: { ...process.env, ...env }, windowsHide: true, shell: false });
+  child.stdin.on('error', ignoreEpipe);
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
+  const send = (chunk: string) => win?.webContents.send('term:data', id, chunk);
+  child.stdout.on('data', send);
+  child.stderr.on('data', send);
+  child.on('error', err => send(`${err.message}\n`));
+  child.on('close', code => { askpass.release(token); terms.delete(id); win?.webContents.send('term:exit', id, code); });
+  terms.set(id, child);
+  return { id, name: h.name };
+});
+handle('ssh:answer', (_e, id, answer) => { sshAsks.get(id)?.(typeof answer === 'string' ? answer.slice(0, 4096) : null); });
+handle('ssh:forward', async (_e, hostId, localPort, remotePort) => {
+  const h = sshHostById(hostId);
+  if (!h) return { error: 'That host is no longer saved' };
+  return tunnels.start(h, localPort, remotePort);
+});
+handle('ssh:tunnels', () => tunnels.list());
+handle('ssh:stopTunnel', (_e, id) => tunnels.stop(id));
+
+/* ----- SSH set-up without a terminal (sshsetup.ts): Breeze's key, key sign-in on a host, and this PC ----- */
+// The page names a host by id and a server type from two words; nothing it sends reaches a command or a script.
+// Only the public half of Breeze's key ever comes back to the page.
+const setupRun = spawnRunner(spawn);
+const sshKeygen = () => sshProgram(process.platform, process.env, undefined, 'ssh-keygen');
+const sysExe = (...p: string[]) => path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', ...p);
+const localUser = (() => { try { return os.userInfo().username; } catch { return process.env.USERNAME ?? ''; } })();
+function saveHosts(list: SshHost[]): SshHost[] {
+  saveState({ sshHosts: list });
+  win?.webContents.send('ssh:hosts', list);
+  return list;
+}
+const localSsh = new LocalSetup({
+  platform: process.platform, run: setupRun, home: os.homedir(), user: localUser, baseEnv: process.env,
+  programs: { ssh: sshProgram(), keygen: sshKeygen(), powershell: sysExe('WindowsPowerShell', 'v1.0', 'powershell.exe'), whoami: sysExe('whoami.exe') },
+  askEnv: label => askpass.env(label), release: token => askpass.release(token),
+  saveThisPc: keyPath => {
+    const list = withThisPc(sshHosts(), localUser, keyPath);
+    if (list.length > MAX_HOSTS) throw new Error(`At most ${MAX_HOSTS} hosts`);
+    saveHosts(list);
+  },
+  changed: s => win?.webContents.send('ssh:localState', s),
+});
+// Breeze's public key (made first when `create` is true), for Copy public key.
+handle('ssh:keyInfo', async (_e, create) => {
+  if (create !== true) { const k = readBreezeKey(os.homedir()); return k ? { publicKey: k.publicKey, keyPath: k.keyPath } : {}; }
+  const k = await ensureBreezeKey({ home: os.homedir(), run: setupRun, keygen: sshKeygen() });
+  return k.ok ? { publicKey: k.publicKey, keyPath: k.keyPath } : { error: k.error };
+});
+// Use Breeze's key: the host's identity file becomes Breeze's key, nothing is installed anywhere.
+handle('ssh:useKey', async (_e, hostId) => {
+  const h = sshHostById(hostId);
+  if (!h) return { error: 'That host is no longer saved' };
+  const k = await ensureBreezeKey({ home: os.homedir(), run: setupRun, keygen: sshKeygen() });
+  if (!k.ok) return { error: k.error };
+  return { hosts: saveHosts(sshHosts().map(x => (x.id === h.id ? { ...x, identity: k.keyPath } : x))) };
+});
+const keySetups = new Set<string>();
+handle('ssh:setupKey', async (_e, hostId, kind) => {
+  const h = sshHostById(hostId);
+  if (!h) return { error: 'That host is no longer saved' };
+  if (kind !== 'posix' && kind !== 'windows') return { error: 'Choose the server type' };
+  if (keySetups.has(h.id)) return { error: 'Key sign-in is already being set up for this host' };
+  keySetups.add(h.id);
+  try {
+    const r = await setUpKeySignIn({ host: h, kind, run: setupRun, program: sshProgram(), keygen: sshKeygen(), home: os.homedir(), askEnv: label => askpass.env(label), release: token => askpass.release(token), baseEnv: process.env });
+    if (!r.ok) return { error: r.error, rejected: r.rejected ?? false };
+    // Only now, after a key-only sign-in worked, does the host's identity file change.
+    return { ok: true, hosts: saveHosts(sshHosts().map(x => (x.id === h.id ? { ...x, identity: r.identity } : x))) };
+  } finally { keySetups.delete(h.id); }
+});
+// This PC (Windows): the state is read unelevated; set up and turn off run in the background (an install can take
+// 15 minutes or more) and report through ssh:localDone, so closing Settings changes nothing.
+handle('ssh:local', () => localSsh.state());
+handle('ssh:localSetup', () => {
+  if (localSsh.busy) return { error: 'Set-up is already running' };
+  void localSsh.setup().then(r => win?.webContents.send('ssh:localDone', { action: 'setup', ...r }));
+  return { started: true };
+});
+handle('ssh:localOff', () => {
+  if (localSsh.busy) return { error: 'Set-up is already running' };
+  void localSsh.off().then(r => win?.webContents.send('ssh:localDone', { action: 'off', ...r }));
+  return { started: true };
+});
+// Every forward and pending question ends with the app.
+app.on('before-quit', () => { tunnels.stopAll(); for (const done of sshAsks.values()) done(null); });
+app.on('will-quit', () => { tunnels.stopAll(); askpass.close(); });
+
 /* ----- Terminal windows ----- */
 // Terminal → New Terminal Window: a window of its own with only a terminal in it (termwin.html). Each one keeps its
 // own folder (starting in the open project) and its own commands, which stop when it closes. Its page gets a
@@ -1630,6 +1781,7 @@ handle('term:complete', async (_e, word) => {
 function killAllTerms() {
   for (const c of terms.values()) killTree(c);
   terms.clear();
+  for (const done of sshAsks.values()) done(null); // nobody is left to answer ssh's questions
   killDebug(); // a reloaded or closed window has nobody left to drive the debug session, and the app may be exiting
   if (activeRun) { activeRun.cancel(); activeRun = null; }
 }
@@ -3141,7 +3293,7 @@ const effortArg = (effort: unknown) => EFFORT_ARGS[String(effort || '').toLowerC
 // Command-line flags for a CLI agent, and the prompt it reads from stdin.
 // What to start an agent CLI with: its arguments, what it reads on stdin, and the files this run created.
 interface CliSpec { args: string[]; prompt?: string; deny?: string[]; mcpFile?: string | null; env?: Record<string, string> }
-interface StreamCtx { dsh?: ReturnType<typeof dshReader>; done: boolean; lastError: string; stderr: string; lastText: string; writes?: Map<string, string>; shells?: Set<string>; retryModel?: (errText: string) => boolean; retry?: string; session?: string; tokens?: number; final?: Loose; ctxUsed?: number; ctxWindow?: number; codexBefore?: CodexUsage | null; subagents?: Set<string>; subSaid?: Set<string> }
+interface StreamCtx { dsh?: ReturnType<typeof dshReader>; done: boolean; lastError: string; stderr: string; lastText: string; writes?: Map<string, string>; shells?: Set<string>; retryModel?: (errText: string) => boolean; retry?: string; session?: string; tokens?: number; final?: Loose; ctxUsed?: number; ctxWindow?: number; codexBefore?: CodexUsage | null; subagents?: Set<string>; subSaid?: Set<string>; subModels?: Map<string, string> }
 // `breezeUrl`: this run's address on Breeze's own MCP server (ask_user and the rest), or null when it couldn't start.
 function cliArgs(agent: string, mode: string, prompt: string, session: string | null | undefined, team: Loose, shell: boolean, pick?: { model?: string; effort?: string } | null, breezeUrl?: string | null): CliSpec {
   if (agent === 'claude') return claudeArgs(mode, prompt, session, team, shell, pick, breezeUrl);
@@ -3321,7 +3473,7 @@ function claudeContent(runId: number, c: Loose, ctx: StreamCtx, sub?: string): v
   if (c.name === 'TodoWrite') { if (!sub) emitTodos(runId, c.input?.todos); return; } // drawn as the step card, not a line
   if (CLAUDE_SUBAGENT_TOOLS.has(c.name) && c.id) {
     (ctx.subagents ??= new Set()).add(c.id);
-    emit(runId, { t: 'subagent', id: c.id, text: String(c.input?.description ?? '').trim(), note: String(c.input?.prompt ?? ''), running: true });
+    emit(runId, { t: 'subagent', id: c.id, text: String(c.input?.description ?? '').trim(), note: String(c.input?.prompt ?? ''), running: true, model: String(c.input?.model ?? '') });
     return;
   }
   const [kind, label, file] = CLAUDE_TOOLS[c.name]?.(c.input || {}, p => relOut(p, runId)) ?? ['tool', c.name];
@@ -3336,6 +3488,14 @@ function claudeContent(runId: number, c: Loose, ctx: StreamCtx, sub?: string): v
   if (created) emit(runId, { t: 'draft', path: relOut(file, runId), text: c.input.content });
   emit(runId, { t: 'file', path: relOut(file, runId), created });
   if (c.id) (ctx.writes ??= new Map()).set(c.id, relOut(file, runId)); // its tool_result says whether the write landed
+}
+// The model a subagent's replies say it runs on, sent once (it can differ from the main chat's and from the alias it was
+// started with). The page shows it on the subagent's chat.
+function subagentModel(runId: number, id: string, model: unknown, ctx: StreamCtx): void {
+  const m = String(model ?? '');
+  if (!m || ctx.subModels?.get(id) === m) return;
+  (ctx.subModels ??= new Map()).set(id, m);
+  emit(runId, { t: 'subagent', id, model: m });
 }
 // A subagent finished. Its report is added to its chat only when its own words weren't sent as it worked.
 function endSubagent(runId: number, id: string, ctx: StreamCtx, ok: boolean, report: string): void {
@@ -3399,7 +3559,7 @@ function claudeEvent(runId: number, d: Loose, ctx: StreamCtx, mode: string): voi
   else if (d.type === 'system' && d.subtype === 'compact_boundary') brainFromClaude(runBase(runId), d.session_id, chatsOf(runId));
   else if (d.type === 'system' && d.subtype === 'task_notification') { if (d.tool_use_id) endSubagent(runId, d.tool_use_id, ctx, d.status === 'completed', String(d.summary ?? '')); }
   else if (d.type === 'user' && d.isCompactSummary) brainTake(runBase(runId), brainText(d.message?.content), 'claude', chatsOf(runId));
-  else if (d.type === 'assistant' && d.parent_tool_use_id) { for (const c of d.message?.content || []) claudeContent(runId, c, ctx, d.parent_tool_use_id); }
+  else if (d.type === 'assistant' && d.parent_tool_use_id) { subagentModel(runId, d.parent_tool_use_id, d.message?.model, ctx); for (const c of d.message?.content || []) claudeContent(runId, c, ctx, d.parent_tool_use_id); }
   else if (d.type === 'assistant') { claudeContextUse(runId, d, ctx); for (const c of d.message?.content || []) claudeContent(runId, c, ctx); }
   else if (d.type === 'user') claudeToolResults(runId, d, ctx);
   else if (d.type === 'result') { claudeContextWindow(runId, d, ctx); claudeResult(runId, d, ctx, mode); }
