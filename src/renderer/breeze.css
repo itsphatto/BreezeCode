@@ -5085,11 +5085,11 @@ body.preview-full #winControls {
 }
 
 .tk-tag {
-  color: var(--syn-kw, var(--blue-text));
+  color: var(--syn-kw, #569cd6);
 }
 
 .tk-attr {
-  color: var(--syn-kw, #c4b5fd);
+  color: var(--syn-kw, #9cdcfe);
 }
 
 /* Markdown emphasis in the editor: its fonts are monospaced, so the real faces keep every column. */
@@ -5098,7 +5098,7 @@ body.preview-full #winControls {
 .tk-strike { text-decoration: line-through; }
 
 .tk-str {
-  color: var(--syn-str, #86efac);
+  color: var(--syn-str, #ce9178);
 }
 
 /* Comments in every language: a faint grey that reads on every theme, so the code around them stands out. */
@@ -5110,15 +5110,15 @@ body.preview-full #winControls {
 /* The three colours Settings → Appearance can change: --syn-kw (keywords, tags, attributes), --syn-str (strings) and
    --syn-num (numbers, properties). Set from script on :root; with none set these are the theme's own colours. */
 .tk-kw {
-  color: var(--syn-kw, #f9a8d4);
+  color: var(--syn-kw, #c586c0);
 }
 
 .tk-prop {
-  color: var(--syn-num, #7dd3fc);
+  color: var(--syn-num, #9cdcfe);
 }
 
 .tk-num {
-  color: var(--syn-num, #fdba74);
+  color: var(--syn-num, #ef7b4f);
 }
 
 /* Matches the side bar headings: sentence case in Instrument Sans. */

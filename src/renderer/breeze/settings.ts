@@ -223,7 +223,7 @@ function setTheme(t: Theme): void {
    and --syn-num (numbers, properties) from :root. Set from script, since the page's CSP blocks inline style. With none
    set, every token keeps the theme's own colour. */
 type SynTriple = [kw: string, str: string, num: string];
-const SYN_DEFAULTS: { dark: SynTriple; light: SynTriple } = { dark: ['#f9a8d4', '#86efac', '#fdba74'], light: ['#be185d', '#137036', '#a8380a'] };
+const SYN_DEFAULTS: { dark: SynTriple; light: SynTriple } = { dark: ['#c586c0', '#ce9178', '#ef7b4f'], light: ['#be185d', '#137036', '#a8380a'] };
 // Each preset has a version for the dark themes and a darker one for the light theme.
 const SYN_PRESETS: { id: string; name: string; dark: SynTriple; light: SynTriple }[] = [
   { id: 'ocean', name: 'Ocean', dark: ['#7dd3fc', '#5eead4', '#a5b4fc'], light: ['#0369a1', '#0f766e', '#4338ca'] },
