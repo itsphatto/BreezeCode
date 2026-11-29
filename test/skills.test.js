@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { frontMatter, listSkills, removableSkill, readSkill, setPluginEnabled, shareSkills, unlinkSkill } = require('../src/main/skills');
+const { frontMatter, listSkills, removableSkill, readSkill, setPluginEnabled, shareSkills, skillsNote, unlinkSkill } = require('../src/main/skills');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'breeze-skills-'));
 const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
@@ -115,4 +115,23 @@ test('shareSkills links each skill into the agents that lack it, and unlinkSkill
   assert.equal(fs.existsSync(path.join(h.claudeHome, 'skills', 'lint')), false);
   assert.equal(fs.existsSync(path.join(h.geminiHome, 'config', 'skills', 'lint', 'SKILL.md')), false);
   assert.equal(fs.existsSync(path.join(lint, 'SKILL.md')), true);
+});
+
+test('skillsNote lists only the skills an agent cannot find itself', () => {
+  const k = (name, agent, extra = {}) => ({ name, agent, description: `Do ${name}`, file: `/s/${name}/SKILL.md`, scope: 'user', removable: true, id: name, folder: name, ...extra });
+  const list = {
+    skills: [k('review', 'claude', { agents: ['claude', 'codex'] }), k('tidy', 'antigravity', { agents: ['antigravity'] })],
+    plugins: [
+      { id: 'p@m', name: 'p', enabled: true, skills: [k('deploy', 'claude', { scope: 'plugin' })] },
+      { id: 'off@m', name: 'off', enabled: false, skills: [k('hidden', 'claude', { scope: 'plugin' })] },
+    ],
+  };
+  assert.equal(skillsNote(list, 'claude'), ''); // Claude Code loads every one itself
+  const codex = skillsNote(list, 'codex');
+  assert.match(codex, /- tidy: Do tidy \(\/s\/tidy\/SKILL\.md\)/);
+  assert.match(codex, /- deploy: Do deploy/);
+  assert.doesNotMatch(codex, /review|hidden/); // its own, and a plugin that is off
+  assert.match(skillsNote(list, 'opencode'), /review[\s\S]*tidy[\s\S]*deploy/); // no shared folder: all of them
+  assert.equal(skillsNote({ skills: [], plugins: [] }, 'codex'), '');
+  assert.ok(skillsNote({ skills: Array.from({ length: 200 }, (_, i) => k(`s${i}`, 'claude')), plugins: [] }, 'opencode', 500).length < 800);
 });

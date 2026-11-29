@@ -46,9 +46,9 @@ function placeExplain(): void {
   explainEl.style.top = `${top}px`;
 }
 
-function paintExplain(head: { agent: string; where: string }, body: string, done: boolean): void {
+function paintExplain(head: { agent: string; where: string; label: string }, body: string, done: boolean): void {
   explainEl.innerHTML = `<div class="explain-head"><span class="explain-ico">${svgIcon('sparkles', 14)}</span>`
-    + `<b>${esc(head.agent)}</b><span class="explain-where">Explain · ${esc(head.where)}</span>`
+    + `<b>${esc(head.agent)}</b><span class="explain-where">${esc(head.label)} · ${esc(head.where)}</span>`
     + `<button class="explain-ask" data-explain="ask" title="Ask a follow-up in a new agent chat">${svgIcon('send', 12)}<span>Ask</span></button>`
     + `<button class="icon-btn" data-explain="copy" title="Copy explanation"${done ? '' : ' disabled'}>${svgIcon('copy', 14)}</button>`
     + `<button class="icon-btn" data-explain="close" title="Close (Esc)">${svgIcon('x', 14)}</button></div>`
@@ -57,20 +57,22 @@ function paintExplain(head: { agent: string; where: string }, body: string, done
   placeExplain();
 }
 
-function explainSelection(x: number, y: number): void {
+// question: typed in the menu's Ask field. With nothing selected, it asks about the caret's line.
+function explainSelection(x: number, y: number, question = ''): void {
   const b = activeText();
   if (!b) return;
-  const { selectionStart: s, selectionEnd: e } = b.ta;
-  if (s === e) return;
+  const text = b.ta.value;
+  let { selectionStart: s, selectionEnd: e } = b.ta;
+  if (s === e && question) { const nl = text.indexOf('\n', e); s = s > 0 ? text.lastIndexOf('\n', s - 1) + 1 : 0; e = nl < 0 ? text.length : nl; }
+  if (s === e) { if (question) toast('Select some code to ask about'); return; }
   const agent = currentActiveAgent();
   if (!agent) { openAgentPicker(); return; }
-  const text = b.ta.value;
   const ctx = explainContext(text, s, e);
   const where = ctx.first === ctx.last ? `line ${ctx.first}` : `lines ${ctx.first}–${ctx.last}`;
-  const prompt = explainPrompt({ path: b.path, lang: langOf(b.path)[1], first: ctx.first, last: ctx.last, code: text.slice(s, e), before: ctx.before, after: ctx.after });
+  const prompt = explainPrompt({ path: b.path, lang: langOf(b.path)[1], first: ctx.first, last: ctx.last, code: text.slice(s, e), before: ctx.before, after: ctx.after, question });
   const model = chosenModelFor(agent);
-  const head = { agent: agent.name, where };
-  explainDraft = askDraft({ path: b.path, first: ctx.first, last: ctx.last, code: text.slice(s, e) });
+  const head = { agent: agent.name, where, label: question ? 'Ask' : 'Explain' };
+  explainDraft = askDraft({ path: b.path, first: ctx.first, last: ctx.last, code: text.slice(s, e) }) + (question ? `${question}\n` : '');
   explainAt = { x, y };
   const run = async (): Promise<void> => {
     const seq = ++explainSeq;
@@ -121,7 +123,11 @@ $('#editor .code').addEventListener('contextmenu', e => {
   if (!b) return;
   e.preventDefault();
   const { clientX: x, clientY: y } = e;
+  const explain: MenuItem = { label: 'Explain with Agents', icon: svgIcon('sparkles', 14), enabled: () => b.ta.selectionStart !== b.ta.selectionEnd, run: () => explainSelection(x, y) };
+  // The field on top opens ready to type; Enter asks the active agent about the selection (or the caret's line).
+  const ask = (q: string): MenuItem => ({ label: `Ask: ${q}`, icon: svgIcon('send', 14), run: () => explainSelection(x, y, q) });
   popupMenu(x, y, [
-    { label: 'Explain with Agents', icon: svgIcon('sparkles', 14), enabled: () => b.ta.selectionStart !== b.ta.selectionEnd, run: () => explainSelection(x, y) },
+    { label: 'Ask AI about this code…', searchFirst: true, search: q => (q ? [ask(q), explain] : [explain]) },
+    explain,
   ]);
 });

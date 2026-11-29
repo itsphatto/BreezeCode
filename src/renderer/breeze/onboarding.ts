@@ -92,21 +92,17 @@ function prepareHome(): void {
    clip, the heading going back) takes OB_D on OB_EASE, so pieces that move together stay together. The old step fades
    out where it was while the new one comes in; going forward the new heading's letters hop in, going back its parts
    fade in once the pieces have passed. ----- */
-const OB_SOFT = 'cubic-bezier(.16, 1, .3, 1)';
-const OB_CURVE = 'cubic-bezier(.22, .72, .2, 1)'; // softer off the mark than OB_SOFT, or the curve is over before it's seen
 const OB_MOVE = SPRING; // reshaping in place (the launch's logo morph, the account form's glide)
 const OB_PACE = 1.3; // stretches every step transition (durations and delays) evenly; 1 is the original pace
 const OB_D = 760 * OB_PACE; // one flight
-// A cubic-bezier as a linear() curve that is exactly at rest for its last 3%. A plain curve is still a hundredth of a
-// pixel short on the last frame, enough to round an edge to the other device pixel, so a ghost landed one pixel off
-// its piece and the piece flicked as it took over. (The tail it drops is under a quarter pixel on the longest flight.)
-function restingEase(x1: number, y1: number, x2: number, y2: number, n = 64): string {
-  const at = (s: number, a: number, b: number) => 3 * (1 - s) ** 2 * s * a + 3 * (1 - s) * s * s * b + s ** 3;
-  const pts = Array.from({ length: n }, (_, i) => [at(i / n, x1, x2), at(i / n, y1, y2)]).filter(([x]) => x < .97);
-  return `linear(${pts.map(([x, y]) => `${+y.toFixed(5)} ${+(x * 100).toFixed(3)}%`).join(', ')}, 1 97%, 1 100%)`;
-}
-// Off the mark at once (a slow start reads as a stall after the click) and into place without overshoot.
-const OB_EASE = restingEase(.3, 0, .2, 1);
+// SPRING, but exactly at rest for its last stretch (about 15%): an animation still a hair off 1 when it ends is redrawn
+// at its rest position a frame later, so text shimmered as it settled and a ghost landed one device pixel off its piece
+// and flicked as it took over.
+const OB_RISE = SPRING.replace(/((?:, \.99\d)+), 1\)$/, (_m, g: string) => `${g.replace(/\.99\d/g, '1')}, 1)`);
+// Everything that travels, resizes or scales settles on that spring: off the mark at once (a slow start reads as a
+// stall after the click), a little past its place, and back to rest before the hand-off. Only opacity keeps a fade
+// curve (OB_FADE): a spring's overshoot does nothing to it but cut the fade short.
+const OB_EASE = OB_RISE;
 // A ghost hands over to its real piece this long after it lands. Its copies' own animations have ended by then and
 // hold nothing (fill 'backwards'): an animation still in effect draws its element through a transform, unsnapped to
 // the pixel grid, so the hand-off shifted the picture a fraction of a pixel; for these last frames it already draws
@@ -114,9 +110,6 @@ const OB_EASE = restingEase(.3, 0, .2, 1);
 const OB_TAIL = 50;
 // Fades: a gentle start, so one late frame can't jump far.
 const OB_FADE = 'cubic-bezier(.4, 0, .2, 1)';
-// SPRING, but exactly at rest for its last stretch: an animation still a hair off 1 when it ends is redrawn at its rest
-// position a frame later, and the text shimmered as it settled.
-const OB_RISE = SPRING.replace(/((?:, \.99\d)+), 1\)$/, (_m, g: string) => `${g.replace(/\.99\d/g, '1')}, 1)`);
 const stepEl = (n: number) => $(`.ob-step[data-step="${n}"]`);
 const stepLogo = (n: number) => stepEl(n).querySelector<HTMLImageElement>('.ob-logo, .ob-icon');
 const motionOff = () => document.documentElement.classList.contains('win-jump');
@@ -200,7 +193,9 @@ function letterBoxes(h: HTMLElement): HTMLElement[] {
   }
   return [...h.querySelectorAll<HTMLElement>('.ob-ch')];
 }
-// Each letter in turn hops in from the left along a downward parabola: rising, over the top, and down into place.
+// Each letter in turn hops in from the left along a downward parabola: rising, over the top, and down into place. On
+// the spring, its overshoot carries the last stretch of the arc on past the baseline, so each letter lands with a
+// small dip and settles.
 // Spaced so the last letter lands with the rest of the flight (about OB_D), and close enough that neighbours don't
 // collide on the way.
 const LETTER_FRAMES: Keyframe[] = Array.from({ length: 25 }, (_, k) => {
@@ -210,7 +205,7 @@ const LETTER_FRAMES: Keyframe[] = Array.from({ length: 25 }, (_, k) => {
 function lettersIn(h: HTMLElement, at = 0): void {
   const boxes = letterBoxes(h), dur = OB_D * .5;
   const stagger = boxes.length > 1 ? Math.max(6, (OB_D * 1.05 - at - dur) / (boxes.length - 1)) : 0;
-  boxes.forEach((s, i) => obRun(s, LETTER_FRAMES, { duration: dur, delay: at + i * stagger, easing: OB_CURVE }));
+  boxes.forEach((s, i) => obRun(s, LETTER_FRAMES, { duration: dur, delay: at + i * stagger, easing: OB_RISE }));
 }
 // The surface each screen is built on. Between screens the new one's grows out of the old one's shape (a morph).
 const SURFACE = ['.ob-start', '#obName', '.ob-form', '.setup-card'];
@@ -479,11 +474,11 @@ function morphPieces(from: ButtonShot[], to: HTMLElement[], text = false): HTMLE
       now.words.forEach(w => obRun(w, [{ opacity: 0 }, { opacity: 0, offset: .5 }, { opacity: 1, offset: .8 }, { opacity: 1 }], xfIn));
       if (f.scale[0] !== 1 || f.scale[1] !== 1) obRun(was.layer.firstChild as Element, [{ transform: `scale(${f.scale[0]}, ${f.scale[1]})` }, { transform: 'none', offset: .3 }, { transform: 'none' }], xf);
     } else {
-      // A heading's text scales from the old size to the new; done a little before the end, so the last frames draw
-      // the words unscaled, as the real heading's are.
+      // A heading's text scales from the old size to the new with its ghost; the spring is at rest for its last
+      // stretch, so the last frames draw the words unscaled, as the real heading's are.
       const k = t.rect.width / f.rect.width;
       obRun(was.layer.firstChild as Element, [{ transform: 'none' }, { transform: `scale(${k})` }], timing);
-      obRun(now.layer.firstChild as Element, [{ transform: `scale(${1 / k})` }, { transform: 'none', offset: .9 }, { transform: 'none' }], { ...timing, fill: 'backwards' });
+      obRun(now.layer.firstChild as Element, [{ transform: `scale(${1 / k})` }, { transform: 'none' }], { ...timing, fill: 'backwards' });
     }
   }
   // A piece can move while its ghost is on the way (the tools card grows when its scan comes back, pushing Continue
@@ -501,7 +496,7 @@ function morphPieces(from: ButtonShot[], to: HTMLElement[], text = false): HTMLE
         const left = Math.max(16, OB_D - Number(x.move.currentTime ?? 0));
         const cur = getComputedStyle(x.ghost).translate;
         x.fix?.cancel();
-        x.fix = obRun(x.ghost, [{ translate: cur === 'none' ? '0px 0px' : cur }, { translate: `${x.shift[0]}px ${x.shift[1]}px` }], { duration: left, easing: OB_FADE, fill: 'forwards' });
+        x.fix = obRun(x.ghost, [{ translate: cur === 'none' ? '0px 0px' : cur }, { translate: `${x.shift[0]}px ${x.shift[1]}px` }], { duration: left, easing: OB_RISE, fill: 'forwards' });
       }
       if (live.length) requestAnimationFrame(follow);
     };
@@ -580,7 +575,12 @@ function playStep(prev: number, n: number, oldLogo: HTMLImageElement | null, fro
         // Each part fades itself rather than the step as one group: a fading group cuts the glass card's blur off from
         // the sky behind it, and the card changed its look in a single frame.
         const away = n > prev ? -1 : 1;
-        const exits = [...leaving.children].map(c => obRun(c, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${away * 10}px)` }], { duration: OB_D * .36, easing: OB_FADE, fill: 'forwards' }));
+        // The fade keeps its gentle curve (the bloom melts away with it, breeze.css); the drift rides the spring.
+        const exitT = { duration: OB_D * .36, fill: 'forwards' as FillMode };
+        const exits = [...leaving.children].map(c => {
+          obRun(c, [{ translate: '0 0' }, { translate: `0 ${away * 10}px` }], { ...exitT, easing: OB_RISE });
+          return obRun(c, [{ opacity: 1 }, { opacity: 0 }], { ...exitT, easing: OB_FADE });
+        });
         if (exits.length) exits[0].onfinish = () => unpinLeaving(leaving); else unpinLeaving(leaving);
       }
     }
@@ -925,10 +925,10 @@ function glideAccount(change: () => void): void {
   try { change(); } finally { accountGliding = false; }
   for (const e of shown(MOVERS)) {
     const top = tops.get(e), dy = top === undefined ? 0 : top - e.getBoundingClientRect().top;
-    if (top === undefined) e.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 360 * OB_PACE, easing: OB_SOFT });
+    if (top === undefined) e.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 360 * OB_PACE, easing: OB_RISE });
     else if (Math.abs(dy) > 1) e.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 560 * OB_PACE, easing: OB_MOVE });
   }
-  for (const e of shown(APPEARS)) if (!before.has(e)) e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 * OB_PACE, easing: OB_SOFT });
+  for (const e of shown(APPEARS)) if (!before.has(e)) e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 * OB_PACE, easing: OB_FADE });
 }
 function signinView(waiting: boolean): void {
   const hadFocus = signinRoot.contains(document.activeElement); // the part that has it is about to hide
@@ -979,7 +979,7 @@ $$<HTMLAnchorElement>('.ob-terms a').forEach(a => a.onclick = e => { e.preventDe
 function leaveAccount(): void {
   if (!termsBox.checked) {
     termsBox.focus();
-    if (!motionOff()) $('.ob-terms .check').animate([{ transform: 'none' }, { transform: 'scale(1.4)' }, { transform: 'none' }], { duration: 360, easing: OB_SOFT });
+    if (!motionOff()) $('.ob-terms .check').animate([{ transform: 'none' }, { transform: 'scale(1.4)' }, { transform: 'none' }], { duration: 480, easing: SPRING_BOUNCE });
     return;
   }
   if (!si('wait').classList.contains('hidden')) { background(api.auth.cancel()); signinView(false); }

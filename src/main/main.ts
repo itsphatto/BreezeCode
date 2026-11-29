@@ -1993,10 +1993,21 @@ const agentDirs = () => [...new Set([...agentBins.values()].filter(b => !b.endsW
 // Asked once and shared: `agy models` can take seconds, and a second scan shouldn't start another.
 let cachedAntigravityModels: Promise<string[]> | null = null;
 function antigravityModels(bin: string): Promise<string[]> {
+  const defaults = AntigravityAgentService.DEFAULT_MODELS;
   cachedAntigravityModels ??= AntigravityAgentService.getAvailableModelsAsync(bin)
-    .catch(() => [...AntigravityAgentService.DEFAULT_MODELS]);
+    .catch(() => [...defaults])
+    .then(models => {
+      // shortcut: the built-in list means agy didn't answer (slow or not signed in yet at startup), so ask again next
+      // time rather than keep it all session: it lacks newer models a busy one could hand its turn to
+      if (models.join() === defaults.join()) cachedAntigravityModels = null;
+      return models;
+    });
   return cachedAntigravityModels;
 }
+// Antigravity models that were busy or out of quota, and when each may be tried again. Every run skips them for the
+// next free model in agy's list, and goes back to the picked one once it's free.
+const agyBusyUntil = new Map<string, number>();
+const agyFree = (model: string) => (agyBusyUntil.get(model) ?? 0) <= Date.now();
 
 // `pathValue` searches the PATH as it is now (getTools reads it fresh), so a tool installed since Breeze started is found.
 function which(cmd: string, pathValue?: string): Promise<string | null> {
@@ -3191,12 +3202,18 @@ handle('team:undo', (_e, o) => {
   return team.undo(o.path);
 });
 
-interface RunParams { mode: string; prompt: string; session?: string | null; base: string }
-async function runAntigravity(runId: number, run: Run, { mode, prompt, session, base }: RunParams): Promise<void> {
+// `model`: set when a busy model handed this turn over (see handOff), over the picked one.
+interface RunParams { mode: string; prompt: string; session?: string | null; base: string; model?: string }
+async function runAntigravity(runId: number, run: Run, { mode, prompt, session, base, model: handedTo }: RunParams): Promise<void> {
   const bin = agentBins.get('antigravity');
   const st = loadState();
-  const model = run.pick?.model || st.antigravityModel || 'claude-sonnet-4-6';
+  const picked = run.pick?.model || st.antigravityModel || 'claude-sonnet-4-6';
   const effort = run.pick?.effort || st.antigravityEffort || 'high';
+  const modelList = () => (bin ? antigravityModels(bin) : Promise.resolve([...AntigravityAgentService.DEFAULT_MODELS]));
+  // A model that was busy a moment ago would only fail again, so a new run starts on the next free one.
+  const model = handedTo || (agyFree(picked) ? picked : (await modelList()).find(agyFree) ?? picked);
+  if (run.stopped) { runs.delete(runId); emit(runId, { t: 'done', ok: false, stopped: true }); return; }
+  if (model !== picked && !handedTo) emit(runId, { t: 'note', text: `${picked} is busy or out of quota, so Antigravity is using ${model} until it's free.` });
 
   const service = new AntigravityAgentService({
     executablePath: bin || undefined,
@@ -3222,11 +3239,46 @@ async function runAntigravity(runId: number, run: Run, { mode, prompt, session, 
     emit(runId, { t: 'done', ok: false, stopped: true });
   };
 
+  let convId = session || '';
+  let worked = false; // a tool ran or a reply came: whoever takes over carries on in this conversation
+  let busy = ''; // agy's "no capacity" or "quota reached", held back while another model may take the turn over
+  let handedOff = false;
+  // The turn goes on in Antigravity with the next free model, instead of ending on the busy one.
+  const handOff = async (): Promise<void> => {
+    handedOff = true;
+    run.service = undefined; // this service is done: a Stop from now on is the next run's
+    run.child = undefined;
+    run.onStopped = undefined;
+    const models = await modelList();
+    const until = Date.now() + (AntigravityAgentService.busyForMs(busy) ?? 0);
+    for (const m of AntigravityAgentService.busyModels(model, busy, models)) agyBusyUntil.set(m, until);
+    const next = models.find(agyFree);
+    if (next) {
+      emit(runId, { t: 'note', text: `${model} ${/quota/i.test(busy) ? 'is out of quota' : 'is busy'}, so Antigravity carries on with ${next}.` });
+      const turn = worked && convId ? { session: convId, prompt: 'Carry on from where you stopped.' } : { session, prompt };
+      void runAntigravity(runId, run, { mode, base, ...turn, model: next });
+      return;
+    }
+    // Every model is busy or out of quota: the turn ends with agy's reason
+    runs.delete(runId);
+    if (run.stopped) { emit(runId, { t: 'done', ok: false, stopped: true }); return; }
+    emit(runId, { t: 'note', text: busy });
+    if (mode === 'plan' && lastText) emit(runId, { t: 'plan', text: lastText });
+    emit(runId, { t: 'done', ok: false });
+  };
+
   service.on('output', ev => {
-    if (run.stopped) return;
+    if (run.stopped || handedOff) return;
     if (ev.type === 'auth-required') {
       emit(runId, { t: 'auth', text: ev.text, url: ev.raw?.url, command: ev.raw?.command });
       service.triggerExternalAuth().catch(logError('auth'));
+      return;
+    }
+    if (ev.type === 'session' && ev.id) convId = ev.id;
+    if (ev.type === 'tool' || ev.type === 'file' || (ev.type === 'text' && ev.text)) worked = true;
+    // The service's note for a failed turn starts "Antigravity: " (agy's own reason)
+    if (ev.type === 'note' && ev.text?.startsWith('Antigravity: ') && AntigravityAgentService.busyForMs(ev.text) != null) {
+      busy = ev.text;
       return;
     }
     if (ev.type === 'text' && ev.text) {
@@ -3236,6 +3288,7 @@ async function runAntigravity(runId: number, run: Run, { mode, prompt, session, 
       lastText = ev.text;
     }
     if (ev.type === 'done') {
+      if (busy) { void handOff(); return; } // busy is only ever set by a failed turn
       doneEmitted = true;
       if (mode === 'plan' && lastText) {
         emit(runId, { t: 'plan', text: lastText });
@@ -3243,6 +3296,7 @@ async function runAntigravity(runId: number, run: Run, { mode, prompt, session, 
     }
     emit(runId, {
       t: ev.type,
+      id: ev.id, // the conversation id on 'session': without it the next message can't resume and starts over
       text: ev.text,
       kind: ev.kind,
       label: ev.label,
@@ -3258,11 +3312,12 @@ async function runAntigravity(runId: number, run: Run, { mode, prompt, session, 
   });
 
   service.on('error', err => {
-    if (run.stopped) return;
+    if (run.stopped || handedOff) return;
     emit(runId, { t: 'error', text: err.message });
   });
 
   service.on('exit', (code, signal) => {
+    if (handedOff) return; // the run goes on in the next model's service
     runs.delete(runId);
     if (run.stopped) {
       run.onStopped?.();
@@ -3595,6 +3650,7 @@ async function startRun(runId: number, { agent, mode, prompt, session, box, team
   imageRuns.set(runId, { base, agent, pending: '', shown: new Set() });
   if (isLlmAgent(agent)) return runLocal(runId, run, { mode, prompt, session, base }, agent); // has the brain as tools
   prompt = withBrainNote(prompt, base, session);
+  prompt = await withSkillsNote(prompt, agent, session);
   if (agent === 'antigravity') return runAntigravity(runId, run, { mode, prompt, session, base });
   const bin = agentBins.get(agent);
   if (!bin) throw new Error('That agent was not found on this computer. Rescan from Settings → Run Setup Again.');
@@ -4201,6 +4257,14 @@ function withBrainNote(prompt: string, base: string, session: string | null | un
   if (session || !prompt.trim() || prompt.trim().startsWith('/')) return prompt;
   if (!secondBrain.open(base) || !secondBrain.count(base)) return prompt;
   return `${prompt}\n\n(This project's second brain, what earlier chats here learned, is in ${BRAIN_DIR}/brain.md. Read it when it would help.)`;
+}
+// A new chat's first message also lists the skills the agent can't find by itself (skills.ts), after linking the
+// user's skills into every agent's folder, so each picks the skill a task needs without being told to.
+async function withSkillsNote(prompt: string, agent: string, session: string | null | undefined): Promise<string> {
+  if (session || !prompt.trim() || prompt.trim().startsWith('/')) return prompt;
+  await skillsLib.shareSkills(skillDirs()).catch(logError('skills'));
+  const note = skillsLib.skillsNote(await skillsLib.listSkills(skillDirs()).catch(() => ({ skills: [], plugins: [] })), agent);
+  return note ? `${prompt}\n\n${note}` : prompt;
 }
 const runBase = (runId: number): string | null => imageRuns.get(runId)?.base ?? null;
 const brainText = (content: unknown): string => typeof content === 'string' ? content
@@ -5083,10 +5147,14 @@ async function runLocal(runId: number, run: Run, { mode, prompt, session, base }
   const sid = session && loadLlmSession(session, base) ? session : crypto.randomUUID();
   const fresh = !llmSessions.has(sid);
   const budget = llmBudget(cfg);
+  // Settings → Agents → Instructions come with a chat's first message only (teams.ts): they go in the system prompt,
+  // which compactHistory never trims, and the message keeps its attachment lines at the top (attachedPaths).
+  const own = fresh ? /^<user-instructions>\n[\s\S]*?\n<\/user-instructions>\n\n/.exec(prompt)?.[0] ?? '' : '';
+  prompt = prompt.slice(own.length);
   const messages: brain.ChatMessage[] = llmSessions.get(sid) || (() => {
-    const { prompt, imported } = llmSystemPrompt(base, budget);
+    const { prompt: system, imported } = llmSystemPrompt(base, budget);
     if (imported.length) emit(runId, { t: 'note', text: `Following your instructions from ${imported.join(', ')}` });
-    return [{ role: 'system', content: prompt }];
+    return [{ role: 'system', content: own ? `${system}\n\n${own.trim()}` : system }];
   })();
   llmSessions.set(sid, messages);
   emit(runId, { t: 'session', id: sid, model: cfg.model });

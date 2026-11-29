@@ -1253,6 +1253,31 @@ export class AntigravityAgentService extends EventEmitter {
     return flag;
   }
 
+  /**
+   * How long a model can't be used, from the error agy ended a turn with: until its quota resets ("Resets in
+   * 128h26m4s"), or a few minutes when the server had no capacity for it. null for any other error.
+   */
+  public static busyForMs(error: string): number | null {
+    if (!/no capacity|quota reached|resource.?exhausted|overloaded|high demand/i.test(error)) return null;
+    const m = /resets in\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?/i.exec(error);
+    const ms = m ? ((Number(m[1]) || 0) * 3600 + (Number(m[2]) || 0) * 60 + (Number(m[3]) || 0)) * 1000 : 0;
+    return ms || 5 * 60_000;
+  }
+
+  /**
+   * The models that error rules out along with `model`. agy has two quotas: "third-party" for the non-Gemini models
+   * and "individual" for the Gemini ones (every Gemini model reports the same reset time). No capacity rules out
+   * every effort level of the model, which share it.
+   */
+  public static busyModels(model: string, error: string, models: readonly string[]): string[] {
+    const family = (m: string) => m.replace(/-(?:low|medium|high|xhigh|max)$/i, '');
+    const gemini = (m: string) => /^gemini-/i.test(m);
+    const hit = /third-party quota/i.test(error) ? (m: string) => !gemini(m)
+      : /individual quota/i.test(error) ? gemini
+        : (m: string) => family(m) === family(model);
+    return [...new Set([model, ...models.filter(hit)])];
+  }
+
   // =========================================================================
   // Static Discovery Helpers
   // =========================================================================
@@ -1355,7 +1380,9 @@ export class AntigravityAgentService extends EventEmitter {
     const bin = customBin || AntigravityAgentService.findExecutable();
     if (!bin) return Promise.resolve([...AntigravityAgentService.DEFAULT_MODELS]);
     return new Promise((resolve) => {
-      execFile(bin, ['models'], { encoding: 'utf8', timeout: 4000, windowsHide: true }, (err, stdout) => {
+      // Longer than the blocking call's 4 s: a cold agy at startup can take that long, and only a busy model's
+      // hand-off waits on it
+      execFile(bin, ['models'], { encoding: 'utf8', timeout: 15000, windowsHide: true }, (err, stdout) => {
         resolve(err ? [...AntigravityAgentService.DEFAULT_MODELS] : AntigravityAgentService.parseModels(stdout));
       });
     });

@@ -133,7 +133,7 @@ function detectTools(force = false): Promise<Detection> {
       // The card grows to the list rather than jumping to it (the step is centred, so a jump moved everything at once),
       // and the rows rise in, all within the step's own motion.
       const after = card.getBoundingClientRect().height;
-      if (Math.abs(after - before) > 1) card.animate([{ height: `${before}px` }, { height: `${after}px` }], { duration: 480, easing: 'cubic-bezier(.3, 0, .2, 1)' });
+      if (Math.abs(after - before) > 1) card.animate([{ height: `${before}px` }, { height: `${after}px` }], { duration: 480, easing: OB_RISE });
       $$('#obToolList > *').forEach((row, i) => riseIn(row, Math.min(i * 22, 260)));
     }
     return d;

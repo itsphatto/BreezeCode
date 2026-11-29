@@ -87,3 +87,11 @@ test('the Ask draft leaves out code longer than 40 lines: the agent can read the
   const code = Array.from({ length: 41 }, (_, i) => `l${i}`).join('\n');
   assert.equal(askDraft({ path: 'big.c', first: 10, last: 50, code }), 'About big.c lines 10–50:\n\n');
 });
+
+test('a question from the Ask field is answered instead of a plain explanation', () => {
+  const p = explainPrompt({ path: 'a.js', lang: 'JavaScript', first: 2, last: 2, code: 'run()', before: '', after: '', question: 'why is this async?' });
+  assert.match(p, /line 2\): why is this async\?/);
+  assert.match(p, /Answer that question/);
+  assert.doesNotMatch(p, /reading it for the first time/);
+  assert.match(p, /```\nrun\(\)\n```/);
+});

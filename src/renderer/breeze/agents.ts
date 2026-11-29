@@ -36,7 +36,7 @@ function teamLineHtml(mode: string, agentId?: string | null): string {
 function renderAgents(): void {
   const count = $('#agentCount');
   const n = Math.max(teamNeed, team.length);
-  count.textContent = String(n);
+  rollCount(count, String(n));
   count.title = `${plural(n, 'agent')} on this task`;
   count.classList.toggle('hidden', !n);
 }
@@ -1200,7 +1200,7 @@ function toolLine(kind: string, label: string, tab?: AgentTabState): void {
   holder.innerHTML = html;
   $('.tg-body', group).append(holder.firstElementChild as HTMLElement);
   const n = $$('.tg-body > .tool-line', group).length;
-  $('.tg-lbl', group).textContent = `${n} step${n === 1 ? '' : 's'}`;
+  rollCount($('.tg-lbl', group), `${n} step${n === 1 ? '' : 's'}`);
   if (t.id === activeTabId[t.surfaceName]) scrollChat(SURFACES[t.surfaceName]);
   saveChat(t);
 }

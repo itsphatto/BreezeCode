@@ -574,6 +574,33 @@ function swapText(el: HTMLElement, text: string): void {
   const done = () => { el.style.overflow = overflow; el.style.whiteSpace = whiteSpace; };
   size.onfinish = done; size.oncancel = done;
 }
+// Sets a count's text and rolls its number like an odometer: up when it grew, down when it shrank. Text around the
+// number ("steps", "↓") just changes. Plain text again once it settles (before saveChat's 400 ms, so chats never keep the roll).
+function rollCount(el: HTMLElement, text: string): void {
+  const prev = el.querySelector('.roll') ? el.dataset.rollTo ?? '' : el.textContent ?? '';
+  if (prev === text) return;
+  el.dataset.rollTo = text;
+  const a = prev.match(/\d+/), b = text.match(/\d+/);
+  if (!a || !b || a[0] === b[0] || !el.isConnected || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = text; return; }
+  const up = Number(b[0]) > Number(a[0]);
+  const from = el.getBoundingClientRect().width;
+  const roll = document.createElement('span');
+  roll.className = 'roll';
+  const next = roll.appendChild(document.createElement('span'));
+  next.textContent = b[0];
+  const old = roll.appendChild(document.createElement('span'));
+  old.className = 'roll-old';
+  old.ariaHidden = 'true';
+  old.textContent = a[0];
+  el.replaceChildren(text.slice(0, b.index), roll, text.slice(b.index! + b[0].length));
+  const opts = { duration: 320, easing: SPRING_BOUNCE };
+  next.animate([{ transform: `translateY(${up ? 100 : -100}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }], opts)
+    .onfinish = () => { if (el.contains(roll)) el.textContent = text; };
+  old.animate([{ transform: 'none', opacity: 1 }, { transform: `translateY(${up ? -100 : 100}%)`, opacity: 0 }], { ...opts, fill: 'forwards' });
+  // A wider number (9 → 10) grows its pill instead of jumping.
+  const to = el.getBoundingClientRect().width;
+  if (Math.abs(from - to) >= 1 && getComputedStyle(el).display !== 'inline') el.animate([{ width: `${from}px` }, { width: `${to}px` }], { duration: 320, easing: SPRING });
+}
 // Starts async work without waiting for it; a failure shows as a toast.
 function background(work: Promise<unknown>): void {
   work.catch(e => toast(errMsg(e)));

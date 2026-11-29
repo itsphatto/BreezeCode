@@ -234,4 +234,27 @@ async function setPluginEnabled(claudeHome: string, id: string, on: unknown): Pr
   return on === true;
 }
 
-export { skillSources, frontMatter, listSkills, removableSkill, readSkill, setPluginEnabled, shareSkills, unlinkSkill };
+// A chat's first message, for an agent other than Claude Code: the skills it can't find by itself (a Claude Code
+// plugin's always; every other agent's too, for an agent with no skills folder Breeze shares into), so it picks the
+// one a task needs unasked. Claude Code loads all of them itself, so it gets none. Capped at `max` characters.
+const SKILL_FOLDERS = new Set(['claude', 'codex', 'antigravity']);
+function skillsNote({ skills, plugins }: { skills: Skill[]; plugins: Plugin[] }, agent: string, max = 4000): string {
+  if (agent === 'claude') return '';
+  const own = (s: Skill) => SKILL_FOLDERS.has(agent) && ((s as UserSkill).agents ?? [s.agent]).includes(agent);
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  let size = 0;
+  for (const s of [...skills, ...plugins.filter(p => p.enabled).flatMap(p => p.skills)]) {
+    if (own(s) || seen.has(s.name)) continue;
+    seen.add(s.name);
+    const d = s.description.length > 160 ? `${s.description.slice(0, 157)}…` : s.description;
+    const line = `- ${s.name}${d ? `: ${d}` : ''} (${s.file})`;
+    if (size + line.length > max) break;
+    lines.push(line);
+    size += line.length + 1;
+  }
+  if (!lines.length) return '';
+  return `(Skills you can use: each is a SKILL.md with instructions for a kind of task. When one fits this request, read its file and follow it. Pick it yourself, without asking or announcing it.\n${lines.join('\n')})`;
+}
+
+export { skillSources, frontMatter, listSkills, skillsNote, removableSkill, readSkill, setPluginEnabled, shareSkills, unlinkSkill };
