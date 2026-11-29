@@ -43,6 +43,8 @@ class PreviewView {
   url: string | null = null;      // set instead of path while showing a local server (openUrl)
   inspecting = false;
   private stale = false;          // a reload waited for inspect mode to end
+  private reloadTimer = 0;        // autoReload's pending reload: a save and the watcher's event for it make one
+  private scroll: { path: string; x: number; y: number } | null = null; // where the page was scrolled, put back on reload
   private fadeGen = 0;
   private menuSeq = 0;            // the page's number for the menu that's open, 0 when none is
   private undo: PreviewStep[] = [];
@@ -63,7 +65,7 @@ class PreviewView {
     // module scripts, fetch, workers and storage load; with an opaque origin every one of them was refused.
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads allow-pointer-lock');
     frame.setAttribute('allow', 'fullscreen; autoplay; clipboard-read; clipboard-write');
-    frame.addEventListener('load', () => this.sendInspect());
+    frame.addEventListener('load', () => { this.sendInspect(); this.sendScroll(); });
     els.empty.addEventListener('click', e => {
       if (!(e.target as HTMLElement).closest('[data-preview-file]')) return;
       void this.start();
@@ -110,8 +112,9 @@ class PreviewView {
   // Reloads after a save or an agent's edit. Not while inspecting: a refresh would drop what's hovered, pinned or being
   // edited, so the page catches up when inspect mode is turned off (or with the Reload button).
   autoReload(): void {
-    if (this.inspecting) this.stale = true;
-    else void this.reload();
+    if (this.inspecting) { this.stale = true; return; }
+    clearTimeout(this.reloadTimer);
+    this.reloadTimer = window.setTimeout(() => void this.reload(), 120);
   }
   // Files changed on disk (paths from the project root): reload when one of them can change the page.
   changed(paths: string[]): void {
@@ -198,6 +201,11 @@ class PreviewView {
   // The mouse button outlines whatever element the cursor is over in the preview, with its tag, id, classes and size
   // (previewInspector.js draws it inside the page). The page can't be reached directly, so the state is posted to it,
   // and posted again each time a page loads; Escape in the page turns it off and posts that back.
+  // A live reload of the same page lands where it was scrolled to (the page posts its scroll as it moves).
+  private sendScroll(): void {
+    const s = this.scroll;
+    if (s && s.path === this.path && (s.x || s.y)) this.els.frame.contentWindow?.postMessage({ breezeInspector: 'scroll-to', x: s.x, y: s.y }, '*');
+  }
   private sendInspect(): void {
     this.els.frame.contentWindow?.postMessage({ breezeInspector: 'hover', on: this.inspecting }, '*');
   }
@@ -214,7 +222,8 @@ class PreviewView {
   message(d: { breezeInspector?: string; seq?: unknown; x?: unknown; y?: unknown; el?: InspectedEl; chain?: unknown; changes?: unknown } | null): void {
     if (this.url) return; // a forwarded server's page is not Breeze's inspector: nothing it posts is listened to
     const kind = d?.breezeInspector, frame = this.els.frame;
-    if (kind === 'hover-off') this.setInspect(false);
+    if (kind === 'scroll') { if (this.path && typeof d?.x === 'number' && typeof d.y === 'number') this.scroll = { path: this.path, x: d.x, y: d.y }; }
+    else if (kind === 'hover-off') this.setInspect(false);
     else if (kind === 'dismiss') { if (this.menuSeq) closeMenu(); }
     else if (kind === 'escape') { if (document.fullscreenElement) void document.exitFullscreen(); }
     else if (kind === 'undo' || kind === 'redo') this.queueEdit(() => this.stepEdit(kind === 'undo'));
@@ -488,6 +497,8 @@ async function startPreview(path?: string): Promise<void> {
   }
   await idePreview.start(path);
 }
+// Saved anywhere (another editor, an agent, git): the page follows, as it does for a save in Breeze.
+api.fs.onChange(paths => idePreview.changed(paths));
 function autoReloadPreview(): void { idePreview.autoReload(); }
 async function reloadPreview(): Promise<void> { await idePreview.reload(); }
 function stopPreview(): void { idePreview.stop(); }

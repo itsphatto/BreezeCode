@@ -268,6 +268,13 @@ function previewInspector(): void {
     if (kind === 'hover') { if (!e.data.on) endEdit(false); setHover(!!e.data.on); }
     else if (kind === 'menu-closed' && e.data.seq === menuOpen) { menuOpen = 0; if (hover && !edit) setPinned(false); } // the outline follows the cursor again
     else if (kind === 'edit' && typeof e.data.x === 'number' && typeof e.data.y === 'number') startEdit(e.data.x, e.data.y);
+    else if (kind === 'scroll-to' && typeof e.data.x === 'number' && typeof e.data.y === 'number') scrollTo(e.data.x, e.data.y);
+  });
+  // The page's scroll, so a live reload after a save comes back to the same spot (Breeze posts 'scroll-to').
+  let scrollSent = 0;
+  addEventListener('scroll', () => {
+    if (scrollSent) return;
+    scrollSent = requestAnimationFrame(() => { scrollSent = 0; parent.postMessage({ breezeInspector: 'scroll', x: scrollX, y: scrollY }, '*'); });
   });
   // Keeps the outline on the element as the page scrolls, resizes or animates.
   addEventListener('scroll', () => { if (target) { setMorph(false); place(); } }, true);
