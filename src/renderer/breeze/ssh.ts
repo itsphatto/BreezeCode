@@ -151,10 +151,10 @@ function sshPcHtml(): string {
   const sub = { missing: 'Opens a terminal tab signed in to this PC, with no password to type.', off: 'The SSH server is installed but not running.', on: 'The SSH server is running, but Breeze’s key does not sign in to it yet.' }[s.state as 'missing' | 'off' | 'on'];
   const label = s.state === 'off' ? 'Turn on' : 'Set up this PC';
   return settingRow('Sign in to this PC', esc(sub), `<div class="ssh-btns">${state}${offBtn}</div>`)
-    + `<div class="ssh-changes"><p class="set-sub">${esc(label)} will:</p><ul>${sshPcChanges(s).map(l => `<li>${esc(l)}</li>`).join('')}</ul>
+    + `<div class="ssh-changes"><p class="set-sub">What ${esc(label)} does:</p><ul>${sshPcChanges(s).map(l => `<li>${esc(l)}</li>`).join('')}</ul>
       ${s.state === 'missing' ? '' : '<p class="set-sub ssh-warn">The SSH server was already installed, so Breeze leaves its firewall rule as it is. Other devices on your network may be able to reach it.</p>'}
       <p class="set-sub">${sshPcNeedsUac(s) ? 'Windows asks you to approve this once.' : 'No administrator approval is needed.'}</p>
-      <div class="row"><button class="btn btn-sm btn-primary" id="sshPcGo" type="button">${esc(label)}</button></div></div>` + err;
+      ${err}<div class="row"><button class="btn btn-sm btn-primary" id="sshPcGo" type="button">${esc(label)}</button></div></div>`;
 }
 function renderSshPc(): void {
   const box = settingsTab === 'ssh' ? $('#sshPc', settingsRoot() ?? document) : null;
@@ -198,7 +198,7 @@ function sshTermNotice(session: TermSession, text: string, action: string, run: 
 }
 
 function sshFormHtml(): string {
-  if (sshEditing == null) return `<div class="row"><button class="btn btn-sm" id="sshAdd">${svgIcon('plus', 12)} Add host</button></div>`;
+  if (sshEditing == null) return `<div class="row ssh-act"><button class="btn btn-sm" id="sshAdd">${svgIcon('plus', 12)} Add host</button></div>`;
   const h = sshHosts.find(x => x.id === sshEditing);
   const field = (id: string, label: string, value: string, extra = '') =>
     `<label class="ssh-field"><span>${label}</span><input class="input" id="${id}" value="${escAttr(value)}" aria-label="${escAttr(label)}" autocomplete="off" spellcheck="false" ${extra}></label>`;
@@ -226,7 +226,7 @@ function sshSettingsHtml(): string {
     ${sshFormHtml()}
     <h5>Port forwarding</h5>
     <p class="set-sub">Forwarded ports are in the Ports tab beside the terminal.</p>
-    <div class="row"><button class="btn btn-sm" id="sshPorts" type="button">Open Ports</button></div>`;
+    <div class="row ssh-act"><button class="btn btn-sm" id="sshPorts" type="button">Open Ports</button></div>`;
 }
 
 function bindSshHostRows(root: HTMLElement): void {

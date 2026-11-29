@@ -75,12 +75,15 @@ async function offerWhatsNew(): Promise<void> {
   if (!notes || notes.version !== current) return; // offline, or no notes yet: try again next launch
   const links = $$<HTMLButtonElement>('[data-whatsnew]');
   for (const link of links) {
+    // Shown and put away as a morph (ui.ts): it grows in where it lands and the search pill and buttons beside it
+    // slide over, instead of jumping to make room.
+    link.classList.add('hidden');
     link.hidden = false;
-    link.animate([{ opacity: 0, transform: 'scale(.6)', filter: 'blur(4px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 500, easing: SPRING_BOUNCE });
+    morphShow(link, true);
     link.onclick = () => {
       store.set(NOTES_SEEN_KEY, current);
       // The buttons stay until the dialog has shrunk back into the one it grew from (closeModal's 380ms).
-      showReleaseNotes(notes, () => setTimeout(() => { for (const l of links) l.hidden = true; }, 380));
+      showReleaseNotes(notes, () => setTimeout(() => { for (const l of links) morphShow(l, false); }, 380));
     };
   }
 }

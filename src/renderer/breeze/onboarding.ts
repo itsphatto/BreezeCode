@@ -168,6 +168,11 @@ const riseIn = (el: Element, delay = 0) => obAnim(el, [{ opacity: 0, transform: 
 // A rise on the shared clock: starts at `at` ms into the flight, lasts `dur` ms.
 const riseAt = (el: Element, at: number, dur = OB_D * .55) => obRun(el, [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: dur, delay: at, easing: OB_RISE });
 const fadeAt = (el: Element, at: number, dur = OB_D * .45) => obRun(el, [{ opacity: 0 }, { opacity: 1 }], { duration: dur, delay: at, easing: OB_FADE });
+// A fading or clipped group cuts the blur of anything inside it off from what's behind until the animation ends, so
+// the blur came in after the rest. The tools card is drawn by its ::before glass layer (breeze.css .ob-tools), which
+// moves in its place; the tools list's rows fade one by one, never the list, so its scroll edges keep blurring.
+const glassCard = (el: Element) => el.matches('.onboard .ob-tools');
+const fadeParts = (el: Element): Element[] => el.matches('.ob-tool-list') ? [...el.children] : [el];
 // Splits a heading into one box per letter (once), words kept whole so it wraps as before; the heading keeps its
 // text for screen readers and the letters are hidden from them.
 function letterBoxes(h: HTMLElement): HTMLElement[] {
@@ -229,7 +234,8 @@ function surfaceBox(n: number): SurfaceBox | null {
 // the new one also fades in as it grows: at full strength from its first frame it appeared as a sudden box.
 function morphIn(n: number, from: SurfaceBox | null, skip: HTMLElement[] = []): void {
   surfaces(n).filter(el => !skip.some(s => s.contains(el))).forEach(el => { // a piece morphButtons carries is already on its way
-    if (!from) { riseAt(el, 0); return; }
+    const pseudoElement = glassCard(el) ? '::before' : undefined; // its parts rise in on their own (goStep)
+    if (!from) { obRun(el, [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: OB_D * .55, easing: OB_RISE, pseudoElement }); return; }
     const to = el.getBoundingClientRect(), a = from.rect, radius = getComputedStyle(el).borderTopLeftRadius;
     const r0 = `${Math.max(1, parseFloat(from.radius) || 0)}px`;
     const fade = from.solid ? [{}, {}, {}] : [{ opacity: 0 }, { opacity: 1 }, { opacity: 1 }];
@@ -237,7 +243,7 @@ function morphIn(n: number, from: SurfaceBox | null, skip: HTMLElement[] = []): 
       { clipPath: `inset(${a.top - to.top}px ${to.right - a.right}px ${to.bottom - a.bottom}px ${a.left - to.left}px round ${r0})`, ...fade[0] },
       { offset: .4, ...fade[1] },
       { clipPath: `inset(-40px round calc(${radius} + 40px))`, ...fade[2] }, // ends outside the box so its shadow is already showing when the clip comes off
-    ], { duration: OB_D, easing: OB_EASE });
+    ], { duration: OB_D, easing: OB_EASE, pseudoElement }); // the glass layer covers the card's border box, so the same clip fits it
   });
 }
 // Where the wind sits inside each logo picture, as fractions of its box (glyph width, centre x, centre y), measured
@@ -546,7 +552,7 @@ function playStep(prev: number, n: number, oldLogo: HTMLImageElement | null, fro
           // Going back, what didn't travel fades in once the travelling pieces are under way, each part on its own (one
           // fading inside a parent loses its blurred backdrop until the fade ends); a surface's own parts fade too.
           const parts = [...el.querySelectorAll<HTMLElement>(':scope > :not(.ob-logo, .ob-icon, .setup-grid), .setup-card')]
-            .flatMap(c => own.includes(c) ? [...c.children] as HTMLElement[] : [c]);
+            .flatMap(c => own.includes(c) ? [...c.children].flatMap(fadeParts) : [c]);
           parts.filter(free).forEach(c => fadeAt(c, OB_D * .25));
         } else if (n === STEP.name) {
           lettersIn($('h2', el), OB_D * .06);
@@ -560,7 +566,7 @@ function playStep(prev: number, n: number, oldLogo: HTMLImageElement | null, fro
           [...form.querySelectorAll(':scope > :not(h2)')].filter(free).forEach((c, i) => riseAt(c, OB_D * (.3 + i * .05)));
         } else {
           [...el.querySelectorAll(':scope > :not(.setup-grid, .setup-card)')].filter(free).forEach((c, i) => riseAt(c, OB_D * i * .05));
-          el.querySelectorAll('.setup-card > *').forEach((c, i) => riseAt(c, OB_D * (.25 + i * .04)));
+          el.querySelectorAll('.setup-card > *').forEach((c, i) => fadeParts(c).forEach(p => riseAt(p, OB_D * (.25 + i * .04))));
         }
       } else if (prev < n) {
         // Setup's last Continue: Home fades up under the tools step as that fades away, and its panel settles in, all
@@ -577,10 +583,13 @@ function playStep(prev: number, n: number, oldLogo: HTMLImageElement | null, fro
         const away = n > prev ? -1 : 1;
         // The fade keeps its gentle curve (the bloom melts away with it, breeze.css); the drift rides the spring.
         const exitT = { duration: OB_D * .36, fill: 'forwards' as FillMode };
-        const exits = [...leaving.children].map(c => {
-          obRun(c, [{ translate: '0 0' }, { translate: `0 ${away * 10}px` }], { ...exitT, easing: OB_RISE });
-          return obRun(c, [{ opacity: 1 }, { opacity: 0 }], { ...exitT, easing: OB_FADE });
-        });
+        const exit = (c: Element, pseudoElement?: string) => {
+          obRun(c, [{ translate: '0 0' }, { translate: `0 ${away * 10}px` }], { ...exitT, easing: OB_RISE, pseudoElement });
+          return obRun(c, [{ opacity: 1 }, { opacity: 0 }], { ...exitT, easing: OB_FADE, pseudoElement });
+        };
+        const exits = [...leaving.children].flatMap(c => glassCard(c)
+          ? [exit(c, '::before'), ...[...c.children].flatMap(fadeParts).map(p => exit(p))]
+          : [exit(c)]);
         if (exits.length) exits[0].onfinish = () => unpinLeaving(leaving); else unpinLeaving(leaving);
       }
     }
