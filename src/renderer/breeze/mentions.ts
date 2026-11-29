@@ -194,7 +194,7 @@ const promptHl = $('#promptHl');
 // One prompt box built like the Agents tab's: its textarea, the layer that draws its text, the row of model chips,
 // and the agents those chips show for `text`. `mentions`: @agent words turn blue (the Agents tab only).
 // `switchAgent`: a chip's menu picked another agent's model (an Agent board box swaps its own agent).
-interface PromptKit { ta: HTMLTextAreaElement; hl: HTMLElement; models: HTMLElement; picked: (text: string) => DetectedAgent[]; mentions: boolean; anim: Animation | null; animH?: string; target?: (a: DetectedAgent) => ModelTarget | undefined; switchAgent?: (from: DetectedAgent, to: DetectedAgent, model: string) => void }
+interface PromptKit { ta: HTMLTextAreaElement; hl: HTMLElement; models: HTMLElement; picked: (text: string) => DetectedAgent[]; mentions: boolean; anim: Animation | null; target?: (a: DetectedAgent) => ModelTarget | undefined; switchAgent?: (from: DetectedAgent, to: DetectedAgent, model: string) => void }
 // The installed agents @mentioned in `text`, once each, in the order they appear.
 function mentionedAgents(text: string): DetectedAgent[] {
   const agents = (appState.detect?.agents ?? []).filter(a => a.found);
@@ -329,6 +329,9 @@ function fitPrompt(kit: PromptKit = IDE_KIT): void {
   const ta = kit.ta;
   const box = ta.closest('.composer-box') as HTMLElement;
   box.classList.remove('compact'); // every composer keeps its bottom row (composerui.ts)
+  // A running height animation overrides `height: auto`, so the text would measure at the animation's height and
+  // the box would stop partway when shrinking. syncPromptHl has already read where it is, to ease on from there.
+  kit.anim?.cancel();
   ta.style.height = 'auto';
   const need = ta.scrollHeight;
   ta.style.height = `${Math.min(PROMPT_MAX_H, need)}px`;
@@ -341,14 +344,10 @@ function fitPrompt(kit: PromptKit = IDE_KIT): void {
 // A new line eases the prompt to its new height. Only the text box animates: the box grows around it and the
 // send button, pinned to the bottom, never moves.
 function animatePromptHeight(kit: PromptKit, fromH: number): void {
+  // fitPrompt has cancelled any ease still running; this one starts from where that one had got to.
   const ta = kit.ta;
-  // The textarea's ResizeObserver fires on every frame of this animation; restarting it each time made it crawl
-  // and never land (the box stuck tall after deleting lines). Same target: let it run.
-  if (kit.anim?.playState === 'running' && kit.animH === ta.style.height) return;
-  kit.anim?.cancel(); // read the end height without it (the start was read with it)
   const toH = ta.offsetHeight;
   if (Math.abs(toH - fromH) < 1) return;
-  kit.animH = ta.style.height;
   kit.anim = ta.animate([{ height: `${fromH}px` }, { height: `${toH}px` }], { duration: 180, easing: SPRING });
 }
 /* ----- Grow: when a panel is squeezed or widened and text rewraps, blocks ease to their new height instead of
@@ -436,15 +435,27 @@ function syncPromptHl(kit: PromptKit = IDE_KIT): void {
   kit.hl.style.right = `${ta.offsetWidth - ta.clientWidth}px`; // clear of its scroll bar, if it shows one
   kit.hl.scrollTop = ta.scrollTop;
 }
+// Typing re-fits a prompt (its input event), so a resize only matters when the width changes and the text rewraps.
+// Its own height changes (fitPrompt, each frame of the ease) must not call back: scrollHeight is rounded, so a
+// 23.5px line read 24 then 25 as the box moved, and the prompt flipped between them every frame, forever.
+function onPromptWidth(ta: HTMLTextAreaElement, fit: () => void): void {
+  let w = -1;
+  new ResizeObserver((es) => {
+    const now = es[0]?.contentRect.width ?? 0;
+    if (Math.abs(now - w) < 0.5) return;
+    w = now;
+    fit();
+  }).observe(ta);
+}
 // Keeps a kit's layer, chips and height in step with its textarea (the Agents tab's below; each board box's in board.ts).
 function wirePromptKit(kit: PromptKit): void {
   kit.ta.addEventListener('scroll', () => { kit.hl.scrollTop = kit.ta.scrollTop; });
-  new ResizeObserver(() => syncPromptHl(kit)).observe(kit.ta);
+  onPromptWidth(kit.ta, () => syncPromptHl(kit));
   kit.models.addEventListener('click', e => onPromptModelClick(e, kit));
 }
 const IDE_KIT: PromptKit = { ta: SURFACES.ide.prompt, hl: promptHl, models: $('#promptModels'), picked: idePickedAgents, mentions: true, anim: null };
 SURFACES.ide.prompt.addEventListener('scroll', () => { promptHl.scrollTop = SURFACES.ide.prompt.scrollTop; });
-new ResizeObserver(() => syncPromptHl()).observe(SURFACES.ide.prompt);
+onPromptWidth(SURFACES.ide.prompt, () => syncPromptHl());
 
 // Once the skills are known, a "/skill" already typed turns blue.
 void loadSlashSkills().then(() => { syncPromptHl(); });
