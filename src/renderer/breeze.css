@@ -15682,6 +15682,35 @@ body.layout-animating #previewPane {
   body.modal-up :is(.box-side-list:not(#_pad):not(._pad))::after {
     display: none;
   }
+
+  /* Under Glass or a picture the side lists sit on see-through panels, where a layer's blurred copy is laid over the
+     original rather than in its place: the panel's colour stacked into a dark band with the sharp rows ghosting through.
+     There the layers go and the rows fade out at the edge instead. */
+  :root[data-backdrop] :is(#tree, #searchResults, #skillList, #scm, .box-side-list)::before,
+  :root[data-backdrop] :is(#tree, #searchResults, #skillList, #scm, .box-side-list)::after {
+    display: none;
+  }
+
+  :root[data-backdrop] :is(#tree, #searchResults, #skillList, #scm, .box-side-list) {
+    mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bot)), transparent);
+    animation: edgeFadeTop linear both, edgeFadeBot linear both;
+    animation-timeline: scroll(self), scroll(self);
+    animation-range: 0 48px, calc(100% - 48px) 100%;
+  }
+}
+
+/* How far in from each edge the fade reaches; 0 (no fade) when it all fits. */
+@property --fade-top { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fade-bot { syntax: '<length>'; inherits: false; initial-value: 0px; }
+
+@keyframes edgeFadeTop {
+  from { --fade-top: 0px; }
+  to { --fade-top: 32px; }
+}
+
+@keyframes edgeFadeBot {
+  from { --fade-bot: 32px; }
+  to { --fade-bot: 0px; }
 }
 
 /* The layers themselves: there while there is more to scroll that way, gone (their resting opacity) when it all fits. */
