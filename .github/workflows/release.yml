@@ -1,7 +1,7 @@
-name: Release (Mac + Linux)
+name: Release (Linux)
 
 # Push a tag like v0.7.10 (npm version patch && git push --follow-tags) to build and publish.
-# Windows is still built locally with `npm run dist`.
+# Builds Linux (untested). Windows is still built locally with `npm run dist`.
 on:
   push:
     tags: ['v*']
@@ -12,15 +12,7 @@ permissions:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest   # Apple Silicon (arm64)
-            script: dist:mac
-          - os: ubuntu-latest
-            script: dist:linux
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -38,7 +30,6 @@ jobs:
             hands
 
       - name: Linux system libraries (enigo / Electron)
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libxdo-dev libxkbcommon-dev libxcb1-dev libx11-dev libxtst-dev libssl-dev pkg-config rpm fakeroot
@@ -56,13 +47,7 @@ jobs:
 
       - name: Build and publish
         # Tag push publishes to the GitHub release. Manual runs only build (no publish).
-        # Unset empty signing vars: an empty CSC_LINK makes electron-builder fail with "<dir> not a file".
-        run: |
-          if [ -z "$CSC_LINK" ]; then
-            unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
-            export CSC_IDENTITY_AUTO_DISCOVERY=false
-          fi
-          npm run ${{ matrix.script }} -- --publish ${{ startsWith(github.ref, 'refs/tags/v') && 'always' || 'never' }}
+        run: npm run dist:linux -- --publish ${{ startsWith(github.ref, 'refs/tags/v') && 'always' || 'never' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Client ids written into breeze.config.json by scripts/write-config.js
@@ -70,20 +55,12 @@ jobs:
           BREEZE_GOOGLE_CLIENT_ID: ${{ secrets.BREEZE_GOOGLE_CLIENT_ID }}
           BREEZE_GOOGLE_CLIENT_SECRET: ${{ secrets.BREEZE_GOOGLE_CLIENT_SECRET }}
           BREEZE_DISCORD_CLIENT_ID: ${{ secrets.BREEZE_DISCORD_CLIENT_ID }}
-          # Mac signing + notarization (optional; unsigned build if unset)
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
       - name: Keep build output (manual test runs)
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         uses: actions/upload-artifact@v4
         with:
-          name: breeze-${{ matrix.os }}
+          name: breeze-linux
           path: |
-            dist/*.dmg
-            dist/*.zip
             dist/*.AppImage
             dist/*.deb

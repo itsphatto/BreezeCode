@@ -452,7 +452,30 @@ function brainTick(): void {
     d.vx *= 0.6; d.vy *= 0.6;
     d.x += Math.max(-20, Math.min(20, d.vx)); d.y += Math.max(-20, Math.min(20, d.vy));
   }
+  brainSpace(dots);
   brain.alpha *= 0.985;
+}
+// Every dot keeps clear space around it, more for bigger dots. A pair closer than that is moved apart directly,
+// not through alpha, so tightly linked clusters still come to rest spread out. Swept left to right to stay cheap.
+function brainSpace(dots: BrainDot[]): void {
+  const room = (a: number, b: number) => (a + b) * 1.3 + 6;
+  const byX = [...dots].sort((a, b) => a.x - b.x);
+  const widest = dots.reduce((m, d) => Math.max(m, d.r), 0);
+  for (let i = 0; i < byX.length; i++) {
+    const a = byX[i];
+    for (let j = i + 1; j < byX.length; j++) {
+      const b = byX[j];
+      if (b.x - a.x >= room(a.r, widest)) break;
+      let dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy);
+      const min = room(a.r, b.r);
+      if (dist >= min || (a.fixed && b.fixed)) continue;
+      if (dist < 0.01) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; dist = Math.hypot(dx, dy) || 1; }
+      const push = (min - dist) / dist;
+      const wa = a.fixed ? 0 : b.fixed ? 1 : 0.5, wb = 1 - wa; // a dragged dot stays under the pointer
+      a.x -= dx * push * wa; a.y -= dy * push * wa;
+      b.x += dx * push * wb; b.y += dy * push * wb;
+    }
+  }
 }
 function brainRun(): void {
   if (brain.frame) return;

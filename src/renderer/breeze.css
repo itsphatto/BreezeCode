@@ -1614,7 +1614,7 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   transform: none;
 }
 
-/* Signed in, the "or continue without one" line (and its gap) goes, so the row keeps the title at a distance itself. */
+/* Signed in, the "Already have an account? Sign in" line (and its gap) goes, so the row keeps the title at a distance itself. */
 .ob-form .ob-connected {
   margin-top: 24px;
   min-height: 50px;
@@ -4590,6 +4590,15 @@ body.preview-full #winControls {
   box-shadow: inset 2px 0 var(--ok);
 }
 
+/* A line the agent is replacing: struck through with a red bar, until the new text takes its place. */
+.ln.removed {
+  background: rgba(239, 68, 68, .1);
+  box-shadow: inset 2px 0 var(--err);
+  text-decoration: line-through;
+  text-decoration-color: rgba(239, 68, 68, .7);
+  opacity: .75;
+}
+
 .ln.err {
   background: rgba(239, 68, 68, .09);
   box-shadow: inset 2px 0 var(--err);
@@ -5180,11 +5189,11 @@ body.preview-full #winControls {
 }
 
 .tk-tag {
-  color: var(--syn-kw, var(--blue-text));
+  color: var(--syn-kw, #569cd6);
 }
 
 .tk-attr {
-  color: var(--syn-kw, #c4b5fd);
+  color: var(--syn-kw, #9cdcfe);
 }
 
 /* Markdown emphasis in the editor: its fonts are monospaced, so the real faces keep every column. */
@@ -5193,7 +5202,7 @@ body.preview-full #winControls {
 .tk-strike { text-decoration: line-through; }
 
 .tk-str {
-  color: var(--syn-str, #86efac);
+  color: var(--syn-str, #ce9178);
 }
 
 /* Comments in every language: a faint grey that reads on every theme, so the code around them stands out. */
@@ -5205,15 +5214,15 @@ body.preview-full #winControls {
 /* The three colours Settings → Appearance can change: --syn-kw (keywords, tags, attributes), --syn-str (strings) and
    --syn-num (numbers, properties). Set from script on :root; with none set these are the theme's own colours. */
 .tk-kw {
-  color: var(--syn-kw, #f9a8d4);
+  color: var(--syn-kw, #c586c0);
 }
 
 .tk-prop {
-  color: var(--syn-num, #7dd3fc);
+  color: var(--syn-num, #9cdcfe);
 }
 
 .tk-num {
-  color: var(--syn-num, #fdba74);
+  color: var(--syn-num, #ef7b4f);
 }
 
 /* Matches the side bar headings: sentence case in Instrument Sans. */
@@ -5634,6 +5643,7 @@ body.preview-full #winControls {
 
 /* ---------- Panel tabs (Terminal, Ports) and the terminal list beside the output (ssh.ts, terminal.ts) ---------- */
 .panel-tabs {
+  position: relative;
   display: flex;
   align-items: stretch;
   align-self: stretch;
@@ -5663,21 +5673,33 @@ body.preview-full #winControls {
   color: var(--text);
 }
 
-.panel-tab::after {
+/* The blue line under the open tab is one element, anchored to that tab. Picking the other tab stretches it across:
+   the edge facing the new tab leads and the other follows. It draws in and out as the panel opens and folds. */
+.panel-tab.on {
+  anchor-name: --panel-tab;
+}
+
+.panel-tabs::after {
   content: '';
   position: absolute;
-  left: 10px;
-  right: 10px;
+  position-anchor: --panel-tab;
+  left: calc(anchor(left) + 10px);
+  right: calc(anchor(right) + 10px);
   bottom: 0;
   height: 2px;
   border-radius: 2px 2px 0 0;
   background: var(--blue);
-  transform: scaleX(0);
-  transition: transform .33s var(--spring);
+  pointer-events: none;
+  scale: 0 1;
+  transition: left .3s var(--spring), right .48s var(--spring), scale .33s var(--spring);
 }
 
-.terminal.open .panel-tab.on::after {
-  transform: scaleX(1);
+.panel-tabs:has(> .panel-tab:last-child.on)::after {
+  transition: left .48s var(--spring), right .3s var(--spring), scale .33s var(--spring);
+}
+
+.terminal.open .panel-tabs::after {
+  scale: 1 1;
 }
 
 .panel-count {
@@ -8136,14 +8158,14 @@ textarea:not(:placeholder-shown) + .ph-rot {
 /* The remote button at the far left of the status bar (ssh.ts): opens the remote menu in the search field. */
 .sb-remote {
   padding: 0 10px;
-  background: color-mix(in srgb, var(--blue) 22%, transparent);
+  background: none;
   color: var(--text);
   transition: background .15s ease;
 }
 
 .sb-remote:hover,
 .sb-remote.on {
-  background: color-mix(in srgb, var(--blue) 45%, transparent);
+  background: rgba(var(--ink), .08);
 }
 
 .sb.live {
@@ -10160,6 +10182,53 @@ body.vibing .ide {
 .tool-line.note .tl {
   white-space: normal;
   color: var(--warn);
+}
+
+/* "Read [a.ts]", "Searched for text [foo]": the verb in grey, the file or query as a chip. */
+.tool-line .tl:has(.tl-verb),
+.think-step .ts-lbl:has(.tl-verb) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+:is(.tool-line, .think-step) .tl-verb,
+:is(.tool-line, .think-step) .tl-more {
+  color: var(--text-3);
+}
+
+:is(.tool-line, .think-step) .tl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-3);
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+:is(.tool-line, .think-step) .tl-chip.tl-code {
+  font-family: var(--font-code);
+  font-size: 11.5px;
+}
+
+:is(.tool-line, .think-step) .tl-fi {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+}
+
+:is(.tool-line, .think-step) .tl-fi > * {
+  width: 100%;
+  height: 100%;
+}
+
+.tool-line.edit .tl:has(.tl-verb),
+.tool-line.edit .tl:has(.tl-verb) .tl-chip {
+  color: var(--text-2);
 }
 
 /* A run of the agent's steps, folded into one closed line ("18 steps ⌄") that opens into the list. */
@@ -15955,6 +16024,16 @@ body.layout-animating #previewPane {
     animation-range: calc(100% - 48px) 100%;
   }
 
+  /* Settings has no edge blur: its pane and side tab scroll sharp right up to their edges. */
+  :is(.set-main:not(#_pad):not(._pad):not(._pad2))::before,
+  :is(.set-main:not(#_pad):not(._pad):not(._pad2))::after,
+  :is(.set-nav:not(#_pad):not(._pad):not(._pad2))::before,
+  :is(.set-nav:not(#_pad):not(._pad):not(._pad2))::after {
+    backdrop-filter: none;
+    animation: none;
+    opacity: 0;
+  }
+
   /* Under a dialog the layers go: its blur hides the edges anyway, and the page under a dialog is drawn
      again on every frame the dialog changes, so they were costing Settings frames as it scrolled. */
   body.modal-up :is(#tree:not(._pad):not(._pad))::before,
@@ -21323,6 +21402,13 @@ html::view-transition-new(scm-side) {
   visibility: hidden;
 }
 
+/* Solid themes: the side bar paints the board's colour itself. While it fades or morphs between pages (opacity, or its
+   view-transition name) its blur layers see only what is inside it, and over a see-through side bar they draw a second,
+   squeezed copy on top of the sharp titles. Glass and picture backdrops have no layers (they fade with a mask). */
+:root:not([data-backdrop]) .board-side {
+  background: var(--bg);
+}
+
 .board-side-show {
   -webkit-app-region: no-drag;
 }
@@ -21807,6 +21893,28 @@ html::view-transition-new(scm-side) {
   min-height: 0;
   border-top: 0;
   transition: none;
+}
+
+/* A squeezed box: the command field drops to a line of its own once less than 16 characters are left beside the
+   prompt, and a folder path wider than the box breaks onto more lines. Nothing runs past the box's edge. */
+.board-term-body .term-line {
+  flex-wrap: wrap;
+}
+
+.board-term-body .term-field {
+  flex-basis: 16ch;
+}
+
+.board-term-body .ps {
+  display: inline-block; /* wraps as text, so the ">" stays after the path's last letter */
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.board-term-body .ps .ps-prefix {
+  margin-right: 0; /* the space after it shows here */
 }
 
 .board-preview .preview-frame {
@@ -22777,10 +22885,18 @@ body > .board-preview.full {
   z-index: 60;
 }
 
-.cmd-center {
+/* The pill is pinned to the middle of the bar, so it sits in the same place on every page whatever else the bar holds
+   (the IDE's menus and layout buttons, the board's lone logo). The width gives way to the sides on a narrow window. */
+.titlebar:has(> .cmd-center) {
   position: relative;
-  flex: 0 1 380px;
-  min-width: 160px;
+}
+
+.cmd-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: clamp(160px, calc(100% - 640px), 380px);
   height: 28px;
   -webkit-app-region: no-drag;
 }

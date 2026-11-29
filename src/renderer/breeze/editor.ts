@@ -18,7 +18,7 @@ function setCodeSize(size: number): void {
   redrawCodeText();
 }
 function redrawCodeText(): void {
-  charW = 0; // measured again in the new size or font
+  charW = 0; swatchW = 0; // measured again in the new size or font
   for (const b of buffers.values()) { if (b.kind === 'text') b.ta?.refresh(); b.big?.surface.refresh(); }
   splitTa.refresh();
   dbgTa.refresh();
@@ -83,7 +83,7 @@ function measureChar(): number {
   return w || 7.8;
 }
 void document.fonts?.ready.then(() => {
-  charW = 0; renderCode(); activeText()?.ta.refresh(); splitTa.refresh();
+  charW = 0; swatchW = 0; renderCode(); activeText()?.ta.refresh(); splitTa.refresh();
   for (const b of buffers.values()) b.big?.surface.refresh();
 });
 
@@ -538,8 +538,8 @@ function guideBoxes(b: EditorBuffer, caret: number, cw: number, first = winFirst
   });
 }
 let tagKey = '';
-function lineHtml(h: string, i: number, add: Set<number> | undefined, d: Diag | undefined): string {
-  const cls = ['ln', add?.has(i) ? 'added' : '', d ? (d.sev === 2 ? 'warn' : 'err') : '', i === curLine ? 'cur-line' : ''].filter(Boolean).join(' ');
+function lineHtml(h: string, i: number, add: Set<number> | undefined, d: Diag | undefined, del?: Set<number>): string {
+  const cls = ['ln', add?.has(i) ? 'added' : '', del?.has(i) ? 'removed' : '', d ? (d.sev === 2 ? 'warn' : 'err') : '', i === curLine ? 'cur-line' : ''].filter(Boolean).join(' ');
   const msg = d ? `<span class="diag-msg">${esc(d.msg)}</span>` : '';
   return `<div class="${cls}">${h}${msg}</div>`;
 }
@@ -705,7 +705,7 @@ function renderCode(): void {
   curLine = lineOfOffset(doc.lines, b.ta.selectionStart);
   const cw = measureChar();
   const errAt = visibleDiags(b, count);
-  const add = added[b.path];
+  const add = added[b.path], del = removed[b.path];
   const marks = changeMarks(b), marked = lineMarks.get(b.path);
   const [vf, vl] = visibleLines(b.ta, count);
   winFirst = Math.max(0, vf - OVERSCAN);
@@ -714,7 +714,7 @@ function renderCode(): void {
   swatchCss = CSS_FILE.test(b.path);
   for (let i = winFirst; i < winLast; i++) {
     const lt = doc.text.slice(doc.lines[i], lineEnd(doc.text, doc.lines[i]));
-    rows.push(lineHtml(withSwatches(lineHtmlOf(doc, i, shownOf(b, i)), lt), i, add, errAt.get(i)));
+    rows.push(lineHtml(withSwatches(lineHtmlOf(doc, i, shownOf(b, i)), lt), i, add, errAt.get(i), del));
     nums.push(gutterHtml(b.path, i, errAt.get(i), marks?.get(i), !!marked?.has(i)));
   }
   patchRows(hlLines, rows);
