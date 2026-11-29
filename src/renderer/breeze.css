@@ -9959,18 +9959,19 @@ body.vibing .ide {
 }
 
 /* "Read [a.ts]", "Searched for text [foo]": the verb in grey, the file or query as a chip. */
-.tool-line .tl:has(.tl-verb) {
+.tool-line .tl:has(.tl-verb),
+.think-step .ts-lbl:has(.tl-verb) {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.tool-line .tl-verb,
-.tool-line .tl-more {
+:is(.tool-line, .think-step) .tl-verb,
+:is(.tool-line, .think-step) .tl-more {
   color: var(--text-3);
 }
 
-.tool-line .tl-chip {
+:is(.tool-line, .think-step) .tl-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -9983,18 +9984,18 @@ body.vibing .ide {
   font-size: 12px;
 }
 
-.tool-line .tl-chip.tl-code {
+:is(.tool-line, .think-step) .tl-chip.tl-code {
   font-family: var(--font-code);
   font-size: 11.5px;
 }
 
-.tool-line .tl-fi {
+:is(.tool-line, .think-step) .tl-fi {
   display: inline-flex;
   width: 14px;
   height: 14px;
 }
 
-.tool-line .tl-fi > * {
+:is(.tool-line, .think-step) .tl-fi > * {
   width: 100%;
   height: 100%;
 }

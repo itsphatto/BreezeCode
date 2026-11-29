@@ -720,13 +720,13 @@ function tickThinking(el: HTMLElement): void {
   if (live) live.textContent = secs(now - st.step);
 }
 
-function thinkStep(el: HTMLElement, icon: string, text: string): void {
+function thinkStep(el: HTMLElement, icon: string, text: string, html?: string): void {
   if (text) thinkLabel(el, text);
   const list = $('.think-steps', el);
   const st = thinkStarts.get(el);
   if (!list || !st || !text) return;
   const prev = list.lastElementChild as HTMLElement | null;
-  if (prev?.classList.contains('live') && $('.ts-lbl', prev)?.textContent === text) return;
+  if (prev?.classList.contains('live') && $('.ts-lbl', prev)?.dataset.text === text) return;
   const now = Date.now();
   if (prev?.classList.contains('live')) {
     prev.classList.remove('live');
@@ -734,7 +734,7 @@ function thinkStep(el: HTMLElement, icon: string, text: string): void {
     if (t) t.textContent = secs(now - st.step);
   }
   st.step = now;
-  list.insertAdjacentHTML('beforeend', `<li class="think-step live"><span class="ti">${svgIcon(icon, 13)}</span><span class="ts-lbl">${esc(text)}</span><span class="ts-time">0s</span></li>`);
+  list.insertAdjacentHTML('beforeend', `<li class="think-step live"><span class="ti">${svgIcon(icon, 13)}</span><span class="ts-lbl" data-text="${escAttr(text)}">${html ?? esc(text)}</span><span class="ts-time">0s</span></li>`);
 }
 
 /* Status words: the thinking label shows a word like "Contemplating" (STATUS_WORDS, greetings.ts) and a new one every
@@ -1199,7 +1199,7 @@ function toolLabelHtml(kind: string, label: string): string {
 function toolLine(kind: string, label: string, tab?: AgentTabState): void {
   sfx.play('tool');
   const thinking = (tab || getActiveTab(msgSurface)).panel.querySelector<HTMLElement>('.thinking');
-  if (thinking) thinkStep(thinking, TOOL_ICON[kind] ?? 'dot', label);
+  if (thinking) thinkStep(thinking, TOOL_ICON[kind] ?? 'dot', label, toolLabelHtml(kind, label));
   const html = `<div class="tool-line ${kind}"><span class="ti">${svgIcon(TOOL_ICON[kind] ?? 'dot', 14)}</span><span class="tl">${toolLabelHtml(kind, label)}</span></div>`;
   // Notes stay in the open; the agent's steps fold into one closed "N steps" dropdown per run of them.
   if (kind === 'note') { addMsg(html, tab); return; }
