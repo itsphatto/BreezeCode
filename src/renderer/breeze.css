@@ -5539,6 +5539,7 @@ body.preview-full #winControls {
 
 /* ---------- Panel tabs (Terminal, Ports) and the terminal list beside the output (ssh.ts, terminal.ts) ---------- */
 .panel-tabs {
+  position: relative;
   display: flex;
   align-items: stretch;
   align-self: stretch;
@@ -5568,21 +5569,33 @@ body.preview-full #winControls {
   color: var(--text);
 }
 
-.panel-tab::after {
+/* The blue line under the open tab is one element, anchored to that tab. Picking the other tab stretches it across:
+   the edge facing the new tab leads and the other follows. It draws in and out as the panel opens and folds. */
+.panel-tab.on {
+  anchor-name: --panel-tab;
+}
+
+.panel-tabs::after {
   content: '';
   position: absolute;
-  left: 10px;
-  right: 10px;
+  position-anchor: --panel-tab;
+  left: calc(anchor(left) + 10px);
+  right: calc(anchor(right) + 10px);
   bottom: 0;
   height: 2px;
   border-radius: 2px 2px 0 0;
   background: var(--blue);
-  transform: scaleX(0);
-  transition: transform .33s var(--spring);
+  pointer-events: none;
+  scale: 0 1;
+  transition: left .3s var(--spring), right .48s var(--spring), scale .33s var(--spring);
 }
 
-.terminal.open .panel-tab.on::after {
-  transform: scaleX(1);
+.panel-tabs:has(> .panel-tab:last-child.on)::after {
+  transition: left .48s var(--spring), right .3s var(--spring), scale .33s var(--spring);
+}
+
+.terminal.open .panel-tabs::after {
+  scale: 1 1;
 }
 
 .panel-count {
