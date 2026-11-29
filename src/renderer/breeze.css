@@ -1540,7 +1540,7 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   transform: none;
 }
 
-/* Signed in, the "or continue without one" line (and its gap) goes, so the row keeps the title at a distance itself. */
+/* Signed in, the "or sign in" line (and its gap) goes, so the row keeps the title at a distance itself. */
 .ob-form .ob-connected {
   margin-top: 24px;
   min-height: 50px;

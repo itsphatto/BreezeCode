@@ -967,12 +967,17 @@ function renderConnected(): void {
   if (row.classList.contains('hidden') === !user && row.innerHTML === html) return; // nothing changed: nothing to glide
   glideAccount(() => {
     $('#obSignin').classList.toggle('hidden', !!user);
-    $('#obSkipLine').classList.toggle('hidden', !!user); // signed in, there's nothing to skip
+    $('#obSkipLine').classList.toggle('hidden', !!user); // signed in, "or sign in" has nothing left to offer
     row.classList.toggle('hidden', !user);
     row.innerHTML = html;
   });
+  syncAccountNext();
 }
-function syncAccountNext(): void { accountNext.disabled = !termsBox.checked; }
+// Terms ticked with no account yet, the button says plainly that it goes on as a guest.
+function syncAccountNext(): void {
+  accountNext.disabled = !termsBox.checked;
+  $('#obAccountNextLabel').textContent = termsBox.checked && !user ? 'Continue as Guest' : 'Continue';
+}
 termsBox.onchange = syncAccountNext;
 $$<HTMLAnchorElement>('.ob-terms a').forEach(a => a.onclick = e => { e.preventDefault(); background(api.sys.openExternal(a.href)); });
 // Both ways on need the box ticked, with or without an account. Leaving mid sign-in drops that sign-in.
@@ -986,7 +991,6 @@ function leaveAccount(): void {
   appState.termsAcceptedAt ??= Date.now();
   goStep(STEP.tools);
 }
-$('#signinSkip').onclick = leaveAccount;
 accountNext.onclick = leaveAccount;
 function addAccount(): void {
   const intro = user
