@@ -1184,11 +1184,23 @@ document.addEventListener('click', e => {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 });
 const TOOL_ICON: Record<string, string> = { read: 'eye', edit: 'pencil', run: 'terminal', search: 'search', web: 'globe', todo: 'todo', agent: 'diamond', tool: 'dot', note: 'info' };
+// "Read src/a.ts" → the verb, then the file as a chip with its icon; "Searched for foo in src" → the verb, then the
+// query as a code chip. Anything else (commands, notes, web) stays plain text.
+function toolLabelHtml(kind: string, label: string): string {
+  const file = /^(Read|Edited|Created|Deleted|Moved|Updated) (.+?)(\s+\(lines [^)]*\))?$/.exec(label);
+  if (file && (kind === 'read' || kind === 'edit')) {
+    const path = file[2];
+    return `<span class="tl-verb">${file[1]}</span><span class="tl-chip" title="${escAttr(path)}"><span class="tl-fi">${fileIcon(path)}</span>${esc(baseName(path.replaceAll('\\', '/')))}</span>${file[3] ? `<span class="tl-more">${esc(file[3].trim())}</span>` : ''}`;
+  }
+  const find = /^Searched for (.+?)( in .+)?$/.exec(label);
+  if (find && kind === 'search') return `<span class="tl-verb">Searched for text</span><span class="tl-chip tl-code">${esc(find[1])}</span>${find[2] ? `<span class="tl-more">${esc(find[2].trim())}</span>` : ''}`;
+  return esc(label);
+}
 function toolLine(kind: string, label: string, tab?: AgentTabState): void {
   sfx.play('tool');
   const thinking = (tab || getActiveTab(msgSurface)).panel.querySelector<HTMLElement>('.thinking');
   if (thinking) thinkStep(thinking, TOOL_ICON[kind] ?? 'dot', label);
-  const html = `<div class="tool-line ${kind}"><span class="ti">${svgIcon(TOOL_ICON[kind] ?? 'dot', 14)}</span><span class="tl">${esc(label)}</span></div>`;
+  const html = `<div class="tool-line ${kind}"><span class="ti">${svgIcon(TOOL_ICON[kind] ?? 'dot', 14)}</span><span class="tl">${toolLabelHtml(kind, label)}</span></div>`;
   // Notes stay in the open; the agent's steps fold into one closed "N steps" dropdown per run of them.
   if (kind === 'note') { addMsg(html, tab); return; }
   const t = tab || getActiveTab(msgSurface);

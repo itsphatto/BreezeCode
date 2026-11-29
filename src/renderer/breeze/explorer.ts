@@ -734,6 +734,16 @@ async function typeOut(b: EditorBuffer, after: string): Promise<boolean> {
   // Very large files would re-highlight every frame, so they change at once.
   const step = after.length > 150000 ? mid.length : Math.max(3, Math.ceil(mid.length / 150));
   followAgentTo(b.path);
+  // Text that is being replaced or deleted shows first as struck-through red lines; then the new text takes their place.
+  const oldEnd = before.length - e;
+  if (oldEnd > s && after.length <= 150000 && b.path === active) {
+    const from = lineAt(before, s);
+    const to = lineAt(before, oldEnd) - (before[oldEnd - 1] === '\n' ? 1 : 0);
+    removed[b.path] = new Set(Array.from({ length: to - from + 1 }, (_, n) => from + n));
+    renderCode(); revealOffset(b, s);
+    await sleepMs(650);
+    delete removed[b.path];
+  }
   let shown = before, frames = 0;
   for (let i = 0; ; i = Math.min(mid.length, i + step)) {
     // Typed over by the person: stop animating; their edit now differs from the disk.

@@ -58,6 +58,8 @@ let active: string | null = null;
 // The files agents are editing: the phase (for its colour) and the agent itself (a team has several).
 const locks: Record<string, { phase: AgentKey; agent: string }> = {};
 const added: Record<string, Set<number>> = {};
+// Lines an agent is about to replace: shown struck through in red for a moment, then the new text takes their place.
+const removed: Record<string, Set<number>> = {};
 let ctxPath: string | null = null;
 
 async function refreshLiveShare(): Promise<void> {

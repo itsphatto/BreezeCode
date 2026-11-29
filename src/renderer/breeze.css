@@ -4486,6 +4486,15 @@ body.preview-full #winControls {
   box-shadow: inset 2px 0 var(--ok);
 }
 
+/* A line the agent is replacing: struck through with a red bar, until the new text takes its place. */
+.ln.removed {
+  background: rgba(239, 68, 68, .1);
+  box-shadow: inset 2px 0 var(--err);
+  text-decoration: line-through;
+  text-decoration-color: rgba(239, 68, 68, .7);
+  opacity: .75;
+}
+
 .ln.err {
   background: rgba(239, 68, 68, .09);
   box-shadow: inset 2px 0 var(--err);
@@ -9947,6 +9956,52 @@ body.vibing .ide {
 .tool-line.note .tl {
   white-space: normal;
   color: var(--warn);
+}
+
+/* "Read [a.ts]", "Searched for text [foo]": the verb in grey, the file or query as a chip. */
+.tool-line .tl:has(.tl-verb) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tool-line .tl-verb,
+.tool-line .tl-more {
+  color: var(--text-3);
+}
+
+.tool-line .tl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-3);
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.tool-line .tl-chip.tl-code {
+  font-family: var(--font-code);
+  font-size: 11.5px;
+}
+
+.tool-line .tl-fi {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+}
+
+.tool-line .tl-fi > * {
+  width: 100%;
+  height: 100%;
+}
+
+.tool-line.edit .tl:has(.tl-verb),
+.tool-line.edit .tl:has(.tl-verb) .tl-chip {
+  color: var(--text-2);
 }
 
 /* A run of the agent's steps, folded into one closed line ("18 steps ⌄") that opens into the list. */
