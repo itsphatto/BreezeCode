@@ -13,7 +13,7 @@ and you see every file it reads, every edit and every command while it works.
 
 <br>
 
-![Version](https://img.shields.io/badge/version-0.8.7-007AFF?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-0.8.8-007AFF?style=for-the-badge)
 ![Windows](https://img.shields.io/badge/Windows_10_%26_11-x64-1d1d1f?style=for-the-badge&logo=windows&logoColor=f5f5f7)
 ![Linux](https://img.shields.io/badge/Linux-x64_(untested)-1d1d1f?style=for-the-badge&logo=linux&logoColor=f5f5f7)
 ![Price](https://img.shields.io/badge/price-free-1d1d1f?style=for-the-badge)
