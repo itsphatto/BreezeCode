@@ -46,7 +46,7 @@ function renderBranch(): void {
   $$('.act-btn:is([data-view=git], [data-rail-view=git]) .badge').forEach(badge => {
     // Popped from here, not by CSS: a CSS animation replays each time its screen is shown again.
     if (badge.classList.contains('hidden') && (n || inN)) badge.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 375, easing: SPRING_BOUNCE });
-    badge.textContent = n ? (n > 99 ? '99+' : String(n)) : inN ? `↓${inN > 99 ? '99+' : inN}` : '';
+    rollCount(badge, n ? (n > 99 ? '99+' : String(n)) : inN ? `↓${inN > 99 ? '99+' : inN}` : '');
     badge.classList.toggle('hidden', !n && !inN);
     badge.classList.toggle('incoming', !n && !!inN);
     badge.classList.toggle('has-incoming', !!n && !!inN);

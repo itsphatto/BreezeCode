@@ -312,6 +312,25 @@ test('a failed result says why (a used-up quota)', () => {
   assert.ok(outputs.some(ev => ev.type === 'note' && ev.text.includes('quota reached')));
 });
 
+// agy's own words, from its stream-json result and its logs.
+test('busyForMs: a busy model or used-up quota is out until it resets; other errors are not', () => {
+  const f = AntigravityAgentService.busyForMs;
+  assert.equal(f('Antigravity: Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 128h26m4s.'), (128 * 3600 + 26 * 60 + 4) * 1000);
+  assert.equal(f('Individual quota reached. Resets in 37h54m38s.'), (37 * 3600 + 54 * 60 + 38) * 1000);
+  assert.equal(f('UNAVAILABLE (code 503): No capacity available for model gemini-4-hydrogen-high on the server'), 5 * 60_000);
+  assert.equal(f('Antigravity: unknown model "foo"'), null);
+  assert.equal(f('You are not logged into Antigravity.'), null);
+});
+
+test('busyModels: every effort level of a busy model; a used-up quota rules out its whole side', () => {
+  const models = ['gemini-4-hydrogen-high', 'gemini-4-hydrogen-low', 'gemini-3.8-flash-high', 'claude-sonnet-4-6', 'claude-opus-4-6-thinking', 'gpt-oss-120b-medium'];
+  const f = AntigravityAgentService.busyModels;
+  assert.deepEqual(f('gemini-4-hydrogen-high', 'No capacity available for model gemini-4-hydrogen-high', models), ['gemini-4-hydrogen-high', 'gemini-4-hydrogen-low']);
+  assert.deepEqual(f('claude-sonnet-4-6', 'Third-party quota reached. Please switch to Gemini models', models), ['claude-sonnet-4-6', 'claude-opus-4-6-thinking', 'gpt-oss-120b-medium']);
+  assert.deepEqual(f('gemini-3.8-flash-high', 'Individual quota reached. Resets in 98h45m13s.', models), ['gemini-3.8-flash-high', 'gemini-4-hydrogen-high', 'gemini-4-hydrogen-low']);
+  assert.deepEqual(f('not-listed', 'No capacity', models), ['not-listed']);
+});
+
 test('buildSpawnArgs: permissions are skipped only in build mode with Full access', () => {
   const skips = o => new AntigravityAgentService({ prompt: 'p', ...o })['buildSpawnArgs']('agy.exe').includes('--dangerously-skip-permissions');
   assert.equal(skips({ mode: 'build', fullAccess: true }), true);

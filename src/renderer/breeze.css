@@ -1418,13 +1418,13 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   opacity: 0;
   transform: scale(.36);
   transform-origin: 50% 78vh;
-  transition: opacity .356s cubic-bezier(.4, 0, .2, 1), transform .356s cubic-bezier(.4, 0, .2, 1);
+  transition: opacity .356s cubic-bezier(.4, 0, .2, 1), transform .356s var(--spring);
 }
 
 .onboard:has(.ob-account:not(.hidden, .ob-leaving)) .ob-bloom {
   opacity: 1;
   transform: none;
-  transition: opacity .988s cubic-bezier(.4, 0, .2, 1), transform .988s cubic-bezier(.3, 0, .2, 1);
+  transition: opacity .988s cubic-bezier(.4, 0, .2, 1), transform .988s var(--spring);
 }
 
 .ob-form {
@@ -3029,6 +3029,30 @@ body.resizing-h iframe {
   color: var(--on-blue);
   font: 600 10px/16px var(--font-ui);
   text-align: center;
+}
+
+/* rollCount (core.ts): the old number sits over the new one while they roll. Faded out above and below (not a hard
+   clip, which shows past a pill's round corners); padded past the sides (margin gives the room back) so a wider
+   number isn't cut. */
+.roll {
+  position: relative;
+  display: inline-block;
+  padding: 0 .6em;
+  margin: 0 -.6em;
+  mask: linear-gradient(transparent, #000 25%, #000 75%, transparent);
+}
+
+.roll > :first-child {
+  display: inline-block; /* an inline span ignores transform */
+}
+
+.roll-old {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  white-space: nowrap;
+  opacity: 0; /* only its roll-out keyframes show it, so a roll caught mid-way (a saved chat) shows just the new number */
 }
 
 /* Only remote changes waiting: the badge reads ↓N in the incoming blue. */
@@ -5177,16 +5201,20 @@ body.preview-full #winControls {
   animation: emptyHeadIn .3s var(--spring-bounce) both;
 }
 
+/* trunc-fade is listed again because this shorthand would otherwise drop it. */
 .empty:has(.empty-line) .empty-line {
-  animation: emptyLineIn .34s .04s var(--spring-bounce) both;
+  animation: emptyLineIn .5s .14s var(--spring-bounce) both, trunc-fade linear both;
+  animation-timeline: auto, scroll(self inline);
 }
 
 @keyframes emptyHeadIn {
   from { opacity: 0; transform: scale(.94); }
 }
 
+/* The line starts tucked one line-height up, behind the heading. The clip shrinks by the same amount, so its top edge stays at the line's final top and the text looks like it slides out from under the heading. */
 @keyframes emptyLineIn {
-  from { opacity: 0; transform: translateY(-14px) scale(.96); filter: blur(3px); }
+  from { opacity: 0; transform: translateY(-100%); clip-path: inset(100% 0 0 0); }
+  to { clip-path: inset(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -13023,8 +13051,15 @@ body.vibing .ide {
   view-transition-name: page-rail;
 }
 
+/* The search pill sits elsewhere in each page's bar (the board's has no menus or layout buttons beside it), so it is a
+   piece of its own and slides to its new place instead of cross-fading inside the bar. */
+:root.page-morph .page-vt > .titlebar > .cmd-center {
+  view-transition-name: page-search;
+}
+
 :root.page-morph::view-transition-group(page-bar),
 :root.page-morph::view-transition-group(page-logo),
+:root.page-morph::view-transition-group(page-search),
 :root.page-morph::view-transition-group(page-rail) {
   animation-duration: .48s;
   animation-timing-function: var(--spring);
@@ -22210,6 +22245,34 @@ body > .board-preview.full {
 .cmd-inner {
   border-top: 1px solid var(--glass-line);
   padding: 4px 6px 0;
+  transform-origin: 50% 0;
+}
+
+/* The results come and go as a dropdown's do (.menu.from-button.stagger): they grow out of the pill with their rows
+   following one after another, and leave last row first as they shrink back into it. Hidden while closed, so the
+   panel never flashes back in while its height is still folding. */
+.cmd-center.open .cmd-inner {
+  animation: menuFromButton .51s var(--spring) backwards;
+}
+
+.cmd-center:not(.open) .cmd-inner {
+  opacity: 0;
+  animation: menuIntoButton .2s var(--spring);
+}
+
+.cmd-list .stagger-item {
+  animation-duration: .45s;
+  animation-delay: calc(40ms + min(var(--i, 0), 8) * 22ms);
+}
+
+.cmd-center:not(.open) :is(.cmd-sec, .cmd-row) {
+  animation: staggerRowOut .14s var(--spring) forwards;
+  animation-delay: calc(max(0, 6 - var(--i, 0)) * 10ms);
+}
+
+/* Dragging a file row out (palette.ts) attaches it to the chat it's dropped on, as from the Explorer. */
+.cmd-row[draggable="true"] {
+  cursor: grab;
 }
 
 .cmd-list {
@@ -22316,6 +22379,10 @@ body > .board-preview.full {
   .cmd-in,
   .cmd-center.open .cmd-label {
     transform: none;
+  }
+  .cmd-center .cmd-inner,
+  .cmd-center :is(.cmd-sec, .cmd-row) {
+    animation: none;
   }
 }
 

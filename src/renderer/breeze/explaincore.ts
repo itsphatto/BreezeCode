@@ -4,24 +4,26 @@
 const EXPLAIN_MAX = 12000;
 const EXPLAIN_AROUND = 20; // lines of context on each side of the selection
 
-type ExplainInput = { path: string; lang: string; first: number; last: number; code: string; before: string; after: string };
+// question: what the user typed in the right-click menu's Ask field, answered instead of a plain explanation.
+type ExplainInput = { path: string; lang: string; first: number; last: number; code: string; before: string; after: string; question?: string };
 
 function explainPrompt(o: ExplainInput): string {
   const cut = o.code.length > EXPLAIN_MAX;
   const code = cut ? o.code.slice(0, EXPLAIN_MAX) : o.code;
   const where = o.first === o.last ? `line ${o.first}` : `lines ${o.first}-${o.last}`;
-  const parts = [
+  const q = o.question?.trim();
+  const parts = q ? [
+    `A developer asks about this ${o.lang} code from ${o.path} (${where}): ${q}`,
+    'Answer that question directly, in plain, simple words, under 150 words. Short code snippets are fine when they help.',
+    'Explain any jargon you use. No headings, no preamble, no summary at the end. Do not use any tools.',
+  ] : [
     `Explain this ${o.lang} code from ${o.path} (${where}) to a developer reading it for the first time.`,
     'Keep it short and easy to understand: plain, simple words, under 80 words, in 2-4 sentences or up to 4 short bullets.',
     'Start with what it does in one sentence, then how, then one thing that is easy to miss (only if there is one).',
     'Explain any jargon you use. No headings, no preamble, no summary at the end.',
     'Do not rewrite the code or suggest edits unless something is clearly a bug. Do not use any tools.',
-    '',
-    `Selected code${cut ? ' (cut)' : ''}:`,
-    '```',
-    code,
-    '```',
   ];
+  parts.push('', `Selected code${cut ? ' (cut)' : ''}:`, '```', code, '```');
   if (o.before.trim()) parts.push('', 'Code just above it, for context:', '```', o.before, '```');
   if (o.after.trim()) parts.push('', 'Code just below it, for context:', '```', o.after, '```');
   return parts.join('\n');

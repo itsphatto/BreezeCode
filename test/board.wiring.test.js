@@ -120,7 +120,7 @@ test("a board run's model and effort reach every agent's launch, over the saved 
   assert.match(main, /const effort = effortArg\(pick\?\.effort \?\? st\.claudeEffort\);/);
   assert.match(main, /const model = pick\?\.model \?\? st\.codexModel;/);
   assert.match(main, /const effort = effortArg\(pick\?\.effort \?\? st\.codexEffort\);/);
-  assert.match(main, /const model = run\.pick\?\.model \|\| st\.antigravityModel/);
+  assert.match(main, /const picked = run\.pick\?\.model \|\| st\.antigravityModel/);
   assert.match(main, /run\.pick\?\.model && cfg\.models\?\.includes\(run\.pick\.model\)/);
 });
 

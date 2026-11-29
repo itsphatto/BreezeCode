@@ -660,13 +660,18 @@ function caretBox(el: Textbox, pos: number): { x: number; top: number; bottom: n
     const x = r.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft) + textWidth(el.value.slice(0, pos), el) - el.scrollLeft;
     return { x, top: r.top, bottom: r.bottom };
   }
-  const copy = document.createElement('div'), mark = document.createElement('span');
-  copy.style.cssText = `position:fixed;left:0;top:0;visibility:hidden;white-space:pre-wrap;overflow-wrap:break-word;box-sizing:border-box;width:${r.width}px;font:${cs.font};letter-spacing:${cs.letterSpacing};line-height:${cs.lineHeight};padding:${cs.padding};border:${cs.border}`;
-  copy.textContent = el.value.slice(0, pos);
+  const copy = document.createElement('div'), mark = document.createElement('span'), wordEnd = document.createElement('span');
+  // clientWidth plus the borders: the textarea's own scrollbar narrows its lines, so the copy must wrap where it does.
+  copy.style.cssText = `position:fixed;left:0;top:0;visibility:hidden;white-space:pre-wrap;overflow-wrap:break-word;box-sizing:border-box;width:${el.clientWidth + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth)}px;font:${cs.font};letter-spacing:${cs.letterSpacing};line-height:${cs.lineHeight};padding:${cs.padding};border:${cs.border}`;
+  const text = el.value.slice(0, pos), word = text.replace(/[ \t]+$/, '');
   mark.textContent = '​';
-  copy.append(mark);
+  copy.append(word, wordEnd, text.slice(word.length), mark);
   document.body.append(copy);
-  const m = mark.getBoundingClientRect();
+  let m = mark.getBoundingClientRect();
+  // A space typed at the end of a full line hangs past its edge, and the caret stays on that line; in the copy the mark
+  // after it wraps to a line of its own, which put the list at the left, under the box. Keep it at the end of the word.
+  const w = wordEnd.getBoundingClientRect();
+  if (word !== text && m.top > w.top) m = w;
   copy.remove();
   return { x: r.left + m.left, top: r.top + m.top - el.scrollTop, bottom: r.top + m.bottom - el.scrollTop };
 }

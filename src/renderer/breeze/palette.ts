@@ -138,7 +138,7 @@ function closeCmdCenter(refocus = true): void {
 const cmdRowId = (i: number): string => `${cmdCur.id}Row${i}`;
 function cmdRowHtml(r: CmdRow, i: number): string {
   const on = i === cmdSel ? 'on' : '';
-  const open = `<div class="qo-item cmd-row ${on}" id="${cmdRowId(i)}" role="option" aria-selected="${!!on}" data-i="${i}">`;
+  const open = `<div class="qo-item cmd-row ${on}" id="${cmdRowId(i)}" role="option" aria-selected="${!!on}" data-i="${i}"${r.kind === 'file' ? ' draggable="true"' : ''}>`;
   if (r.kind === 'file') {
     const dir = dirName(r.path);
     return open + `<span class="cmd-ico">${fileIcon(r.path)}</span><span class="cmd-main">${paletteLabelHtml(baseName(r.path), r.hits)}</span>`
@@ -199,9 +199,27 @@ function renderCmd(fresh = false): void {
   list.innerHTML = sections.join('') || empty;
   // Rows are drawn selected-or-not after the fact, so re-render marks the right one.
   $$<HTMLElement>('[data-i]', list).forEach(el => {
-    el.onmousedown = e => e.preventDefault(); // keep the caret in the field
     el.onclick = () => runCmdRow(Number(el.dataset.i));
     el.onmousemove = () => { const i = Number(el.dataset.i); if (i !== cmdSel) { cmdSel = i; markCmdSel(); } };
+    // A file dragged out goes wherever an Explorer row would (a chat attaches it, the editor opens it: drop.ts).
+    const r = cmdRows[Number(el.dataset.i)];
+    // Keep the caret in the field. A file row can't cancel its press (that would stop the drag), so it hands it back.
+    if (r?.kind !== 'file') { el.onmousedown = e => e.preventDefault(); return; }
+    el.onmouseup = () => cmdPart('cmd-in').focus();
+    el.ondragstart = e => {
+      draggedTreePath = r.path;
+      draggedTreeIsDir = false;
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'all';
+        e.dataTransfer.setData('text/plain', r.path);
+        e.dataTransfer.setData('application/x-breeze-tree-path', r.path);
+        e.dataTransfer.setData('application/x-breeze-is-dir', '0');
+        showDragGhost(e, `<span class="ico">${fileIcon(r.path)}</span><span class="nm">${esc(baseName(r.path))}</span>`);
+      }
+      // Folded up once the drag is under way (changing the page inside dragstart can cancel it), so the chat behind shows.
+      setTimeout(() => closeCmdCenter(false));
+    };
+    el.ondragend = hideDragGhost;
   });
   const keys = `<span class="cmd-keys"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>↵</kbd> ${cmdMode ? 'run' : 'open'}</span>`;
   cmdPart('cmd-foot').innerHTML = (!rootInfo ? '<span>Open a folder to search its files</span>'
