@@ -967,17 +967,31 @@ function renderConnected(): void {
   if (row.classList.contains('hidden') === !user && row.innerHTML === html) return; // nothing changed: nothing to glide
   glideAccount(() => {
     $('#obSignin').classList.toggle('hidden', !!user);
-    $('#obSkipLine').classList.toggle('hidden', !!user); // signed in, "or sign in" has nothing left to offer
+    $('#obSkipLine').classList.toggle('hidden', !!user); // signed in, "Sign in" has nothing left to offer
     row.classList.toggle('hidden', !user);
     row.innerHTML = html;
   });
   syncAccountNext();
 }
 // Terms ticked with no account yet, the button says plainly that it goes on as a guest.
+// The label types itself: what differs from the old text is erased, then the new tail is typed in.
+let labelTimer = 0;
+function typeLabel(el: HTMLElement, to: string): void {
+  clearTimeout(labelTimer);
+  if (motionOff()) { el.textContent = to; return; }
+  const step = (): void => {
+    const cur = el.textContent ?? '';
+    if (cur === to) return;
+    el.textContent = to.startsWith(cur) ? to.slice(0, cur.length + 1) : cur.slice(0, -1);
+    labelTimer = window.setTimeout(step, to.startsWith(cur) ? 38 : 22);
+  };
+  step();
+}
 function syncAccountNext(): void {
   accountNext.disabled = !termsBox.checked;
-  $('#obAccountNextLabel').textContent = termsBox.checked && !user ? 'Continue as Guest' : 'Continue';
+  typeLabel($('#obAccountNextLabel'), termsBox.checked && !user ? 'Continue as Guest' : 'Continue');
 }
+$('#obSignInLink').onclick = () => $<HTMLButtonElement>('[data-signin]', onboardSignin).focus();
 termsBox.onchange = syncAccountNext;
 $$<HTMLAnchorElement>('.ob-terms a').forEach(a => a.onclick = e => { e.preventDefault(); background(api.sys.openExternal(a.href)); });
 // Both ways on need the box ticked, with or without an account. Leaving mid sign-in drops that sign-in.
