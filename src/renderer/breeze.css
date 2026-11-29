@@ -8032,14 +8032,14 @@ textarea:not(:placeholder-shown) + .ph-rot {
 /* The remote button at the far left of the status bar (ssh.ts): opens the remote menu in the search field. */
 .sb-remote {
   padding: 0 10px;
-  background: color-mix(in srgb, var(--blue) 22%, transparent);
+  background: none;
   color: var(--text);
   transition: background .15s ease;
 }
 
 .sb-remote:hover,
 .sb-remote.on {
-  background: color-mix(in srgb, var(--blue) 45%, transparent);
+  background: rgba(var(--ink), .08);
 }
 
 .sb.live {
@@ -15703,6 +15703,16 @@ body.layout-animating #previewPane {
     animation-range: calc(100% - 48px) 100%;
   }
 
+  /* Settings has no edge blur: its pane and side tab scroll sharp right up to their edges. */
+  :is(.set-main:not(#_pad):not(._pad):not(._pad2))::before,
+  :is(.set-main:not(#_pad):not(._pad):not(._pad2))::after,
+  :is(.set-nav:not(#_pad):not(._pad):not(._pad2))::before,
+  :is(.set-nav:not(#_pad):not(._pad):not(._pad2))::after {
+    backdrop-filter: none;
+    animation: none;
+    opacity: 0;
+  }
+
   /* Under a dialog the layers go: its blur hides the edges anyway, and the page under a dialog is drawn
      again on every frame the dialog changes, so they were costing Settings frames as it scrolled. */
   body.modal-up :is(#tree:not(._pad):not(._pad))::before,
@@ -22517,10 +22527,18 @@ body > .board-preview.full {
   z-index: 60;
 }
 
-.cmd-center {
+/* The pill is pinned to the middle of the bar, so it sits in the same place on every page whatever else the bar holds
+   (the IDE's menus and layout buttons, the board's lone logo). The width gives way to the sides on a narrow window. */
+.titlebar:has(> .cmd-center) {
   position: relative;
-  flex: 0 1 380px;
-  min-width: 160px;
+}
+
+.cmd-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: clamp(160px, calc(100% - 640px), 380px);
   height: 28px;
   -webkit-app-region: no-drag;
 }
