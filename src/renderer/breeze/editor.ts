@@ -18,7 +18,7 @@ function setCodeSize(size: number): void {
   redrawCodeText();
 }
 function redrawCodeText(): void {
-  charW = 0; // measured again in the new size or font
+  charW = 0; swatchW = 0; // measured again in the new size or font
   for (const b of buffers.values()) { if (b.kind === 'text') b.ta?.refresh(); b.big?.surface.refresh(); }
   splitTa.refresh();
   dbgTa.refresh();
@@ -83,7 +83,7 @@ function measureChar(): number {
   return w || 7.8;
 }
 void document.fonts?.ready.then(() => {
-  charW = 0; renderCode(); activeText()?.ta.refresh(); splitTa.refresh();
+  charW = 0; swatchW = 0; renderCode(); activeText()?.ta.refresh(); splitTa.refresh();
   for (const b of buffers.values()) b.big?.surface.refresh();
 });
 

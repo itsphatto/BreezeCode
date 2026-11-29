@@ -16,6 +16,12 @@ type SelDir = 'forward' | 'backward' | 'none';
 interface SurfaceDrag { unit: number; a: number; b: number; x: number; y: number; raf: number; box?: { line: number; vcol: number } }
 const SURFACE_NAV_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
 const WHEEL_GLIDE_MS = 110; // a mouse notch eases over this long, about as the native wheel scroll does
+// The screen's frame interval, learned from glide frames (rAF timestamps are vsync-aligned). A glide starts one frame
+// back from its first frame's timestamp, so that frame already moves instead of spending a vsync standing still.
+let vsyncMs = 1000 / 60;
+// Snapped to device pixels, so the text (drawn outside the scroller and moved by a transform) lands on whole pixels at
+// every step: at 125% or 150% scaling a fractional offset made each frame resample the glyphs, which read as shimmer.
+const snapPx = (v: number): number => { const d = devicePixelRatio || 1; return Math.round(v * d) / d; };
 
 /* The caret blinks from a timer that flips .caret-off on the focused editor twice a second (breeze.css hides the caret
    under it). An infinite CSS blink made Chromium draw a frame every vsync for as long as an editor had focus: about 8%
@@ -64,7 +70,9 @@ class CodeSurface extends EventTarget {
   private drag: SurfaceDrag | null = null;
   private clicks = { n: 0, t: -1e9, x: 0, y: 0 }; // last pointerdown, for double and triple clicks
   private readonly resizer: ResizeObserver;
-  private glide: { x: number; y: number; fromX: number; fromY: number; at: number; raf: number } | null = null;
+  private glide: { x: number; y: number; fromX: number; fromY: number; at: number; prev: number; raf: number } | null = null;
+  private seenTop = 0;  // scroll position the last scroll listeners saw (see the scroll listener)
+  private seenLeft = 0;
 
   constructor(host: HTMLElement, opts: SurfaceOpts) {
     super();
@@ -92,7 +100,15 @@ class CodeSurface extends EventTarget {
       this.dispatchEvent(new Event('selectionchange')); // so the app redraws its current line
     });
     this.input.addEventListener('blur', () => { this.root.classList.remove('focused'); stopBlink(this.root); });
-    this.root.addEventListener('scroll', () => this.paint());
+    // Added before any app listener, so it runs first. A glide frame tells the app at once (a synthetic 'scroll'); the
+    // browser's own scroll event for that same position follows a frame later and would run every listener (the
+    // caret, the code window, sliders, minimap) a second time for nothing. Unchanged position: stop it here.
+    this.root.addEventListener('scroll', e => {
+      const r = this.root;
+      if (r.scrollTop === this.seenTop && r.scrollLeft === this.seenLeft) { e.stopImmediatePropagation(); return; }
+      this.seenTop = r.scrollTop; this.seenLeft = r.scrollLeft;
+      this.paint();
+    });
     // The wheel scrolls from here, not on the compositor: the app draws the code outside this scroller and follows it
     // from the scroll event, which comes a frame after a compositor scroll, so a wheel turn skipped frames (about
     // 115 fps on a 144 Hz screen). A scroll set from script lands in the same frame as the code that follows it.
@@ -376,8 +392,9 @@ class CodeSurface extends EventTarget {
   }
 
   // A mouse notch (a step of 50px or more) glides; a touchpad's small steps land at once, and so does every step under
-  // reduced motion or the power saver (a glide draws a changed frame every vsync, a jump only one per notch). Ctrl+wheel
-  // (zoom) and a turn past the edge are left alone for the app and outer scrollers.
+  // reduced motion. The power saver keeps the glide: a jump per notch saved about 6 cheap frames (only transforms move
+  // while the code window holds) but on a laptop on battery it read as the editor freezing and then leaping 30 lines.
+  // Ctrl+wheel (zoom) and a turn past the edge are left alone for the app and outer scrollers.
   private onWheel(e: WheelEvent) {
     if (e.ctrlKey || e.defaultPrevented) return;
     const r = this.root, unit = e.deltaMode === 1 ? this.opts.lineHeight : e.deltaMode === 2 ? r.clientHeight : 1;
@@ -389,17 +406,22 @@ class CodeSurface extends EventTarget {
     if (Math.abs(x - fromX) < 0.5 && Math.abs(y - fromY) < 0.5) return;
     e.preventDefault();
     this.stopGlide();
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 50 || powerSaver() || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 50 || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       r.scrollLeft = x;
       r.scrollTop = y;
       return;
     }
-    const gl = { x, y, fromX: r.scrollLeft, fromY: r.scrollTop, at: performance.now(), raf: 0 };
+    const gl = { x, y, fromX: r.scrollLeft, fromY: r.scrollTop, at: -1, prev: -1, raf: 0 };
     this.glide = gl;
     const step = (now: number) => {
+      // Timed from vsync timestamps only: the wheel event's own time sits after the frame's start, which held the
+      // first frame still and spaced the rest unevenly.
+      if (gl.prev >= 0) vsyncMs = Math.max(4, Math.min(50, vsyncMs * .8 + (now - gl.prev) * .2));
+      if (gl.at < 0) gl.at = now - vsyncMs;
+      gl.prev = now;
       const t = Math.max(0, Math.min(1, (now - gl.at) / WHEEL_GLIDE_MS)), k = 1 - (1 - t) ** 3; // ease-out
-      r.scrollLeft = gl.fromX + (gl.x - gl.fromX) * k;
-      r.scrollTop = gl.fromY + (gl.y - gl.fromY) * k;
+      r.scrollLeft = t < 1 ? snapPx(gl.fromX + (gl.x - gl.fromX) * k) : gl.x;
+      r.scrollTop = t < 1 ? snapPx(gl.fromY + (gl.y - gl.fromY) * k) : gl.y;
       // Set from a frame callback, the browser's scroll event would come a frame late: tell the app now.
       r.dispatchEvent(new Event('scroll'));
       if (t < 1) gl.raf = requestAnimationFrame(step);

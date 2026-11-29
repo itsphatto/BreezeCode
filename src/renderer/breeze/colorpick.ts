@@ -53,11 +53,13 @@ function withSwatches(html: string, lt: string): string {
   return out + html.slice(i);
 }
 // Colours the drawn boxes (a style attribute would be refused by the page's CSP) and measures one box's width.
+// Measured once per font and size (redrawCodeText and the font load clear swatchW): reading it on every draw forced a
+// layout of the freshly patched lines in the middle of each scroll frame that moved the code window, in any stylesheet.
 function paintSwatches(lines: HTMLElement): void {
   const all = lines.querySelectorAll<HTMLElement>('.color-swatch');
   for (const s of all) if (s.style.getPropertyValue('--sw') !== s.dataset.sw) s.style.setProperty('--sw', s.dataset.sw ?? '');
   const one = all[0];
-  if (one) {
+  if (one && !swatchW) {
     const cs = getComputedStyle(one);
     swatchW = one.getBoundingClientRect().width + parseFloat(cs.marginLeft) + parseFloat(cs.marginRight);
   }
