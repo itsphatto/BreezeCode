@@ -816,7 +816,8 @@ function termWriteCommand(cmd: string, session: TermSession = activeTermSession)
 async function runCommand(cmd: string): Promise<void> {
   const session = activeTermSession;
   if (!session) return;
-  if (session.proc != null && session.remote) { background(api.term.write(session.proc, cmd + '\n')); return; } // its echo comes back
+  // ssh's far side has a terminal, where Enter is \r (a Windows server never runs a line ending in \n); its echo comes back
+  if (session.proc != null && session.remote) { background(api.term.write(session.proc, cmd + '\r')); return; }
   if (session.proc != null) { background(api.term.write(session.proc, cmd + '\n')); termWrite(cmd + '\n', 'cmd', session); return; }
   termAppend(createPromptElement(session.cwd), session);
   termWriteCommand(cmd, session);
