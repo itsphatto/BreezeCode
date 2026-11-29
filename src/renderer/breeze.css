@@ -5203,7 +5203,7 @@ body.preview-full #winControls {
 
 /* trunc-fade is listed again because this shorthand would otherwise drop it. */
 .empty:has(.empty-line) .empty-line {
-  animation: emptyLineIn .5s .14s var(--spring-bounce) both, trunc-fade linear both;
+  animation: emptyLineIn .65s .26s var(--spring-bounce) both, trunc-fade linear both;
   animation-timeline: auto, scroll(self inline);
 }
 
@@ -5211,9 +5211,9 @@ body.preview-full #winControls {
   from { opacity: 0; transform: scale(.94); }
 }
 
-/* The line starts tucked one line-height up, behind the heading. The clip shrinks by the same amount, so its top edge stays at the line's final top and the text looks like it slides out from under the heading. */
+/* The line waits for the heading to land, then starts tucked one line-height up behind it, as narrow as the heading. The clip shrinks by the same amount, so its top edge stays at the line's final top: the text widens and slides out from under the heading. */
 @keyframes emptyLineIn {
-  from { opacity: 0; transform: translateY(-100%); clip-path: inset(100% 0 0 0); }
+  from { opacity: 0; transform: translateY(-100%) scaleX(.55); clip-path: inset(100% 0 0 0); }
   to { clip-path: inset(0); }
 }
 
