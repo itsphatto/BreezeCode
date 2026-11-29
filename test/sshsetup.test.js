@@ -35,8 +35,8 @@ function fakeRun(reply = () => ({ code: 0, stdout: '', stderr: '' })) {
 }
 // ssh-keygen as far as Breeze uses it: writes the pair for a new key, prints the public half for -y.
 function fakeKeygen(extra = () => null) {
-  return fakeRun((cmd, args) => {
-    const e = extra(cmd, args); if (e) return e;
+  return fakeRun((cmd, args, opts) => {
+    const e = extra(cmd, args, opts); if (e) return e;
     if (cmd !== 'ssh-keygen') return { code: 0 };
     const f = args[args.indexOf('-f') + 1];
     if (args.includes('-y')) return { code: 0, stdout: `ssh-ed25519 ${BLOB} old-comment\n` };
@@ -358,19 +358,21 @@ test('launcher: a cancelled UAC prompt is told apart from other failures (no pro
   const fn = S.PS_NATIVE_CODE;
   let r = runPs(`${fn}\ntry { throw (New-Object Management.Automation.MethodInvocationException 'x', (New-Object ComponentModel.Win32Exception 1223)) } catch { exit (Get-NativeCode $_.Exception) }`, '', {});
   assert.equal(r.status, 1223);
-  r = runPs(`${fn}\n$p = New-Object Diagnostics.ProcessStartInfo; $p.FileName = 'C:\\no\\such\\breeze.exe'; $p.UseShellExecute = $false\ntry { [void][Diagnostics.Process]::Start($p) } catch { exit (Get-NativeCode $_.Exception) }`, '', {});
-  assert.equal(r.status, 1224);
+  // Fed on stdin, as runElevated does: antivirus may refuse to start these as -EncodedCommand.
+  const runIn = (script, env) => spawnSync(PS, ['-NoProfile', '-NonInteractive', '-Command', '-'], { input: script + '\n', env: { ...process.env, ...env }, encoding: 'utf8', windowsHide: true, timeout: 60000 });
+  r = runIn(`${fn}\n$p = New-Object Diagnostics.ProcessStartInfo; $p.FileName = 'C:\\no\\such\\breeze.exe'; $p.UseShellExecute = $false\ntry { [void][Diagnostics.Process]::Start($p) } catch { exit (Get-NativeCode $_.Exception) }`, {});
+  assert.equal(r.status, 1224, r.error?.message);
   // And a launcher whose payload is not base64 starts nothing.
-  r = runPs(S.ELEVATE_LAUNCHER, '', { BREEZE_ELEVATED: "x'; calc" });
-  assert.equal(r.status, 1224);
+  r = runIn(S.ELEVATE_LAUNCHER, { BREEZE_ELEVATED: "x'; calc" });
+  assert.equal(r.status, 1224, r.error?.message);
 });
 
 test('runElevated: 1223 is cancelled, other codes name the failed step', async () => {
   const { calls, run } = fakeRun(() => ({ code: 1223 }));
   const r = await S.runElevated({ run, powershell: 'ps.exe', script: 'exit 0', baseEnv: {} });
   assert.deepEqual(r, { code: 1223, cancelled: true });
-  assert.deepEqual(calls[0].args.slice(0, 3), ['-NoProfile', '-NonInteractive', '-EncodedCommand']);
-  assert.equal(calls[0].args[3], S.encodePowerShell(S.ELEVATE_LAUNCHER));
+  assert.deepEqual(calls[0].args, ['-NoProfile', '-NonInteractive', '-Command', '-']);
+  assert.equal(calls[0].opts.input, S.ELEVATE_LAUNCHER + '\n');
   assert.equal(calls[0].opts.env.BREEZE_ELEVATED, S.encodePowerShell('exit 0'));
   assert.equal(calls[0].opts.timeout, undefined, 'an install can take 15 minutes or more: no short timeout');
   assert.match(S.elevatedExitMessage(10), /Installing/);
@@ -379,6 +381,7 @@ test('runElevated: 1223 is cancelled, other codes name the failed step', async (
   assert.match(S.elevatedExitMessage(13), /key/);
   assert.match(S.elevatedExitMessage(20), /Stopping/);
   assert.match(S.elevatedExitMessage(77), /77/);
+  assert.doesNotMatch(S.elevatedExitMessage(null), /null/);
 });
 
 // This PC, with every program faked: the service query, whoami, ssh-keygen, the elevated launcher and ssh.
@@ -387,9 +390,9 @@ function pcRig({ svc = 'sshd none', admin = true, elevated = 0, probe = 255, ver
   const saved = [];
   let svcNow = svc;
   const { calls, run } = fakeKeygen((cmd, args, opts) => {
+    if (cmd === 'ps.exe' && opts.env?.BREEZE_ELEVATED) { if (elevated === 0) svcNow = 'sshd 4 3'; return { code: elevated }; }
     if (cmd === 'ps.exe' && args.includes('-Command')) return { code: 0, stdout: svcNow + '\r\n' };
     if (cmd === 'whoami.exe') return { code: 0, stdout: admin ? 'BUILTIN\\Administrators Alias S-1-5-32-544 Group used for deny only' : 'BUILTIN\\Users Alias S-1-5-32-545' };
-    if (cmd === 'ps.exe' && args.includes('-EncodedCommand')) { if (elevated === 0) svcNow = 'sshd 4 3'; return { code: elevated }; }
     if (cmd === 'ssh') return { code: args.includes('BatchMode=yes') ? probe : verify };
     return null;
   });
@@ -399,7 +402,7 @@ function pcRig({ svc = 'sshd none', admin = true, elevated = 0, probe = 255, ver
     askEnv: async () => ({ env: {}, token: 't' }), release: () => {},
     saveThisPc: keyPath => saved.push(keyPath), changed: () => {},
   });
-  return { home, saved, calls, pc, elevatedCalls: () => calls.filter(c => c.cmd === 'ps.exe' && c.args.includes('-EncodedCommand')) };
+  return { home, saved, calls, pc, elevatedCalls: () => calls.filter(c => c.cmd === 'ps.exe' && c.opts.env?.BREEZE_ELEVATED) };
 }
 
 test('this PC: states Not installed, Off, On, Working; read without elevation', async () => {

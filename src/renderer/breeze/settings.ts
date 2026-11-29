@@ -18,6 +18,7 @@ const SETTINGS_TABS: [SettingsTab, string, string][] = [
 ];
 // Developer stays out of the list until its code is entered under Miscellaneous.
 const DEV_CODE = 'developermode';
+const ONBOARDING_CODE = 'onboarding';
 const visibleSettingsTabs = () => SETTINGS_TABS.filter(([id]) => id !== 'dev' || appState.devMode);
 // Developer mode shows on the app icon and the Discord logo.
 function applyDevMode(): void {
@@ -1691,6 +1692,8 @@ function bindSettings(m: HTMLElement, slide = false): void {
   const tryCode = () => {
     const v = codeIn.value.trim().toLowerCase();
     if (!v) return;
+    // For checking and fixing the setup screens: back to the welcome, as on a first launch.
+    if (v === ONBOARDING_CODE) { closeModal(); backToOnboarding(STEP.welcome); return; }
     if (v !== DEV_CODE) { toast('That code didn’t work'); codeIn.select(); return; }
     appState.devMode = true; saveApp(); applyDevMode();
     toast('Developer unlocked');

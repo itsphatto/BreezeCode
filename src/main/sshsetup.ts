@@ -355,9 +355,11 @@ export const ELEVATE_LAUNCHER = [
   'exit $p.ExitCode',
 ].join('\n');
 
+// The launcher goes in on stdin (`-Command -`, one statement per line), not as -EncodedCommand: antivirus such as
+// Bitdefender refuses to start an encoded command that builds a ShellExecute ProcessStartInfo (EPERM, exit code null).
 export async function runElevated(o: { run: Run; powershell: string; script: string; baseEnv: NodeJS.ProcessEnv }): Promise<{ code: number | null; cancelled: boolean }> {
-  const r = await o.run(o.powershell, ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodePowerShell(ELEVATE_LAUNCHER)],
-    { env: { ...o.baseEnv, BREEZE_ELEVATED: encodePowerShell(o.script) } });
+  const r = await o.run(o.powershell, ['-NoProfile', '-NonInteractive', '-Command', '-'],
+    { input: ELEVATE_LAUNCHER + '\n', env: { ...o.baseEnv, BREEZE_ELEVATED: encodePowerShell(o.script) } });
   return { code: r.code, cancelled: r.code === 1223 };
 }
 export function elevatedExitMessage(code: number | null): string {
@@ -370,6 +372,7 @@ export function elevatedExitMessage(code: number | null): string {
     case 20: return 'Stopping the SSH server did not work.';
     case 21: return 'Removing Breeze\'s key did not work.';
     case 1224: return 'Windows could not start the set-up.';
+    case null: return 'PowerShell did not start or was stopped, so nothing was set up. Antivirus can block it: check its log, then try again.'; // spawn failed or killed: no code to show
     default: return `The set-up stopped with exit code ${code}.`;
   }
 }

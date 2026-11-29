@@ -391,9 +391,82 @@
   --glass-strong: rgba(238, 234, 230, .97);
 }
 /* These two draw their own colour (a see-through --bg-1, a fixed dark grey): under a backdrop they take the sheet. */
+/* Its blur sits on a layer behind the content, like Settings' (see .modal.settings-shell), so its list's scroll-edge
+   layers see the page behind it. */
+/* The layer draws the panel's colour, edge and shadow too, so the panel only moves as it opens and closes while the
+   layer and the contents fade (a fade on the panel cut the glass off from the page until it ended, so the blur came in
+   late). The list keeps the rounded corners the panel's clip gave it. */
 :root[data-backdrop] .ext-pop {
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  animation-name: extGrowMove;
+}
+
+:root[data-backdrop] .ext-pop::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border: 1px solid var(--line);
+  border-radius: inherit;
   background: var(--glass-strong);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .55);
   backdrop-filter: var(--glass-blur);
+  pointer-events: none;
+}
+
+:root[data-backdrop] .ext-pop::before,
+:root[data-backdrop] .ext-pop > * {
+  animation: extGrowShow .5s var(--spring);
+}
+
+:root[data-backdrop] .ext-pop > .ext-body {
+  border-radius: 0 0 15px 15px;
+}
+
+:root[data-backdrop] .ext-scrim.closing .ext-pop {
+  will-change: transform;
+  animation: extShrinkMove .32s cubic-bezier(.4, 0, 1, 1) both;
+}
+
+:root[data-backdrop] .ext-scrim.closing .ext-pop::before,
+:root[data-backdrop] .ext-scrim.closing .ext-pop > * {
+  animation: extShrinkFade .32s cubic-bezier(.4, 0, 1, 1) both;
+}
+
+/* extGrow and extShrink, each split into its movement and its fade. */
+@keyframes extGrowMove {
+  from {
+    transform: scale(.1);
+  }
+}
+
+@keyframes extGrowShow {
+  from {
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+}
+
+@keyframes extShrinkMove {
+  to {
+    transform: scale(.1);
+  }
+}
+
+@keyframes extShrinkFade {
+  50% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }
 :root[data-backdrop]:not([data-theme="light"]) .breeze-tooltip {
   background: var(--glass-strong);
@@ -1058,7 +1131,9 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   font-size: 15px;
   font-weight: 600;
   box-shadow: 0 6px 24px rgba(10, 30, 120, .19);
-  transition: box-shadow .3s cubic-bezier(.2, .8, .2, 1), transform .45s var(--spring), opacity .25s ease;
+  transition: box-shadow .3s cubic-bezier(.2, .8, .2, 1), transform .6s var(--spring-bounce), opacity .25s ease;
+  /* Always its own layer: promoted only while animating, its text re-snapped to the pixel grid as a release settled. */
+  will-change: transform;
 }
 
 /* Every other button in setup (sign-in, Continue, Copy...) wears the same white look. Home keeps its own. */
@@ -1077,9 +1152,9 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   box-shadow: 0 12px 34px rgba(10, 30, 120, .42);
 }
 
-/* Hover lifts it: a little bigger, a deeper shadow, the colours unchanged. */
-.ob-start:hover,
-.ob-step[data-step="0"] .ob-start:hover {
+/* Hover lifts it with a springy overshoot: a little bigger, a deeper shadow, the colours unchanged. Scoped like the
+   setup-button hover above, which otherwise won with its smaller scale. .ob-landed (further down) still outranks it. */
+:root .onboard .ob-step:not(.home-step) .btn.ob-start:hover:not(:disabled) {
   background: #fff;
   color: #1f4dff;
   transform: scale(1.05);
@@ -1090,8 +1165,7 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   opacity: 0; /* not the app-wide button dim (--hover-dim, "Interaction feedback") */
 }
 
-.ob-start:active,
-.ob-step[data-step="0"] .ob-start:active {
+:root .onboard .ob-step:not(.home-step) .btn.ob-start:active:not(:disabled) {
   transform: scale(.97);
   transition-duration: .18s;
   transition-timing-function: var(--spring);
@@ -1766,13 +1840,40 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   text-align: left;
 }
 
-/* The list reaches into the card's padding (and pads itself back) so its scroll clip doesn't cut the buttons' shadows
-   off in a hard line at its right edge. */
+/* The card's glass blur sits on a layer behind its rows, not on the card. A backdrop-filter on the card would make it
+   the list's backdrop root: the list's edge layers would see only the card's translucent white with nothing behind it,
+   and draw it a second time as an opaque white band. */
+.onboard .ob-tools.ob-tools {
+  position: relative;
+  isolation: isolate;
+  background: none;
+  border-color: transparent;
+  backdrop-filter: none;
+}
+
+/* The layer draws the card's white and edge too, so the card itself paints nothing: the step's morph and fades run on
+   this layer and on the rows (onboarding.ts), never on the card or list as a whole. Fading or clipping either would
+   cut the glass and the list's edge blur off from the sky until the animation ended, and they came in late. */
+.onboard .ob-tools::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border: 1px solid rgba(255, 255, 255, .6);
+  border-radius: inherit;
+  background: rgba(255, 255, 255, .8);
+  backdrop-filter: blur(36px) saturate(1.3);
+  pointer-events: none;
+}
+
+/* The list reaches into the card's 14px padding (and pads itself back) so its scroll clip doesn't cut the buttons'
+   shadows off in a hard line at its right edge, and down to its border so the bottom edge blur runs all the way to
+   it. Any further and its edge layers poke out past the card's border. */
 .ob-tool-list {
   min-height: 0;
   overflow-y: auto;
-  margin-inline: -16px;
-  padding-inline: 16px;
+  margin: 0 -14px -14px;
+  padding: 0 14px 14px;
 }
 
 /* An install button is opaque white like every setup button: it lifts on hover without the app-wide grey dim layer,
@@ -1789,7 +1890,8 @@ body.menu-up :focus-visible:not(#menuRoot *) {
 /* The list scrolls inside its card; its edges blur away while there's more that way, like Settings' pane, so the last
    row doesn't look cut off. */
 @supports (animation-timeline: scroll()) {
-  /* Its edge layers (filter and scroll timing with the others, further down). No block padding; 16px at the sides. */
+  /* Its edge layers (filter and scroll timing with the others, further down). 14px of padding at the sides and below,
+     none above. The bottom one rounds off with the card's corners. */
   .ob-tool-list::before,
   .ob-tool-list::after {
     content: "";
@@ -1797,7 +1899,7 @@ body.menu-up :focus-visible:not(#menuRoot *) {
     z-index: 4;
     display: block;
     height: 40px;
-    margin-inline: -16px;
+    margin-inline: -14px;
     pointer-events: none;
   }
 
@@ -1807,8 +1909,9 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   }
 
   .ob-tool-list::after {
-    bottom: 0;
-    margin-block: -40px 0;
+    bottom: -14px;
+    margin-block: -26px -14px;
+    border-radius: 0 0 13px 13px;
   }
 }
 
@@ -2386,6 +2489,7 @@ textarea:focus-visible {
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
+  transition: background-color .2s ease; /* the hover wash fades in and out */
 }
 
 :root[data-theme="light"] .whatsnew-link {
@@ -5204,25 +5308,25 @@ body.preview-full #winControls {
   text-overflow: clip; animation: trunc-fade linear both; animation-timeline: scroll(self inline);
 }
 
-/* A new chat's empty state: the logo and heading settle in, then the description slides out from under the heading. */
+/* A new chat's empty state splits from one point: the logo and heading spring up while the description springs down out from under the heading. */
 .empty:has(.empty-line) > div > :is(img),
 .empty:has(.empty-line) > div > :is(h4) {
-  animation: emptyHeadIn .3s var(--spring-bounce) both;
+  animation: emptyHeadIn .55s var(--spring-bounce) both;
 }
 
 /* trunc-fade is listed again because this shorthand would otherwise drop it. */
 .empty:has(.empty-line) .empty-line {
-  animation: emptyLineIn .65s .26s var(--spring-bounce) both, trunc-fade linear both;
+  animation: emptyLineIn .55s .05s var(--spring-bounce) both, trunc-fade linear both;
   animation-timeline: auto, scroll(self inline);
 }
 
 @keyframes emptyHeadIn {
-  from { opacity: 0; transform: scale(.94); }
+  from { opacity: 0; transform: translateY(12px); }
 }
 
-/* The line waits for the heading to land, then starts tucked one line-height up behind it, as narrow as the heading. The clip shrinks by the same amount, so its top edge stays at the line's final top: the text widens and slides out from under the heading. */
+/* Starts one line-height up, where the heading starts. The clip shrinks by the same amount, so its top edge stays at the line's final top and the text comes out from under the heading. */
 @keyframes emptyLineIn {
-  from { opacity: 0; transform: translateY(-100%) scaleX(.55); clip-path: inset(100% 0 0 0); }
+  from { opacity: 0; transform: translateY(-100%); clip-path: inset(100% 0 0 0); }
   to { clip-path: inset(0); }
 }
 
@@ -8180,6 +8284,115 @@ textarea:not(:placeholder-shown) + .ph-rot {
 
 .scrim.closing:has(> .settings-shell)::before {
   animation-duration: .28s;
+}
+
+/* Settings itself only moves; its glass layer and its content fade and clip, each on its own (see
+   .modal.settings-shell::before). Same lengths and curves as above. will-change is transform alone: opacity there
+   cuts the glass off from the page just the same. */
+.modal.settings-shell {
+  animation-name: modalGrowMove;
+}
+
+.modal.settings-shell::before,
+.modal.settings-shell > .settings-modal {
+  animation: modalGrowShow .32s var(--spring);
+}
+
+.modal.settings-shell.grow-from {
+  animation-name: growOutMove;
+}
+
+.modal.settings-shell.grow-from::before,
+.modal.settings-shell.grow-from > .settings-modal {
+  animation: growOutShow .42s var(--spring);
+}
+
+.scrim.closing .modal.settings-shell {
+  will-change: transform;
+  animation: settingsRollMove .32s cubic-bezier(.32, .72, 0, 1) both;
+}
+
+.scrim.closing .modal.settings-shell::before,
+.scrim.closing .modal.settings-shell > .settings-modal {
+  animation: settingsRollClip .32s cubic-bezier(.32, .72, 0, 1) both, settingsFade .22s ease both;
+}
+
+.scrim.closing .modal.settings-shell.grow-from {
+  animation: growBackMove .22s cubic-bezier(.32, .72, 0, 1) both;
+}
+
+.scrim.closing .modal.settings-shell.grow-from::before,
+.scrim.closing .modal.settings-shell.grow-from > .settings-modal {
+  animation: growBackFade .22s cubic-bezier(.32, .72, 0, 1) both;
+}
+
+/* modalGrow, growOut, settingsRoll and growBack, each split into its movement and its fade or clip. */
+@keyframes modalGrowMove {
+  from {
+    transform: translateY(10px) scale(.97);
+  }
+}
+
+@keyframes modalGrowShow {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 calc(100% - 56px) 0 round 16px);
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 16px);
+  }
+}
+
+@keyframes growOutMove {
+  from {
+    transform: scale(.2);
+  }
+}
+
+@keyframes growOutShow {
+  from {
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+}
+
+@keyframes settingsRollMove {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translateY(10px) scale(.97);
+  }
+}
+
+@keyframes settingsRollClip {
+  from {
+    clip-path: inset(0 0 0 0 round 16px);
+  }
+  to {
+    clip-path: inset(0 0 calc(100% - 56px) 0 round 16px);
+  }
+}
+
+@keyframes growBackMove {
+  to {
+    transform: var(--back, scale(.2));
+    border-radius: var(--back-r, 16px);
+  }
+}
+
+@keyframes growBackFade {
+  85% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }
 
 /* Its parts are gone before it gets small, so they never show squeezed inside the shrinking panel. */
@@ -15170,12 +15383,51 @@ body.layout-animating #previewPane {
   --glass-strong: rgba(30, 30, 34, .6);
 }
 
+/* Its glass blur sits on a layer behind the content, not on the dialog. A backdrop-filter on the dialog would make it
+   the backdrop root of the panes' scroll-edge layers: they would see only its see-through background with nothing
+   behind it, and draw that again as a lighter rectangle at each edge. */
 .modal.settings-shell {
-  backdrop-filter: var(--settings-blur);
+  position: relative;
+  isolation: isolate;
+  backdrop-filter: none;
   width: clamp(min(720px, calc(100vw - 32px)), 80vw, 1480px);
   height: clamp(min(540px, calc(100vh - 32px)), 84vh, 905px);
   padding: 0;
   overflow: hidden;
+}
+
+.modal.settings-shell::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border: 1px solid var(--glass-line);
+  border-radius: inherit;
+  background: var(--glass-strong);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(var(--ink), .05);
+  backdrop-filter: var(--settings-blur);
+  pointer-events: none;
+}
+
+/* The layer draws the dialog's colour, edge and shadow too, so the dialog paints nothing and can open and close by
+   moving alone while the layer and the content fade and clip (the animations above). A fade or clip on the dialog
+   itself cut the glass off from the page until it ended, so the blur came in after the panel. The content keeps the
+   rounded corners the dialog's clip gave it. */
+:root .modal.settings-shell.settings-shell {
+  overflow: visible;
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:root[data-theme="light"] .modal.settings-shell::before {
+  background-image: var(--paper-grain);
+  box-shadow: var(--paper-shadow);
+}
+
+.settings-shell > .settings-modal {
+  overflow: hidden;
+  border-radius: 15px;
 }
 
 .settings-modal {
@@ -16540,7 +16792,8 @@ body.layout-animating #previewPane {
 /* Settings → SSH (ssh.ts): host rows' buttons, the host form, the forward bar, and ssh's question text. */
 .ssh-btns {
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
 }
 .ssh-form,
 .ssh-forward {
@@ -16596,33 +16849,40 @@ body.layout-animating #previewPane {
 .ssh-warn {
   color: var(--text-2);
 }
+/* The card below the row stands on its own: no divider between them. */
 .ssh-pc .set-row {
-  padding-bottom: 8px;
+  padding-bottom: 10px;
+  border-bottom: 0;
 }
-.ssh-btns .pill {
-  align-self: center;
-  margin-right: 4px;
-}
+/* Concentric corners: the card's radius is its button's (8px in Settings) plus the 12px gap around that button. */
 .ssh-changes {
   margin: 0 0 12px;
-  padding: 10px 12px;
+  padding: 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 20px;
   background: var(--bg-1);
 }
 .ssh-changes .set-sub {
   margin: 0;
   font-size: 12px;
 }
+.ssh-changes .set-sub + .set-sub {
+  margin-top: 4px;
+}
 .ssh-changes ul {
-  margin: 6px 0 8px;
+  margin: 8px 0;
   padding-left: 18px;
   color: var(--text-soft);
   font-size: 12px;
   line-height: 1.5;
 }
-.ssh-changes .row {
-  margin-top: 10px;
+.ssh-changes .row,
+.ssh-act {
+  margin-top: 12px;
+}
+/* The state pill takes its buttons' corners. */
+.ssh-btns .pill {
+  border-radius: 8px;
 }
 .ssh-key-acts {
   gap: 6px;
