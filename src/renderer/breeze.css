@@ -21129,6 +21129,13 @@ html::view-transition-new(scm-side) {
   visibility: hidden;
 }
 
+/* Solid themes: the side bar paints the board's colour itself. While it fades or morphs between pages (opacity, or its
+   view-transition name) its blur layers see only what is inside it, and over a see-through side bar they draw a second,
+   squeezed copy on top of the sharp titles. Glass and picture backdrops have no layers (they fade with a mask). */
+:root:not([data-backdrop]) .board-side {
+  background: var(--bg);
+}
+
 .board-side-show {
   -webkit-app-region: no-drag;
 }
@@ -21613,6 +21620,28 @@ html::view-transition-new(scm-side) {
   min-height: 0;
   border-top: 0;
   transition: none;
+}
+
+/* A squeezed box: the command field drops to a line of its own once less than 16 characters are left beside the
+   prompt, and a folder path wider than the box breaks onto more lines. Nothing runs past the box's edge. */
+.board-term-body .term-line {
+  flex-wrap: wrap;
+}
+
+.board-term-body .term-field {
+  flex-basis: 16ch;
+}
+
+.board-term-body .ps {
+  display: inline-block; /* wraps as text, so the ">" stays after the path's last letter */
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.board-term-body .ps .ps-prefix {
+  margin-right: 0; /* the space after it shows here */
 }
 
 .board-preview .preview-frame {
