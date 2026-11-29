@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("BreezeDebugHook")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+3a7282d72393e6960b8834cc8dba2e0bbc4e1488")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+02de09447f2a35bb3079d5e2d8177e04376e23c7")]
 [assembly: System.Reflection.AssemblyProductAttribute("BreezeDebugHook")]
 [assembly: System.Reflection.AssemblyTitleAttribute("BreezeDebugHook")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

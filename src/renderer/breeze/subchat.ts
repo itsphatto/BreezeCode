@@ -6,6 +6,7 @@ interface SubChat {
   title: string;
   prompt: string;
   who: { name: string; letter: string; tint: string }; // the agent that started it
+  model: string;              // what it runs on, as shown ("Opus 5.5"); '' until known
   state: 'working' | 'done' | 'failed';
   latest: string;             // what it is doing now
   startedAt: number;
@@ -18,10 +19,27 @@ const subChats = new Map<string, SubChat>();
 const subViews = new WeakMap<HTMLElement, { sub: SubChat; el: HTMLElement }>();
 
 function addSubChat(ev: AgentEvent, who: SubChat['who']): SubChat {
-  const sub: SubChat = { id: ev.id!, title: ev.text || 'Working on part of the task', prompt: ev.note ?? '', who, state: 'working', latest: 'Thinking', startedAt: Date.now(), lines: [] };
+  const sub: SubChat = { id: ev.id!, title: ev.text || 'Working on part of the task', prompt: ev.note ?? '', who, model: subModelLabel(ev.model), state: 'working', latest: 'Thinking', startedAt: Date.now(), lines: [] };
   subChats.set(sub.id, sub);
   if (subChats.size > SUB_CHATS_MAX) subChats.delete(subChats.keys().next().value!);
   return sub;
+}
+// A model id or alias as a name: "claude-opus-5-5" reads "Opus 5.5", the alias "opus" reads "Opus". "inherit" (the
+// main chat's model) is left for the subagent's first reply to name. Anything else is shown as it is.
+function subModelLabel(model: string | undefined): string {
+  const id = String(model ?? '').trim();
+  if (!id || id === 'inherit') return '';
+  const cap = (s: string) => s[0].toUpperCase() + s.slice(1).toLowerCase();
+  const c = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/i.exec(id);
+  if (c) return `${cap(c[1])} ${c[2]}${c[3] ? `.${c[3]}` : ''}`;
+  return /^[a-z]+$/i.test(id) ? cap(id) : id;
+}
+// The model it really runs on, from its own replies.
+function setSubModel(sub: SubChat, model: string | undefined): void {
+  const label = subModelLabel(model);
+  if (!label || label === sub.model) return;
+  sub.model = label;
+  eachSubView(sub, paintSubState);
 }
 // Something it said or did: kept, shown on its row, and added to its chat when that is open.
 function subSaid(sub: SubChat, ev: AgentEvent): void {
@@ -89,6 +107,9 @@ function subScroller(el: HTMLElement): HTMLElement | null {
 }
 function paintSubState(el: HTMLElement, sub: SubChat): void {
   $('.sub-view-state', el).textContent = SUB_STATE[sub.state];
+  const model = $('.sub-view-model', el);
+  model.textContent = sub.model;
+  model.hidden = !sub.model;
   $('.sub-live', el).hidden = sub.state !== 'working';
   $('.sub-live .lbl', el).textContent = sub.latest;
 }
@@ -98,7 +119,7 @@ function openSubChat(panel: HTMLElement, sub: SubChat): void {
   el.className = 'sub-view';
   el.dataset.sub = sub.id;
   const prompt = sub.prompt ? `<div class="msg user"><div class="meta"><b>${esc(sub.who.name)}</b> ${subClock(sub.startedAt)}</div><div class="body">${md(sub.prompt)}</div></div>` : '';
-  el.innerHTML = `<div class="sub-view-head"><button class="btn btn-ghost btn-sm sub-back" type="button" title="Back to the main chat (Esc)">${svgIcon('chevronLeft', 14)}<span>Back</span></button><b class="sub-view-title">${esc(sub.title)}</b><span class="sub-view-state"></span></div>${prompt}${sub.lines.map(l => subLineHtml(sub, l)).join('')}<div class="sub-live" role="status">${brandMark('avatar mini', sub.who.tint, sub.who.letter)}<span class="lbl"></span></div>`;
+  el.innerHTML = `<div class="sub-view-head"><button class="btn btn-ghost btn-sm sub-back" type="button" title="Back to the main chat (Esc)">${svgIcon('chevronLeft', 14)}<span>Back</span></button><b class="sub-view-title">${esc(sub.title)}</b><span class="sub-view-model" title="The model this subagent runs on"></span><span class="sub-view-state"></span></div>${prompt}${sub.lines.map(l => subLineHtml(sub, l)).join('')}<div class="sub-live" role="status">${brandMark('avatar mini', sub.who.tint, sub.who.letter)}<span class="lbl"></span></div>`;
   paintSubState(el, sub);
   panel.classList.add('viewing-sub');
   panel.after(el);

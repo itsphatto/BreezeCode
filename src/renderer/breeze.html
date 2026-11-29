@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data: file: https://raw.githubusercontent.com/leonardssh/vscord/main/assets/icons/ https://avatars.githubusercontent.com https://lh3.googleusercontent.com; media-src 'self' file:; frame-src 'self' breeze-preview:">
+    content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data: file: https://raw.githubusercontent.com/leonardssh/vscord/main/assets/icons/ https://avatars.githubusercontent.com https://lh3.googleusercontent.com; media-src 'self' file:; frame-src 'self' breeze-preview: http://127.0.0.1:*">
   <title>Breeze Code</title>
   <link rel="preload" href="../../assets/fonts/InstrumentSans-Variable.woff2" as="font" type="font/woff2">
   <link rel="stylesheet" href="breeze.css">
@@ -697,20 +697,27 @@
         <div class="terminal" id="terminal">
           <div class="sash sash-h" data-sash="term"></div>
           <div class="term-head" id="termToggle">
-            <span id="termTitle"><svg data-i="chevronRight" data-size="14"></svg> <span id="termTitleText">Terminal</span></span>
-            <div class="term-tabs" id="termTabs"></div>
-            <button class="icon-btn term-new-btn" id="termNewBtn" data-act="term.new" title="New Terminal (Ctrl+Shift+`)"><svg data-i="plus" data-size="13"></svg></button>
+            <span id="termTitle"><svg data-i="chevronRight" data-size="14"></svg></span>
+            <div class="panel-tabs" role="tablist" aria-label="Panel">
+              <button class="panel-tab on" role="tab" aria-selected="true" data-ptab="term" id="panelTabTerm">Terminal</button>
+              <button class="panel-tab" role="tab" aria-selected="false" data-ptab="ports" id="panelTabPorts">Ports<span class="panel-count hidden" id="portsCount"></span></button>
+            </div>
             <span class="spacer"></span>
-            <button class="icon-btn" data-act="term.clear" title="Clear"><svg data-i="backspace"></svg></button>
-            <button class="icon-btn" data-act="term.kill" title="Stop running command (Ctrl+C)"><svg
+            <button class="icon-btn term-new-btn term-only" id="termNewBtn" data-act="term.new" title="New Terminal (Ctrl+Shift+`)"><svg data-i="plus" data-size="13"></svg></button>
+            <button class="icon-btn term-only" data-act="term.clear" title="Clear"><svg data-i="backspace"></svg></button>
+            <button class="icon-btn term-only" data-act="term.kill" title="Stop running command (Ctrl+C)"><svg
                 data-i="stop"></svg></button>
             <button class="icon-btn" id="termMore" title="More terminal options" aria-label="More terminal options" aria-haspopup="menu" aria-expanded="false"><svg data-i="more"></svg></button>
           </div>
+          <div class="term-main" id="termMain">
           <div class="term-body" id="termBody">
             <div id="termOut" class="term-out-pane"></div>
             <div class="term-line"><span class="ps" id="termPs"><span class="ps-prefix">PS</span> <span class="ps-arrow">&gt;</span></span><span class="term-field"><span
                   class="term-ghost" id="termGhost" aria-hidden="true"></span><input id="termInput" spellcheck="false"
                   autocomplete="off" aria-label="Terminal input"></span></div>
+          </div>
+          <div class="term-tabs term-list" id="termTabs" aria-label="Terminals"></div>
+          <div class="ports-pane" id="portsPane" role="tabpanel" aria-labelledby="panelTabPorts"></div>
           </div>
         </div>
       </section>
@@ -757,6 +764,7 @@
     </div>
 
     <footer class="statusbar">
+      <button class="sb sb-remote" id="sbRemote" title="Open a remote connection (SSH)" aria-label="Open a remote connection"></button>
       <button class="sb" id="sbBranch" title="Switch branch"><svg data-i="gitBranch"
           data-size="14"></svg><span>—</span></button>
       <span class="sb" id="sbTools"><span class="dot-ok"></span> Checking tools</span>
@@ -957,6 +965,8 @@
   <script src="breeze/notebook.js" defer></script>
   <script src="breeze/docview.js" defer></script>
   <script src="breeze/settings.js" defer></script>
+  <script src="breeze/sshcore.js" defer></script>
+  <script src="breeze/ssh.js" defer></script>
   <script src="breeze/mdcore.js" defer></script>
   <script src="breeze/agents.js" defer></script>
   <script src="breeze/history.js" defer></script>

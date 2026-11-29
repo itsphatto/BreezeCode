@@ -77,7 +77,12 @@ function openPaletteModal(query = ''): void {
    commands. When the title bar isn't showing (the debug page, the board), the old dialogs open instead. */
 type CmdRow =
   | { kind: 'file'; path: string; hits: number[] }
-  | { kind: 'cmd'; label: string; key: string; item: MenuItem; hits: number[] };
+  | { kind: 'cmd'; label: string; key: string; item: MenuItem; hits: number[] }
+  | { kind: 'pick'; label: string; hits: number[]; pick: CmdPickItem };
+// A short list of choices shown in the search field in place of files and commands (the status bar's remote button).
+interface CmdPickItem { label: string; detail?: string; section?: string; icon?: string; run: () => void }
+interface CmdPick { placeholder: string; items: CmdPickItem[] }
+let cmdPick: CmdPick | null = null;
 const CMD_FILES_MAX = 8, CMD_CMDS_MAX = 5;
 let cmdOpen = false, cmdSel = 0, cmdRows: CmdRow[] = [];
 let cmdFiles: string[] | null = null;
@@ -93,7 +98,8 @@ const cmdPart = <T extends HTMLElement = HTMLElement>(cls: string): T => $<T>(`.
 function openPalette(query = ''): void { openCmdCenter('>' + query); }
 function quickOpen(): void { openCmdCenter(''); }
 
-function openCmdCenter(query = ''): void {
+function openCmdCenter(query = '', pick: CmdPick | null = null): void {
+  cmdPick = pick;
   const center = cmdOpen ? cmdCur : cmdCenters().find(c => c.checkVisibility());
   if (!center) { if (query.startsWith('>')) openPaletteModal(query.slice(1)); else quickOpenModal(); return; }
   cmdCur = center;
@@ -114,6 +120,8 @@ function openCmdCenter(query = ''): void {
       api.fs.listFiles().then(list => { if (cmdOpen) { cmdFiles = list; renderCmd(); } }, () => { cmdFiles = []; if (cmdOpen) renderCmd(); });
     }
   }
+  if (pick) input.placeholder = pick.placeholder;
+  else if (cmdOpen) input.placeholder = rootInfo ? `Search ${rootInfo.name}  ·  type > for commands` : 'Search commands';
   input.value = query;
   input.focus();
   input.setSelectionRange(query.length, query.length);
@@ -124,6 +132,7 @@ function openCmdCenter(query = ''): void {
 function closeCmdCenter(refocus = true): void {
   if (!cmdOpen) return;
   cmdOpen = false;
+  cmdPick = null;
   const input = cmdPart<HTMLInputElement>('cmd-in');
   cmdCur.classList.remove('open');
   input.tabIndex = -1;
@@ -139,6 +148,10 @@ const cmdRowId = (i: number): string => `${cmdCur.id}Row${i}`;
 function cmdRowHtml(r: CmdRow, i: number): string {
   const on = i === cmdSel ? 'on' : '';
   const open = `<div class="qo-item cmd-row ${on}" id="${cmdRowId(i)}" role="option" aria-selected="${!!on}" data-i="${i}"${r.kind === 'file' ? ' draggable="true"' : ''}>`;
+  if (r.kind === 'pick') {
+    return open + `<span class="cmd-ico">${r.pick.icon ? svgIcon(r.pick.icon, 14) : '<span class="cmd-chev" aria-hidden="true">›</span>'}</span>`
+      + `<span class="cmd-main">${paletteLabelHtml(r.label, r.hits)}</span>${r.pick.detail ? `<small>${esc(r.pick.detail)}</small>` : ''}</div>`;
+  }
   if (r.kind === 'file') {
     const dir = dirName(r.path);
     return open + `<span class="cmd-ico">${fileIcon(r.path)}</span><span class="cmd-main">${paletteLabelHtml(baseName(r.path), r.hits)}</span>`
@@ -151,6 +164,7 @@ function cmdRowHtml(r: CmdRow, i: number): string {
 
 function renderCmd(fresh = false): void {
   if (!cmdOpen) return;
+  if (cmdPick) { renderCmdPick(fresh); return; }
   const raw = cmdPart<HTMLInputElement>('cmd-in').value;
   const cmdMode = raw.startsWith('>') || !rootInfo;
   const q = (raw.startsWith('>') ? raw.slice(1) : raw).trim();
@@ -229,6 +243,36 @@ function renderCmd(fresh = false): void {
   fitCmdBody();
 }
 
+function renderCmdPick(fresh: boolean): void {
+  const q = cmdPart<HTMLInputElement>('cmd-in').value.trim();
+  const rows: CmdRow[] = cmdPick!.items.flatMap(p => {
+    if (!q) return [{ kind: 'pick' as const, label: p.label, hits: [], pick: p }];
+    const f = fuzzyScore(p.label, q);
+    return f ? [{ kind: 'pick' as const, label: p.label, hits: f.hits, pick: p }] : [];
+  });
+  cmdRows = rows;
+  cmdSel = clamp(cmdSel, 0, Math.max(0, rows.length - 1));
+  // Rows keep their order; a section title goes above the first row of each section.
+  let html = '', sec: string | undefined;
+  rows.forEach((r, i) => {
+    const s = r.kind === 'pick' ? r.pick.section : undefined;
+    if (s && s !== sec) html += `<div class="cmd-sec" role="presentation">${esc(s)}</div>`;
+    sec = s;
+    html += cmdRowHtml(r, i);
+  });
+  const list = cmdPart('cmd-list');
+  list.innerHTML = html || `<div class="cmd-empty">Nothing matches “${esc(q)}”.</div>`;
+  $$<HTMLElement>('[data-i]', list).forEach(el => {
+    el.onmousedown = e => e.preventDefault();
+    el.onclick = () => runCmdRow(Number(el.dataset.i));
+    el.onmousemove = () => { const i = Number(el.dataset.i); if (i !== cmdSel) { cmdSel = i; markCmdSel(); } };
+  });
+  cmdPart('cmd-foot').innerHTML = '<span>Esc to close</span><span class="cmd-keys"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>↵</kbd> choose</span>';
+  markCmdSel();
+  if (fresh) staggerIn($$('.cmd-sec, .cmd-row', list));
+  fitCmdBody();
+}
+
 // The open panel's height follows its content, so the list grows and shrinks on the spring as you type.
 function fitCmdBody(): void {
   const body = cmdPart('cmd-body'), inner = $('.cmd-inner', body);
@@ -249,6 +293,12 @@ function markCmdSel(): void {
 function runCmdRow(i: number): void {
   const r = cmdRows[i];
   if (!r) return;
+  if (r.kind === 'pick') {
+    const run = r.pick.run;
+    closeCmdCenter(false);
+    run();
+    return;
+  }
   closeCmdCenter(false);
   // On the Agent board a file or an editor command goes back to the editor first, so it shows (the boxes keep running).
   const onBoard = boardPageShowing();

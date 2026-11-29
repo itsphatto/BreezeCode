@@ -14,6 +14,9 @@ interface TermSession {
   refs: ErrorRef[];
   paneEl: HTMLElement;
   inputVal: string;
+  remote?: boolean; // an ssh tab (ssh.ts): the far side echoes what is typed, and Ctrl+C goes to it
+  // The ssh tab's saved host, whether its plain-language notice (a rejected sign-in) was shown, and the output's tail.
+  sshHostId?: string; sshNoted?: boolean; sshTail?: string;
 }
 
 let nextTermSessionId = 1;
@@ -212,6 +215,11 @@ function buildTermTab(s: TermSession): HTMLElement {
   const dot = document.createElement('span');
   dot.className = 'term-tab-dot';
   tab.appendChild(dot);
+
+  const ico = document.createElement('span');
+  ico.className = 'term-tab-ico';
+  ico.innerHTML = svgIcon('terminal', 13);
+  tab.appendChild(ico);
 
   const title = document.createElement('span');
   title.className = 'term-tab-title';
@@ -793,6 +801,7 @@ const killedRuns = new Set<number>();
 function killCommand(): void {
   const session = activeTermSession;
   if (session?.proc == null) return;
+  if (session.remote) { background(api.term.write(session.proc, '\x03')); return; } // the remote program's Ctrl+C
   killedRuns.add(session.proc);
   background(api.term.kill(session.proc));
   termWrite('^C\n', '', session);
@@ -807,6 +816,8 @@ function termWriteCommand(cmd: string, session: TermSession = activeTermSession)
 async function runCommand(cmd: string): Promise<void> {
   const session = activeTermSession;
   if (!session) return;
+  // ssh's far side has a terminal, where Enter is \r (a Windows server never runs a line ending in \n); its echo comes back
+  if (session.proc != null && session.remote) { background(api.term.write(session.proc, cmd + '\r')); return; }
   if (session.proc != null) { background(api.term.write(session.proc, cmd + '\n')); termWrite(cmd + '\n', 'cmd', session); return; }
   termAppend(createPromptElement(session.cwd), session);
   termWriteCommand(cmd, session);
@@ -880,7 +891,10 @@ termInput.addEventListener('keydown', e => {
 api.term.onData((id, chunk) => {
   const session = termSessions.find(s => s.proc === id);
   if (!session) return;
-  if (id === session.runId) {
+  if (session.remote) {
+    termWrite(remoteText(chunk), '', session);
+    sshWatchOutput(session, chunk);
+  } else if (id === session.runId) {
     runOutput(chunk, session);
   } else {
     termWrite(chunk, '', session);
@@ -892,6 +906,7 @@ api.term.onExit((id, code) => {
   if (!session) return;
   const runId = session.runId;
   session.proc = null; session.runId = null;
+  session.remote = false; // the ssh tab's connection closed: from here it is a terminal on this computer
   if (session === activeTermSession) {
     $('#termPs').classList.remove('busy');
   }

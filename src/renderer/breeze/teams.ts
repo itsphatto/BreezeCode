@@ -689,6 +689,7 @@ function onSubagent(r: Run, ev: AgentEvent, tab: AgentTabState): void {
     return;
   }
   if (!sub) return;
+  if (ev.model) { setSubModel(sub, ev.model); return; }
   if (ev.running === false) {
     endSubChat(sub, ev.ok !== false, ev.text ?? '');
     r.lastMsg = undefined;
