@@ -40,6 +40,8 @@ const brain = {
   morphFrame: 0,
   morphTo: new Map<string, { x: number; y: number; i: number }>(), // each row's dot, in canvas pixels, and its order
   colors: {} as Record<string, string>,
+  glow: new Set<BrainDot>(), // the biggest hubs: a soft halo, like stars brighter than the rest
+  stars: [] as { x: number; y: number; r: number; a: number; kind: BrainKind }[], // the backdrop, in 0..1 of the canvas
   back: null as HTMLElement | null,
   off: null as (() => void) | null,
 };
@@ -201,6 +203,8 @@ async function brainLoad(keep: boolean): Promise<void> {
     brain.near.get(l.a.id)!.add(l.b.id);
     brain.near.get(l.b.id)!.add(l.a.id);
   }
+  brain.glow = new Set(brain.dots.filter(d => d.deg >= 4).sort((a, b) => b.deg - a.deg).slice(0, Math.max(1, Math.round(brain.dots.length / 40))));
+  if (!brain.stars.length) brainStars();
   brainHover(null);
   const still = brain.pinned && brain.byId.get(brain.pinned.id);
   brainSelect(still || null, false);
@@ -333,6 +337,7 @@ function brainDrawMorph(g: CanvasRenderingContext2D, w: number, h: number, dpr: 
   }
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
+  brainDrawStars(g, w, h, 1 - u);
   const fade = Math.max(0, 1 - u * 2.5);
   if (fade > 0) {
     g.globalAlpha = fade * (brain.matches ? 0.3 : 1);
@@ -532,6 +537,32 @@ function brainZoomBy(f: number): void {
 }
 
 /* ----- Drawing ----- */
+// The backdrop: faint specks in the kinds' colours, scattered once (seeded, so it looks the same each open).
+function brainStars(): void {
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const kinds: BrainKind[] = ['fact', 'fact', 'file', 'file', 'decision', 'task'];
+  brain.stars = Array.from({ length: 220 }, () => ({ x: rnd(), y: rnd(), r: 0.5 + rnd() * 0.7, a: 0.12 + rnd() * 0.33, kind: kinds[Math.floor(rnd() * kinds.length)] }));
+}
+// In screen pixels; they drift a little as the graph pans, so it reads as depth. One path per colour.
+function brainDrawStars(g: CanvasRenderingContext2D, w: number, h: number, fade: number): void {
+  if (fade <= 0) return;
+  const n = Math.round(brain.stars.length * Math.min(1, (w * h) / (1400 * 900)));
+  const px = brain.view.x * 0.12, py = brain.view.y * 0.12;
+  const wrap = (v: number, m: number) => ((v % m) + m) % m;
+  for (const kind of ['fact', 'file', 'decision', 'task'] as BrainKind[]) {
+    g.fillStyle = brain.colors[kind];
+    for (let i = 0; i < n; i++) {
+      const s = brain.stars[i];
+      if (s.kind !== kind) continue;
+      g.globalAlpha = s.a * fade;
+      g.beginPath();
+      g.arc(wrap(s.x * w + px, w), wrap(s.y * h + py, h), s.r, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  g.globalAlpha = 1;
+}
 function brainDraw(): void {
   const c = brain.canvas;
   if (!c || !brain.el || brain.el.classList.contains('hidden') || (brain.mode !== 'graph' && !brain.morphFrame)) return;
@@ -541,6 +572,7 @@ function brainDraw(): void {
   const { x, y, k } = brain.view, col = brain.colors;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
+  brainDrawStars(g, w, h, 1);
   g.setTransform(dpr * k, 0, 0, dpr * k, dpr * (w / 2 + x), dpr * (h / 2 + y));
   // A held dot (hovered a second) lights its links, fading in by t; an open memory stays lit (t = 1).
   const held = brain.held && brainShown(brain.held) ? brain.held : null;
@@ -571,6 +603,15 @@ function brainDraw(): void {
     g.strokeStyle = col['link-hi'];
     g.lineWidth = 1.5 / k;
     g.stroke();
+  }
+  for (const d of brain.glow) {
+    if (!brainShown(d)) continue;
+    const plain = brainMatch(d) ? 1 : 0.16;
+    g.globalAlpha = (focus ? mix(plain, near1(d) ? 1 : 0.16) : plain) * 0.28;
+    g.fillStyle = col[d.kind];
+    g.beginPath();
+    g.arc(d.x, d.y, d.r * 2, 0, Math.PI * 2);
+    g.fill();
   }
   for (const d of brain.dots) {
     if (!brainShown(d)) continue;
@@ -621,14 +662,15 @@ function brainLabels(g: CanvasRenderingContext2D, w: number, h: number, lit: (d:
   const order = brain.dots.filter(d => brainShown(d) && fade(d) > 0)
     .sort((a, b) => Number(must(b)) - Number(must(a)) || b.deg - a.deg || b.hits - a.hits);
   g.font = `500 11px ${col.font}`;
-  g.textAlign = 'center';
-  g.textBaseline = 'top';
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
   const placed: [number, number, number, number][] = [];
   for (const d of order.slice(0, 160)) {
-    const px = sx(d), py = sy(d) + d.r * k + 4;
-    if (px < -100 || px > w + 100 || py < -20 || py > h + 20) continue;
+    // Beside the dot, like a star's name on a chart.
+    const px = sx(d) + d.r * k + 5, py = sy(d);
+    if (px < -300 || px > w + 20 || py < -20 || py > h + 20) continue;
     const text = brainLabelOf(d), tw = g.measureText(text).width;
-    const box: [number, number, number, number] = [px - tw / 2 - 3, py - 1, px + tw / 2 + 3, py + 14];
+    const box: [number, number, number, number] = [px - 3, py - 8, px + tw + 3, py + 8];
     if (placed.some(p => box[0] < p[2] && box[2] > p[0] && box[1] < p[3] && box[3] > p[1])) continue;
     placed.push(box);
     g.globalAlpha = fade(d) * (lit(d) || !picking ? 1 : 0.3);
