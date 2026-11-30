@@ -2,22 +2,14 @@
    Opened from the Agent board's side bar (under MCP, for the open folder; or right-click a folder's name). It takes the
    boxes' place on the page: they stay laid out and running underneath, and closing it shows them again. Each dot is one memory that an
    agent's compaction, a prompt or Summarize left behind (main secondbrain.ts); a line means two memories name the
-   same file, share words, or an agent linked them. It reads like a star chart: small dots, a little bigger with more
-   links, files as hubs, and memories linked to nothing scattered over the whole field as faint specks.
+   same file, share words, or an agent linked them. Dots grow with their links, files are hubs, and memories linked to
+   nothing drift on a ring at the edge.
    What it borrows from graph tools and research on them: search highlights and dims instead of hiding (Obsidian's
    most asked-for graph change), names fade in as you zoom and never overlap (semantic zoom), a click opens a card with
    the memory's links to hop along, Focus shows one memory's neighbourhood (a local graph), and a plain List view,
    which many people read faster than any graph. */
 
 interface BrainDot extends BrainNode { x: number; y: number; vx: number; vy: number; deg: number; r: number; fixed: boolean }
-// Where a memory linked to nothing sits: a fixed spot from its id, so the loners are scattered over the whole field like
-// stars and keep their place between opens.
-function brainHome(id: string, field: number): { x: number; y: number } {
-  let h1 = 2166136261, h2 = 5381;
-  for (let i = 0; i < id.length; i++) { h1 = Math.imul(h1 ^ id.charCodeAt(i), 16777619); h2 = (Math.imul(h2, 33) + id.charCodeAt(i)) | 0; }
-  const a = ((h1 >>> 0) / 4294967296) * Math.PI * 2, r = field * Math.sqrt(0.08 + 0.92 * ((h2 >>> 0) / 4294967296));
-  return { x: Math.cos(a) * r * 1.5, y: Math.sin(a) * r };
-}
 const BRAIN_KINDS: { kind: BrainKind; label: string }[] = [
   { kind: 'decision', label: 'Decisions' }, { kind: 'task', label: 'Tasks' }, { kind: 'fact', label: 'Facts' }, { kind: 'file', label: 'Files' },
 ];
@@ -48,7 +40,6 @@ const brain = {
   morphFrame: 0,
   morphTo: new Map<string, { x: number; y: number; i: number }>(), // each row's dot, in canvas pixels, and its order
   colors: {} as Record<string, string>,
-  glow: new Set<BrainDot>(), // the biggest hubs: a soft halo, like stars brighter than the rest
   back: null as HTMLElement | null,
   off: null as (() => void) | null,
 };
@@ -193,15 +184,13 @@ async function brainLoad(keep: boolean): Promise<void> {
   const deg = new Map<string, number>();
   for (const l of g.links) for (const id of [l.a, l.b]) deg.set(id, (deg.get(id) ?? 0) + 1);
   const linked = g.nodes.filter(n => deg.get(n.id)).length;
-  const spread = 60 + Math.sqrt(linked) * 55;
+  const spread = 30 + Math.sqrt(linked) * 22;
   brain.dots = g.nodes.map((n, i) => {
     const was = old.get(n.id);
     const d = deg.get(n.id) ?? 0;
-    const a = i * 2.39996, rr = spread * Math.sqrt((i + 0.5) / Math.max(1, g.nodes.length));
-    const at = d ? { x: Math.cos(a) * rr, y: Math.sin(a) * rr } : brainHome(n.id, spread * 1.5);
-    // Small, star-sized dots: links add a little, so hubs stand out without turning into blobs.
-    const r = d ? Math.min(6, (n.kind === 'file' ? 2.6 : 2) + 0.7 * Math.sqrt(d) + Math.min(n.hits - 1, 4) * 0.2) : 1.4;
-    return { ...n, x: was?.x ?? at.x, y: was?.y ?? at.y, vx: 0, vy: 0, deg: d, r, fixed: false };
+    const a = i * 2.39996, rr = d ? spread * Math.sqrt((i + 0.5) / Math.max(1, g.nodes.length)) : spread * 1.35;
+    return { ...n, x: was?.x ?? Math.cos(a) * rr, y: was?.y ?? Math.sin(a) * rr, vx: 0, vy: 0, deg: d,
+      r: (n.kind === 'file' ? 3.5 : 2.5) + 1.7 * Math.sqrt(d) + Math.min(n.hits - 1, 4) * 0.4, fixed: false };
   });
   brain.byId = new Map(brain.dots.map(d => [d.id, d]));
   brain.links = g.links.map(l => ({ a: brain.byId.get(l.a)!, b: brain.byId.get(l.b)!, w: l.w })).filter(l => l.a && l.b);
@@ -212,7 +201,6 @@ async function brainLoad(keep: boolean): Promise<void> {
     brain.near.get(l.a.id)!.add(l.b.id);
     brain.near.get(l.b.id)!.add(l.a.id);
   }
-  brain.glow = new Set(brain.dots.filter(d => d.deg >= 4).sort((a, b) => b.deg - a.deg).slice(0, Math.max(1, Math.round(brain.dots.length / 40))));
   brainHover(null);
   const still = brain.pinned && brain.byId.get(brain.pinned.id);
   brainSelect(still || null, false);
@@ -432,44 +420,48 @@ function brainTick(): void {
   const dots = brain.dots, alpha = brain.alpha;
   if (!dots.length) return;
   // Repulsion between near dots only, found through a grid, so a big brain stays cheap.
-  const CELL = 140, grid = new Map<string, BrainDot[]>();
-  const live = dots.filter(d => d.deg); // loners stay where they were put (brainHome) or dropped
-  for (const d of live) { const k = `${Math.floor(d.x / CELL)},${Math.floor(d.y / CELL)}`; (grid.get(k) ?? grid.set(k, []).get(k)!).push(d); }
-  for (const d of live) {
+  const CELL = 70, grid = new Map<string, BrainDot[]>();
+  for (const d of dots) { const k = `${Math.floor(d.x / CELL)},${Math.floor(d.y / CELL)}`; (grid.get(k) ?? grid.set(k, []).get(k)!).push(d); }
+  for (const d of dots) {
     const cx = Math.floor(d.x / CELL), cy = Math.floor(d.y / CELL);
     for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gy = cy - 1; gy <= cy + 1; gy++) {
       for (const o of grid.get(`${gx},${gy}`) ?? []) {
         if (o === d) continue;
         let dx = d.x - o.x, dy = d.y - o.y, dd = dx * dx + dy * dy;
         if (dd > CELL * CELL) continue;
-        if (dd < 0.01) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; dd = 0.25; }
-        const f = (alpha * 320 * (1 + o.r / 6)) / dd;
+        if (dd < 0.01) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; }
+        // Floored at the pair's clear space: closer than that, brainSpace moves them apart. Unfloored, a dot dragged
+        // onto its neighbours flung them up to 20px a frame and they snapped back, so the whole patch shook.
+        const f = (alpha * 90 * (1 + o.r / 6)) / Math.max(dd, brainRoom(d.r, o.r) ** 2);
         d.vx += dx * f; d.vy += dy * f;
       }
     }
   }
   for (const l of brain.links) {
     const dx = l.b.x - l.a.x, dy = l.b.y - l.a.y, dist = Math.hypot(dx, dy) || 1;
-    const rest = 60 + l.a.r + l.b.r;
-    // A link between busy dots pulls softly (d3's 1 / min degree), so a dense web opens up instead of balling together.
-    const f = ((dist - rest) / dist) * 0.06 * alpha * (0.5 + l.w) / Math.min(l.a.deg, l.b.deg);
+    const rest = 18 + l.a.r + l.b.r;
+    const f = ((dist - rest) / dist) * 0.06 * alpha * (0.5 + l.w);
     const wa = l.b.deg / (l.a.deg + l.b.deg), wb = 1 - wa; // the hub moves less
     l.a.vx += dx * f * wa; l.a.vy += dy * f * wa;
     l.b.vx -= dx * f * wb; l.b.vy -= dy * f * wb;
   }
-  for (const d of live) {
-    d.vx -= d.x * 0.002 * alpha; d.vy -= d.y * 0.002 * alpha;
+  const linked = dots.filter(d => d.deg).length;
+  const ring = 60 + Math.sqrt(linked) * 26;
+  for (const d of dots) {
+    if (d.deg) { d.vx -= d.x * 0.006 * alpha; d.vy -= d.y * 0.006 * alpha; }
+    else { const r = Math.hypot(d.x, d.y) || 1, f = ((ring - r) / r) * 0.05 * alpha; d.vx += d.x * f; d.vy += d.y * f; }
     if (d.fixed) { d.vx = d.vy = 0; continue; }
     d.vx *= 0.6; d.vy *= 0.6;
-    d.x += Math.max(-20, Math.min(20, d.vx)); d.y += Math.max(-20, Math.min(20, d.vy));
+    d.x += Math.max(-8, Math.min(8, d.vx)); d.y += Math.max(-8, Math.min(8, d.vy));
   }
-  brainSpace(live);
+  brainSpace(dots);
   brain.alpha *= 0.985;
 }
 // Every dot keeps clear space around it, more for bigger dots. A pair closer than that is moved apart directly,
 // not through alpha, so tightly linked clusters still come to rest spread out. Swept left to right to stay cheap.
+const brainRoom = (a: number, b: number) => (a + b) * 1.3 + 6;
 function brainSpace(dots: BrainDot[]): void {
-  const room = (a: number, b: number) => (a + b) * 1.5 + 24;
+  const room = brainRoom;
   const byX = [...dots].sort((a, b) => a.x - b.x);
   const widest = dots.reduce((m, d) => Math.max(m, d.r), 0);
   for (let i = 0; i < byX.length; i++) {
@@ -481,8 +473,10 @@ function brainSpace(dots: BrainDot[]): void {
       const min = room(a.r, b.r);
       if (dist >= min || (a.fixed && b.fixed)) continue;
       if (dist < 0.01) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; dist = Math.hypot(dx, dy) || 1; }
-      const push = (min - dist) / dist;
-      const wa = a.fixed ? 0 : b.fixed ? 1 : 0.5, wb = 1 - wa; // a dragged dot stays under the pointer
+      // Half the overlap a tick between free dots: fixing it all at once overshot in a crowd (A pushed into C, C back
+      // into A) and the dots buzzed every frame. A dragged dot stays under the pointer and moves its neighbour fully.
+      const push = ((min - dist) / dist) * (a.fixed || b.fixed ? 1 : 0.5);
+      const wa = a.fixed ? 0 : b.fixed ? 1 : 0.5, wb = 1 - wa;
       a.x -= dx * push * wa; a.y -= dy * push * wa;
       b.x += dx * push * wb; b.y += dy * push * wb;
     }
@@ -583,18 +577,9 @@ function brainDraw(): void {
     g.lineWidth = 1.5 / k;
     g.stroke();
   }
-  for (const d of brain.glow) {
-    if (!brainShown(d)) continue;
-    const plain = brainMatch(d) ? 1 : 0.16;
-    g.globalAlpha = (focus ? mix(plain, near1(d) ? 1 : 0.16) : plain) * 0.28;
-    g.fillStyle = col[d.kind];
-    g.beginPath();
-    g.arc(d.x, d.y, d.r * 2, 0, Math.PI * 2);
-    g.fill();
-  }
   for (const d of brain.dots) {
     if (!brainShown(d)) continue;
-    const plain = (brainMatch(d) ? 1 : 0.16) * (d.deg ? 1 : 0.6); // loners: faint specks
+    const plain = brainMatch(d) ? 1 : 0.16;
     g.globalAlpha = focus ? mix(plain, near1(d) ? 1 : 0.16) : plain;
     g.fillStyle = col[d.kind];
     g.beginPath();
@@ -637,19 +622,18 @@ function brainLabels(g: CanvasRenderingContext2D, w: number, h: number, lit: (d:
   const must = (d: BrainDot) => d === brain.pinned || (d === brain.held && brain.heldT >= 0.5) || (picking && lit(d));
   // How much a name shows: by the dot's size on screen, unless it has to show.
   // File hubs are named first; a memory's sentence waits until its dot is bigger on screen.
-  const fade = (d: BrainDot) => (must(d) ? 1 : picking ? 0 : Math.max(0, Math.min(1, (d.r * k - (d.kind === 'file' ? 2.5 : 6)) / 2)));
+  const fade = (d: BrainDot) => (must(d) ? 1 : picking ? 0 : Math.max(0, Math.min(1, (d.r * k - (d.kind === 'file' ? 4.5 : 7)) / 3)));
   const order = brain.dots.filter(d => brainShown(d) && fade(d) > 0)
     .sort((a, b) => Number(must(b)) - Number(must(a)) || b.deg - a.deg || b.hits - a.hits);
   g.font = `500 11px ${col.font}`;
-  g.textAlign = 'left';
-  g.textBaseline = 'middle';
+  g.textAlign = 'center';
+  g.textBaseline = 'top';
   const placed: [number, number, number, number][] = [];
   for (const d of order.slice(0, 160)) {
-    // Beside the dot, like a star's name on a chart.
-    const px = sx(d) + d.r * k + 5, py = sy(d);
-    if (px < -300 || px > w + 20 || py < -20 || py > h + 20) continue;
+    const px = sx(d), py = sy(d) + d.r * k + 4;
+    if (px < -100 || px > w + 100 || py < -20 || py > h + 20) continue;
     const text = brainLabelOf(d), tw = g.measureText(text).width;
-    const box: [number, number, number, number] = [px - 3, py - 8, px + tw + 3, py + 8];
+    const box: [number, number, number, number] = [px - tw / 2 - 3, py - 1, px + tw / 2 + 3, py + 14];
     if (placed.some(p => box[0] < p[2] && box[2] > p[0] && box[1] < p[3] && box[3] > p[1])) continue;
     placed.push(box);
     g.globalAlpha = fade(d) * (lit(d) || !picking ? 1 : 0.3);

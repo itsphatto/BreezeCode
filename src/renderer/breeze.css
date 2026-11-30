@@ -22710,7 +22710,7 @@ body > .board-preview.full {
   --brain-link: rgba(255, 255, 255, .13);
   --brain-link-hi: rgba(255, 255, 255, .6);
   --brain-ring: #f5f5f7;
-  --brain-label: rgba(245, 245, 247, .55);
+  --brain-label: rgba(245, 245, 247, .72);
   --brain-halo: rgba(255, 214, 102, .9);
   --brain-panel-w: 340px;
   position: relative;
