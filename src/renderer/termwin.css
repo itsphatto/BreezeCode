@@ -94,7 +94,7 @@
   /* The main window's theme colours (breeze.css :root), so the two windows read as one app. */
   --bg: #1d1d1f;
   --bar: #1d1d1f;
-  --line: #3a3a3c;
+  --line: rgba(255, 255, 255, .12);
   --text: #f5f5f7;
   --text-2: #aaaaaa;
   --text-3: #9a9a9f;
@@ -136,9 +136,9 @@
 }
 
 :root[data-theme="light"] {
-  --bg: #eeeae6;
-  --bar: #eeeae6;
-  --line: #cdc5b8;
+  --bg: #ffffff;
+  --bar: #ffffff;
+  --line: rgba(0, 0, 0, .1);
   --text: #26231e;
   --text-2: #57514a;
   --text-3: #5c554b;
@@ -172,7 +172,7 @@
   --bar: transparent;
 }
 :root[data-backdrop="glass"][data-theme="contrast"] { --bg: color-mix(in srgb, #000 var(--bd-a), transparent); }
-:root[data-backdrop="glass"][data-theme="light"] { --bg: color-mix(in srgb, #eeeae6 var(--bd-a), transparent); }
+:root[data-backdrop="glass"][data-theme="light"] { --bg: color-mix(in srgb, #ffffff var(--bd-a), transparent); }
 
 * {
   box-sizing: border-box;
@@ -206,7 +206,6 @@ body {
   height: 32px;
   padding-left: 12px;
   background: var(--bar);
-  border-bottom: 1px solid var(--line);
   -webkit-app-region: drag;
   user-select: none;
 }

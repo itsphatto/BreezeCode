@@ -607,7 +607,7 @@ boardGrid.addEventListener('drop', e => {
 function pickAgentFor(el: HTMLElement, x: number, y: number): void {
   const agents = foundAgents();
   if (!agents.length) { toast('No agents found. Install one from Settings.'); return; }
-  popupMenu(x, y, agents.map(a => ({ label: agentShortName(a), run: () => dropAgent(el.dataset.box!, a.id) })));
+  popupMenu(x, y, agents.map(a => ({ label: agentShortName(a), icon: brandMark('menu-ico', a.id, a.name[0] ?? '?'), run: () => dropAgent(el.dataset.box!, a.id) })));
 }
 boardGrid.addEventListener('click', e => {
   const el = (e.target as HTMLElement).closest<HTMLElement>('.empty-box');
