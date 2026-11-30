@@ -412,6 +412,8 @@ const MENUS: Menu[] = [
       { label: 'Find References', act: 'go.references', key: 'Shift+F12', enabled: hasFile },
       // F2 renames the file in the explorer and the symbol in the editor (editorKeys).
       { label: 'Rename Symbol', act: 'go.rename', key: 'F2', native: true, enabled: hasFile },
+      { label: 'Refactor…', act: 'go.refactor', key: 'Ctrl+Shift+R', enabled: hasFile },
+      { label: 'Organize Imports', act: 'go.organizeImports', key: 'Shift+Alt+O', enabled: hasFile },
       { sep: true },
       { label: 'Toggle Mark', act: 'mark.toggle', key: 'Ctrl+Alt+K', enabled: hasFile },
       { label: 'Next Mark', act: 'mark.next', key: 'Ctrl+Alt+L' },
@@ -554,7 +556,7 @@ function comboOf(e: KeyboardEvent): string {
 }
 // Commands that only make sense while typing in the code editor.
 const EDITOR_ONLY = new Set(['edit.comment', 'sel.line', 'sel.dup', 'sel.up', 'sel.down', 'sel.addNext', 'sel.allOccurrences', 'sel.cursorAbove',
-  'sel.cursorBelow', 'go.definition', 'go.references', 'debug.toggleBreakpoint']);
+  'sel.cursorBelow', 'go.definition', 'go.references', 'go.rename', 'go.refactor', 'go.organizeImports', 'debug.toggleBreakpoint']);
 
 // The Keyboard shortcuts pop-up: every menu item that has a key, plus a few gestures, with a search box.
 // It lives here rather than with Settings because `commands` above holds it by name while this file loads.

@@ -1655,6 +1655,13 @@ handle('lsp:hover', (_e, rel, line, ch) => lsp.hover(rel, lspPos(line, ch)));
 handle('lsp:definition', (_e, rel, line, ch) => lsp.definition(rel, lspPos(line, ch)));
 handle('lsp:references', (_e, rel, line, ch) => lsp.references(rel, lspPos(line, ch)));
 handle('lsp:rename', (_e, rel, line, ch, name) => lsp.rename(rel, lspPos(line, ch), String(name)));
+// Refactorings and organize imports: list the actions of some kinds for a range, then apply one by its id.
+handle('lsp:codeActions', (_e, rel, sl, sc, el, ec, only) => {
+  resolveIn(rel);
+  const kinds = (Array.isArray(only) ? only : []).map(String).filter(k => /^[\w.]+$/.test(k));
+  return lsp.codeActions(rel, { start: lspPos(sl, sc), end: lspPos(el, ec) }, kinds);
+});
+handle('lsp:applyCodeAction', (_e, id) => lsp.applyCodeAction(Number(id) | 0));
 app.on('will-quit', () => lsp.stopAll());
 
 // Notebook kernels (kernel.js): one Python per open notebook, running in the notebook's folder with the Python F5 uses.

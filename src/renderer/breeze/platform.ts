@@ -731,6 +731,8 @@ A skill from the browser preview. In the app this shows the skill's SKILL.md.`; 
       async definition() { return []; },
       async references() { return []; },
       async rename() { return {}; },
+      async codeActions() { return []; },
+      async applyCodeAction() { return { edits: {}, create: [], skipped: 0 }; },
       onDiagnostics() { return () => { /* no language servers in the browser */ }; },
     },
     nb: {

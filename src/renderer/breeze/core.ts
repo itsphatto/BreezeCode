@@ -137,6 +137,10 @@ interface LspOpen { available: boolean; install?: string | null; error?: string;
 interface LspCompletion { label: string; kind: number; detail: string; sort: string; filter: string; insert: string; from: { line: number; character: number } | null; }
 interface LspLocation { path: string | null; file: string; line: number; col: number; len: number; text?: string; }
 interface LspEdit { start: { line: number; character: number }; end: { line: number; character: number }; text: string; }
+// A code action offered by the server; `disabled` says why it can't run here.
+interface LspAction { id: number; title: string; kind: string; disabled: string | null; preferred: boolean; }
+// What a code action changes: edits per file, files to create first, and changes left out (outside the folder).
+interface LspFileEdits { edits: Record<string, LspEdit[]>; create: string[]; skipped: number; }
 
 // The debugger (main/debug.js): one session, Python or JavaScript/TypeScript.
 interface Bp { line: number; enabled: boolean; condition?: string; hitCondition?: string; logMessage?: string; } // line is 1-based
@@ -303,6 +307,9 @@ interface BreezeApi {
     definition(rel: string, line: number, ch: number): Promise<LspLocation[]>;
     references(rel: string, line: number, ch: number): Promise<LspLocation[]>;
     rename(rel: string, line: number, ch: number, name: string): Promise<Record<string, LspEdit[]>>;
+    // The refactorings (or other code actions) of the kinds in `only` for a range; then what one of them changes.
+    codeActions(rel: string, sl: number, sc: number, el: number, ec: number, only: string[]): Promise<LspAction[]>;
+    applyCodeAction(id: number): Promise<LspFileEdits>;
     // A file's errors and warnings from its server, for the text that had `lines` lines.
     onDiagnostics(cb: (rel: string, diags: Diag[], lines: number) => void): () => void;
   };

@@ -55,6 +55,8 @@ contextBridge.exposeInMainWorld('breeze', {
     definition: (rel: unknown, line: unknown, ch: unknown) => invoke('lsp:definition', rel, line, ch),
     references: (rel: unknown, line: unknown, ch: unknown) => invoke('lsp:references', rel, line, ch),
     rename: (rel: unknown, line: unknown, ch: unknown, name: unknown) => invoke('lsp:rename', rel, line, ch, name),
+    codeActions: (rel: unknown, sl: unknown, sc: unknown, el: unknown, ec: unknown, only: unknown) => invoke('lsp:codeActions', rel, sl, sc, el, ec, only),
+    applyCodeAction: (id: unknown) => invoke('lsp:applyCodeAction', id),
     onDiagnostics: (cb: Listener) => listen('lsp:diagnostics', cb),
   },
   nb: {
