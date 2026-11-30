@@ -684,7 +684,7 @@ function startWatching(retried = false): void {
         if (root) for (const rel of changed.slice(0, 20)) agentTrigger({ kind: 'save', project: root, path: rel });
         notifyLiveClients(changed);
         pending = new Set();
-      }, 250);
+      }, 60);
     });
     watcher.on('error', (err: Error) => {
       stopWatching();

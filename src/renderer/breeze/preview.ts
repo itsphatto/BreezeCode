@@ -44,6 +44,7 @@ class PreviewView {
   inspecting = false;
   private stale = false;          // a reload waited for inspect mode to end
   private reloadTimer = 0;        // autoReload's pending reload: a save and the watcher's event for it make one
+  private savedAt = new Map<string, number>(); // when Breeze itself last saved each file: its watcher event is not news
   private scroll: { path: string; x: number; y: number } | null = null; // where the page was scrolled, put back on reload
   private fadeGen = 0;
   private menuSeq = 0;            // the page's number for the menu that's open, 0 when none is
@@ -111,14 +112,27 @@ class PreviewView {
 
   // Reloads after a save or an agent's edit. Not while inspecting: a refresh would drop what's hovered, pinned or being
   // edited, so the page catches up when inspect mode is turned off (or with the Reload button).
-  autoReload(): void {
+  // `paths`: what changed. A stylesheet alone is swapped into the page where it stands (no reload at all); a save in
+  // Breeze names its file so the watcher's event for the same write, a moment later, isn't a second reload.
+  autoReload(paths?: string[], saved = false): void {
     if (this.inspecting) { this.stale = true; return; }
+    const now = Date.now();
+    if (saved) for (const p of paths ?? []) this.savedAt.set(p, now);
+    const cssOnly = !!paths?.length && !this.url && !isMdPage(this.path) && paths.every(p => /\.css$/i.test(p));
+    if (cssOnly && !this.reloadTimer) {
+      this.els.frame.contentWindow?.postMessage({ breezeInspector: 'styles' }, '*');
+      return;
+    }
     clearTimeout(this.reloadTimer);
-    this.reloadTimer = window.setTimeout(() => void this.reload(), 120);
+    this.reloadTimer = window.setTimeout(() => { this.reloadTimer = 0; void this.reload(); }, 30);
   }
   // Files changed on disk (paths from the project root): reload when one of them can change the page.
   changed(paths: string[]): void {
-    if (this.running && this.path && paths.some(p => p === this.path || PAGE_ASSET.test(p))) this.autoReload();
+    if (!this.running || !this.path) return;
+    const now = Date.now();
+    const fresh = paths.filter(p => now - (this.savedAt.get(p) ?? 0) > 1500); // not the write Breeze's own save just made
+    if (fresh.length !== paths.length) for (const [p, t] of this.savedAt) if (now - t > 1500) this.savedAt.delete(p);
+    if (fresh.some(p => p === this.path || PAGE_ASSET.test(p))) this.autoReload(fresh);
   }
   // A server on this computer instead of a project page: a forwarded port (ssh.ts). Only http://127.0.0.1:<port>/,
   // which breeze.html's frame-src allows; inspect and in-page edits stay off for it.
@@ -144,7 +158,10 @@ class PreviewView {
     const url = await api.fs.previewUrl(path).catch(() => '');
     if (url) {
       urlText.textContent = path;
-      await this.fade(() => { frame.removeAttribute('srcdoc'); frame.src = `${url}?t=${Date.now()}`; });
+      const load = () => { frame.removeAttribute('srcdoc'); frame.src = `${url}?t=${Date.now()}`; };
+      // The same page again: the old one stays up until the new one is ready to paint, so there's nothing to fade.
+      if (frame.getAttribute('src')?.startsWith(`${url}?`) && !frame.classList.contains('hidden')) { this.fadeGen++; frame.getAnimations().forEach(a => a.cancel()); frame.style.opacity = ''; load(); return; }
+      await this.fade(load);
       return;
     }
     // Browser demo: no file URLs, so inline the saved HTML. The page inherits Breeze's CSP, which refuses inline <style>
@@ -499,6 +516,6 @@ async function startPreview(path?: string): Promise<void> {
 }
 // Saved anywhere (another editor, an agent, git): the page follows, as it does for a save in Breeze.
 api.fs.onChange(paths => idePreview.changed(paths));
-function autoReloadPreview(): void { idePreview.autoReload(); }
+function autoReloadPreview(path?: string): void { idePreview.autoReload(path ? [path] : undefined, !!path); }
 async function reloadPreview(): Promise<void> { await idePreview.reload(); }
 function stopPreview(): void { idePreview.stop(); }
