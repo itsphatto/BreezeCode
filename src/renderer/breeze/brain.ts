@@ -193,7 +193,7 @@ async function brainLoad(keep: boolean): Promise<void> {
   const deg = new Map<string, number>();
   for (const l of g.links) for (const id of [l.a, l.b]) deg.set(id, (deg.get(id) ?? 0) + 1);
   const linked = g.nodes.filter(n => deg.get(n.id)).length;
-  const spread = 40 + Math.sqrt(linked) * 34;
+  const spread = 60 + Math.sqrt(linked) * 55;
   brain.dots = g.nodes.map((n, i) => {
     const was = old.get(n.id);
     const d = deg.get(n.id) ?? 0;
@@ -432,7 +432,7 @@ function brainTick(): void {
   const dots = brain.dots, alpha = brain.alpha;
   if (!dots.length) return;
   // Repulsion between near dots only, found through a grid, so a big brain stays cheap.
-  const CELL = 90, grid = new Map<string, BrainDot[]>();
+  const CELL = 140, grid = new Map<string, BrainDot[]>();
   const live = dots.filter(d => d.deg); // loners stay where they were put (brainHome) or dropped
   for (const d of live) { const k = `${Math.floor(d.x / CELL)},${Math.floor(d.y / CELL)}`; (grid.get(k) ?? grid.set(k, []).get(k)!).push(d); }
   for (const d of live) {
@@ -443,21 +443,22 @@ function brainTick(): void {
         let dx = d.x - o.x, dy = d.y - o.y, dd = dx * dx + dy * dy;
         if (dd > CELL * CELL) continue;
         if (dd < 0.01) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; dd = 0.25; }
-        const f = (alpha * 160 * (1 + o.r / 6)) / dd;
+        const f = (alpha * 320 * (1 + o.r / 6)) / dd;
         d.vx += dx * f; d.vy += dy * f;
       }
     }
   }
   for (const l of brain.links) {
     const dx = l.b.x - l.a.x, dy = l.b.y - l.a.y, dist = Math.hypot(dx, dy) || 1;
-    const rest = 34 + l.a.r + l.b.r;
-    const f = ((dist - rest) / dist) * 0.06 * alpha * (0.5 + l.w);
+    const rest = 60 + l.a.r + l.b.r;
+    // A link between busy dots pulls softly (d3's 1 / min degree), so a dense web opens up instead of balling together.
+    const f = ((dist - rest) / dist) * 0.06 * alpha * (0.5 + l.w) / Math.min(l.a.deg, l.b.deg);
     const wa = l.b.deg / (l.a.deg + l.b.deg), wb = 1 - wa; // the hub moves less
     l.a.vx += dx * f * wa; l.a.vy += dy * f * wa;
     l.b.vx -= dx * f * wb; l.b.vy -= dy * f * wb;
   }
   for (const d of live) {
-    d.vx -= d.x * 0.004 * alpha; d.vy -= d.y * 0.004 * alpha;
+    d.vx -= d.x * 0.002 * alpha; d.vy -= d.y * 0.002 * alpha;
     if (d.fixed) { d.vx = d.vy = 0; continue; }
     d.vx *= 0.6; d.vy *= 0.6;
     d.x += Math.max(-20, Math.min(20, d.vx)); d.y += Math.max(-20, Math.min(20, d.vy));
@@ -468,7 +469,7 @@ function brainTick(): void {
 // Every dot keeps clear space around it, more for bigger dots. A pair closer than that is moved apart directly,
 // not through alpha, so tightly linked clusters still come to rest spread out. Swept left to right to stay cheap.
 function brainSpace(dots: BrainDot[]): void {
-  const room = (a: number, b: number) => (a + b) * 1.5 + 14;
+  const room = (a: number, b: number) => (a + b) * 1.5 + 24;
   const byX = [...dots].sort((a, b) => a.x - b.x);
   const widest = dots.reduce((m, d) => Math.max(m, d.r), 0);
   for (let i = 0; i < byX.length; i++) {
