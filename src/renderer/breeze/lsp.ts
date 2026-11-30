@@ -163,6 +163,13 @@ function renameSymbol(): void {
   const [ws, we] = wordAt(t.b.text, t.off);
   const old = t.b.text.slice(ws, we);
   if (!old) { toast('Put the caret on a name to rename it'); return; }
+  // Asked in the title bar's search field, which opens with the old name selected.
+  const asked = openCmdAsk({
+    placeholder: `Rename ${old} to…`, value: old, icon: 'pencil',
+    row: name => (name && name !== old ? `Rename ${old} to ${name}` : null),
+    submit: name => { if (name && name !== old) void doRename(t.b, ws, name); },
+  });
+  if (asked) return;
   openModal(`<input class="input w-full" id="renIn" aria-label="New name" value="${escAttr(old)}" spellcheck="false">`, m => {
     const input = $<HTMLInputElement>('#renIn', m);
     input.focus(); input.select();
