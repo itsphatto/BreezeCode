@@ -365,6 +365,7 @@ $('#tree').addEventListener('contextmenu', e => {
     { label: 'Copy Relative Path', run: () => background(navigator.clipboard.writeText(p).then(() => toast('Path copied'))) },
     { sep: true },
     { label: 'Add to .gitignore', run: () => background(addToGitignore(p, isDir)) },
+    { label: 'Remove from .gitignore', enabled: () => isIgnoredPath(p, gitDecor().ignored), run: () => background(removeFromGitignore(p)) },
     ...(isDir ? [] : [{ label: 'Git History', run: () => background(showFileHistory(p)) }]),
     { sep: true },
     { label: 'Attach to Agent Chat', run: () => background(attachToAgentChat(p, isDir)) },
@@ -589,6 +590,23 @@ async function addToGitignore(p: string, isDir: boolean): Promise<void> {
   queueGitRefresh();
   if (listed && !untracked) { toast(`${entry} is already in .gitignore`); return; }
   toast(untracked ? `Added ${entry} to .gitignore and stopped tracking it` : `Added ${entry} to .gitignore`);
+}
+
+// Takes out the lines that name exactly this path (with or without the leading or trailing slash).
+// A wildcard, a parent folder's line or another .gitignore can't be cut down to one path, so those are left and named.
+async function removeFromGitignore(p: string): Promise<void> {
+  let text: string;
+  try { text = (await api.fs.readFile('.gitignore')).text ?? ''; } catch { toast('There is no .gitignore here'); return; }
+  const names = new Set([p, `/${p}`, `${p}/`, `/${p}/`]);
+  const nl = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split(/\r?\n/);
+  const kept = lines.filter(l => !names.has(l.trim()));
+  if (kept.length === lines.length) { toast(`${p} is ignored by a pattern, not a line of its own. Edit .gitignore to change it`); return; }
+  try { await api.fs.writeFile('.gitignore', kept.join(nl)); } catch (e) { toast(errMsg(e)); return; }
+  const open = buffers.get('.gitignore');
+  if (open?.kind === 'text' && !isDirty(open)) await reloadText(open);
+  queueGitRefresh();
+  toast(`Removed ${p} from .gitignore`);
 }
 
 async function showFileHistory(p: string): Promise<void> {
