@@ -240,7 +240,7 @@ function setDiags(b: EditorBuffer): void {
   const had = !!b.diags?.length;
   b.diags = b.runDiags ? [...diags, ...b.runDiags.filter(r => !diags.some(d => d.line === r.line))].sort((x, y) => x.line - y.line) : diags;
   b.diagLines = lines;
-  if (had !== !!b.diags.length) renderTabs();
+  if (had !== !!b.diags.length) { renderTabs(); renderTree(); } // the tree's red dots follow too
   if (b.path === active) renderCode();
 }
 

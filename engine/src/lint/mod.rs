@@ -81,7 +81,7 @@ fn to_diags(t: &[u16], raw: Vec<RawDiag>) -> Vec<Diag> {
         let line = starts.partition_point(|&s| s <= d.at).saturating_sub(1);
         Diag { line, col: d.at - starts[line], len: d.len, msg: d.msg }
     }).collect();
-    out.sort_by(|a, b| (a.line, a.col).cmp(&(b.line, b.col)));
+    out.sort_by_key(|d| (d.line, d.col));
     out
 }
 

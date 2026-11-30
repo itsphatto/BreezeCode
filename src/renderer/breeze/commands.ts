@@ -289,6 +289,11 @@ async function openRecentFolder(dir: string): Promise<void> {
 async function openRecentPicker(): Promise<void> {
   const recent = await api.fs.recent();
   if (!recent.length) { toast('No recent folders yet'); return; }
+  // Unfolds from the search bar in the title bar; the old dialog only when no title bar is showing (the debug page).
+  if (cmdCenters().some(c => c.checkVisibility())) {
+    openCmdCenter('', { placeholder: 'Select a recent folder to open', items: recent.map(r => ({ label: r.name, detail: r.path, icon: 'folder', run: () => { void openRecentFolder(r.path); } })) });
+    return;
+  }
   const rows = recent.map(r => `<div class="qo-item" data-r="${escAttr(r.path)}"><span>${esc(r.name)}</span><small>${esc(r.path)}</small></div>`);
   openModal(`<h3>Open recent</h3><div class="qo-list">${rows.join('')}</div>`,
     m => $$('[data-r]', m).forEach(el => el.onclick = () => { closeModal(); void openRecentFolder(el.dataset.r as string); }), undefined, 'top');

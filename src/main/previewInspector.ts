@@ -269,7 +269,23 @@ function previewInspector(): void {
     else if (kind === 'menu-closed' && e.data.seq === menuOpen) { menuOpen = 0; if (hover && !edit) setPinned(false); } // the outline follows the cursor again
     else if (kind === 'edit' && typeof e.data.x === 'number' && typeof e.data.y === 'number') startEdit(e.data.x, e.data.y);
     else if (kind === 'scroll-to' && typeof e.data.x === 'number' && typeof e.data.y === 'number') scrollTo(e.data.x, e.data.y);
+    else if (kind === 'styles') refreshStyles();
   });
+  // A saved stylesheet is swapped in place: each linked sheet is fetched again under a new query, and the old one goes
+  // once the new one has loaded, so the page never flashes unstyled and keeps its scroll, inputs and script state.
+  function refreshStyles(): void {
+    document.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet"][href]').forEach(old => {
+      let url: URL;
+      try { url = new URL(old.href); } catch { return; }
+      if (url.origin !== location.origin) return; // another site's sheet isn't the project's
+      url.searchParams.set('bz', String(Date.now()));
+      const next = old.cloneNode() as HTMLLinkElement;
+      next.href = url.href;
+      next.addEventListener('load', () => old.remove(), { once: true });
+      next.addEventListener('error', () => next.remove(), { once: true });
+      old.after(next);
+    });
+  }
   // The page's scroll, so a live reload after a save comes back to the same spot (Breeze posts 'scroll-to').
   let scrollSent = 0;
   addEventListener('scroll', () => {

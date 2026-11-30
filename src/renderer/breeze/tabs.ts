@@ -1,11 +1,6 @@
 /* ================= Opening, tabs & saving ================= */
 type Spot = { line: number; col: number; len?: number };
 function openFile(path: string, at?: Spot): void {
-  if (baseName(path).startsWith('.env') && !buffers.has(path)) {
-    openModal(`<h3>This is a protected file</h3><p class="sub">${esc(baseName(path))} holds secrets. You can view it, but Breeze's local LLM agent can't read or change it. Codex and other installed agents use their own file access, so Breeze can't keep them out.</p><div class="row end"><button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="openEnv">Open for me only</button></div>`,
-      m => { $('#openEnv', m).onclick = () => { closeModal(); void actuallyOpen(path, at); }; });
-    return;
-  }
   void actuallyOpen(path, at);
 }
 async function actuallyOpen(path: string, at?: Spot): Promise<void> {
@@ -23,7 +18,6 @@ async function actuallyOpen(path: string, at?: Spot): Promise<void> {
 }
 // Opens a file on the right side of the split; the left keeps its file (or shows this one too if it had none).
 async function openFileInSplit(path: string): Promise<void> {
-  if (baseName(path).startsWith('.env') && !buffers.has(path)) { toast('Open this protected file in a tab first'); return; }
   const b = await loadBuffer(path);
   if (!b) return;
   if (b.kind !== 'text') {
@@ -467,6 +461,7 @@ function dropTab(path: string): void {
   nbClosed(path);
   dfClosed(path);
   if (active === path) active = openTabs[Math.min(i, openTabs.length - 1)] ?? null;
+  if (gone?.diags?.length) renderTree(); // its red dot (and its folders') goes with it
 }
 function closeTab(path: string): void {
   const b = buffers.get(path);
@@ -547,7 +542,7 @@ async function saveFile(path: string | null = active): Promise<boolean> {
   b.saved = text;
   b.disk = undefined;
   renderTabs(); renderTree(); flushSession();
-  if (idePreview.running) autoReloadPreview();
+  if (idePreview.running) autoReloadPreview(b.path);
   return true;
 }
 // An untitled file has nowhere to go yet, so saving it (or running it) asks where first, in the Windows Save dialog

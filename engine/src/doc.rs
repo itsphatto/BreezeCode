@@ -427,7 +427,7 @@ mod tests {
     fn cols_of_all_hits(needle: &str, match_case: bool, text: &str) -> Vec<usize> {
         let d = doc(text); let mut out: Vec<usize> = Vec::new(); let mut from = p(0, 0);
         while let Some(h) = d.find(needle, match_case, from, false) {
-            if out.last().map_or(false, |&c| c >= h.col) { break; }   // wrapped round
+            if out.last().is_some_and(|&c| c >= h.col) { break; }   // wrapped round
             out.push(h.col); from = p(0, h.col + needle.len());
         }
         out

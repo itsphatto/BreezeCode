@@ -32,8 +32,21 @@ function fileNameHtml(filename: string): string {
 let treeClip: { path: string; cut: boolean } | null = null;
 const isCutPath = (p: string): boolean => !!treeClip?.cut && (p === treeClip.path || p.startsWith(treeClip.path + '/'));
 
+// Open files with errors, and every folder above one, so a closed folder still shows a red dot. Set each redraw.
+let treeErrs: { files: Set<string>; dirs: Set<string> } = { files: new Set(), dirs: new Set() };
+function errorPaths(): { files: Set<string>; dirs: Set<string> } {
+  const files = new Set<string>(), dirs = new Set<string>();
+  for (const [p, b] of buffers) {
+    if (!b.diags?.length || b.untitled) continue;
+    files.add(p);
+    for (let d = dirName(p); d && !dirs.has(d); d = dirName(d)) dirs.add(d);
+  }
+  return { files, dirs };
+}
+
 function treeRow(e: DirEntry, p: string, depth: number, decor: ReturnType<typeof gitDecor>, enter: boolean): string {
   const open = e.dir && expanded.has(p);
+  const err = (e.dir ? treeErrs.dirs : treeErrs.files).has(p) ? 'has-err' : '';
   const lock = locks[p];
   const lockTag = lock ? `<span class="lock tint-${lock.phase}" title="${escAttr(`${agentNameOf(lock.agent)} is editing this`)}">${agentsDef[lock.phase].name}</span>` : '';
   const g = e.dir ? (decor.dirs.has(p) && 'has-changes') || '' : decor.files.get(p) ?? '';
@@ -41,7 +54,7 @@ function treeRow(e: DirEntry, p: string, depth: number, decor: ReturnType<typeof
   const gitTag = !e.dir && g && !lock ? `<span class="gst">${GIT_LETTER[g] ?? ''}</span>` : '';
   // Changed on the remote and not pulled yet; shows beside the local letter when both apply.
   const inTag = !e.dir && decor.incoming.has(p) && !lock ? INCOMING_TAG : '';
-  const cls = ['tree-item', p === active || (e.dir && p === treeSel) ? 'on' : '', isDirty(buffers.get(p)) ? 'dirty' : '', p === ctxPath ? 'ctx' : '', g, e.dir && decor.incomingDirs.has(p) ? 'has-incoming' : '', isIgnored ? 'git-ignored' : '', isCutPath(p) ? 'cut' : '', enter ? 'enter' : ''].filter(Boolean).join(' ');
+  const cls = ['tree-item', p === active || (e.dir && p === treeSel) ? 'on' : '', isDirty(buffers.get(p)) ? 'dirty' : '', p === ctxPath ? 'ctx' : '', g, e.dir && decor.incomingDirs.has(p) ? 'has-incoming' : '', isIgnored ? 'git-ignored' : '', isCutPath(p) ? 'cut' : '', err, enter ? 'enter' : ''].filter(Boolean).join(' ');
   const icon = e.dir ? folderIcon(e.name, open) : fileIcon(p);
   const nameHtml = e.dir ? `<span class="nm-base">${esc(e.name)}</span>` : fileNameHtml(e.name);
   const renaming = treeEdit?.rename === p;
@@ -73,6 +86,7 @@ function renderTree(): void {
   }
   const rows: string[] = [];
   const decor = gitDecor();
+  treeErrs = errorPaths();
   if (rootInfo.solo) {
     for (const p of openTabs) if (!isUntitled(p)) rows.push(treeRow({ name: p.slice(p.lastIndexOf('/') + 1), dir: false }, p, 0, decor, false));
     if (rows.length) patchRows(el, rows);
