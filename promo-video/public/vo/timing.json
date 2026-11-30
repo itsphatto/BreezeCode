@@ -1,0 +1,811 @@
+{
+  "01-sucks": {
+    "duration": 1.858,
+    "words": [
+      {
+        "w": "Your",
+        "start": 0,
+        "end": 0.221
+      },
+      {
+        "w": "code",
+        "start": 0.279,
+        "end": 0.546
+      },
+      {
+        "w": "editor",
+        "start": 0.592,
+        "end": 0.929
+      },
+      {
+        "w": "SUCKS",
+        "start": 1.045,
+        "end": 1.451
+      }
+    ]
+  },
+  "02-squad": {
+    "duration": 3.576,
+    "words": [
+      {
+        "w": "Why",
+        "start": 0,
+        "end": 0.29
+      },
+      {
+        "w": "use",
+        "start": 0.383,
+        "end": 0.627
+      },
+      {
+        "w": "one",
+        "start": 0.697,
+        "end": 0.975
+      },
+      {
+        "w": "AI",
+        "start": 1.022,
+        "end": 1.382
+      },
+      {
+        "w": "agent",
+        "start": 1.405,
+        "end": 1.753
+      },
+      {
+        "w": "when",
+        "start": 1.95,
+        "end": 2.101
+      },
+      {
+        "w": "you",
+        "start": 2.136,
+        "end": 2.206
+      },
+      {
+        "w": "can",
+        "start": 2.241,
+        "end": 2.345
+      },
+      {
+        "w": "run",
+        "start": 2.392,
+        "end": 2.531
+      },
+      {
+        "w": "a",
+        "start": 2.566,
+        "end": 2.589
+      },
+      {
+        "w": "whole",
+        "start": 2.635,
+        "end": 2.821
+      },
+      {
+        "w": "squad",
+        "start": 2.844,
+        "end": 3.239
+      }
+    ]
+  },
+  "03-brain": {
+    "duration": 2.694,
+    "words": [
+      {
+        "w": "With",
+        "start": 0,
+        "end": 0.209
+      },
+      {
+        "w": "a",
+        "start": 0.255,
+        "end": 0.279
+      },
+      {
+        "w": "second",
+        "start": 0.372,
+        "end": 0.72
+      },
+      {
+        "w": "brain",
+        "start": 0.778,
+        "end": 1.01
+      },
+      {
+        "w": "that",
+        "start": 1.045,
+        "end": 1.161
+      },
+      {
+        "w": "remembers",
+        "start": 1.219,
+        "end": 1.718
+      },
+      {
+        "w": "your",
+        "start": 1.753,
+        "end": 1.869
+      },
+      {
+        "w": "project",
+        "start": 1.916,
+        "end": 2.392
+      }
+    ]
+  },
+  "04a-watch": {
+    "duration": 1.765,
+    "words": [
+      {
+        "w": "Watch",
+        "start": 0,
+        "end": 0.36
+      },
+      {
+        "w": "your",
+        "start": 0.395,
+        "end": 0.534
+      },
+      {
+        "w": "agents",
+        "start": 0.592,
+        "end": 0.894
+      },
+      {
+        "w": "do",
+        "start": 0.929,
+        "end": 1.033
+      },
+      {
+        "w": "the",
+        "start": 1.08,
+        "end": 1.149
+      },
+      {
+        "w": "work",
+        "start": 1.196,
+        "end": 1.451
+      }
+    ]
+  },
+  "04b-dont": {
+    "duration": 1.44,
+    "words": [
+      {
+        "w": "or",
+        "start": 0.499,
+        "end": 0.662
+      },
+      {
+        "w": "don't",
+        "start": 0.755,
+        "end": 1.138
+      }
+    ]
+  },
+  "05-rust": {
+    "duration": 3.204,
+    "words": [
+      {
+        "w": "File",
+        "start": 0,
+        "end": 0.418
+      },
+      {
+        "w": "engine",
+        "start": 0.453,
+        "end": 0.731
+      },
+      {
+        "w": "written",
+        "start": 0.766,
+        "end": 1.033
+      },
+      {
+        "w": "in",
+        "start": 1.068,
+        "end": 1.138
+      },
+      {
+        "w": "Rust",
+        "start": 1.219,
+        "end": 1.498
+      },
+      {
+        "w": "so",
+        "start": 1.544,
+        "end": 1.649
+      },
+      {
+        "w": "it's",
+        "start": 1.718,
+        "end": 1.834
+      },
+      {
+        "w": "fucking",
+        "start": 1.904,
+        "end": 2.299
+      },
+      {
+        "w": "fast",
+        "start": 2.38,
+        "end": 2.902
+      }
+    ],
+    "bleep": {
+      "start": 1.904,
+      "end": 2.299
+    }
+  },
+  "06-duel": {
+    "duration": 3.947,
+    "words": [
+      {
+        "w": "Pull",
+        "start": 0,
+        "end": 0.232
+      },
+      {
+        "w": "request",
+        "start": 0.302,
+        "end": 0.615
+      },
+      {
+        "w": "conflict",
+        "start": 0.662,
+        "end": 1.173
+      },
+      {
+        "w": "No",
+        "start": 1.289,
+        "end": 1.428
+      },
+      {
+        "w": "problem",
+        "start": 1.498,
+        "end": 1.927
+      },
+      {
+        "w": "Agents",
+        "start": 2.148,
+        "end": 2.531
+      },
+      {
+        "w": "argue",
+        "start": 2.577,
+        "end": 2.844
+      },
+      {
+        "w": "it",
+        "start": 2.868,
+        "end": 2.914
+      },
+      {
+        "w": "out",
+        "start": 2.961,
+        "end": 3.1
+      },
+      {
+        "w": "and",
+        "start": 3.146,
+        "end": 3.216
+      },
+      {
+        "w": "fix",
+        "start": 3.286,
+        "end": 3.471
+      },
+      {
+        "w": "it",
+        "start": 3.529,
+        "end": 3.622
+      }
+    ]
+  },
+  "07-review": {
+    "duration": 1.393,
+    "words": [
+      {
+        "w": "You're",
+        "start": 0,
+        "end": 0.244
+      },
+      {
+        "w": "the",
+        "start": 0.279,
+        "end": 0.348
+      },
+      {
+        "w": "reviewer",
+        "start": 0.406,
+        "end": 0.778
+      },
+      {
+        "w": "now",
+        "start": 0.836,
+        "end": 1.01
+      }
+    ]
+  },
+  "08-basics": {
+    "duration": 1.3,
+    "words": [
+      {
+        "w": "Plus",
+        "start": 0,
+        "end": 0.244
+      },
+      {
+        "w": "all",
+        "start": 0.29,
+        "end": 0.395
+      },
+      {
+        "w": "the",
+        "start": 0.43,
+        "end": 0.499
+      },
+      {
+        "w": "basics",
+        "start": 0.534,
+        "end": 0.929
+      }
+    ]
+  },
+  "09-brand": {
+    "duration": 2.461,
+    "words": [
+      {
+        "w": "Breeze",
+        "start": 0,
+        "end": 0.36
+      },
+      {
+        "w": "Code",
+        "start": 0.395,
+        "end": 0.604
+      },
+      {
+        "w": "Turn",
+        "start": 0.778,
+        "end": 1.022
+      },
+      {
+        "w": "ideas",
+        "start": 1.08,
+        "end": 1.382
+      },
+      {
+        "w": "into",
+        "start": 1.428,
+        "end": 1.579
+      },
+      {
+        "w": "reality",
+        "start": 1.66,
+        "end": 2.113
+      }
+    ]
+  },
+  "01a-frozen": {
+    "duration": 1.393,
+    "words": [
+      {
+        "w": "Frozen",
+        "start": 0,
+        "end": 0.476
+      },
+      {
+        "w": "Again",
+        "start": 0.639,
+        "end": 1.022
+      }
+    ]
+  },
+  "02b-split": {
+    "duration": 4.551,
+    "words": [
+      {
+        "w": "Tag",
+        "start": 0,
+        "end": 0.313
+      },
+      {
+        "w": "Claude",
+        "start": 0.36,
+        "end": 0.662
+      },
+      {
+        "w": "and",
+        "start": 0.685,
+        "end": 0.755
+      },
+      {
+        "w": "Codex",
+        "start": 0.801,
+        "end": 1.138
+      },
+      {
+        "w": "in",
+        "start": 1.196,
+        "end": 1.254
+      },
+      {
+        "w": "one",
+        "start": 1.324,
+        "end": 1.486
+      },
+      {
+        "w": "prompt",
+        "start": 1.521,
+        "end": 1.869
+      },
+      {
+        "w": "They",
+        "start": 2.357,
+        "end": 2.508
+      },
+      {
+        "w": "split",
+        "start": 2.543,
+        "end": 2.81
+      },
+      {
+        "w": "the",
+        "start": 2.844,
+        "end": 2.914
+      },
+      {
+        "w": "work",
+        "start": 2.961,
+        "end": 3.135
+      },
+      {
+        "w": "and",
+        "start": 3.181,
+        "end": 3.251
+      },
+      {
+        "w": "build",
+        "start": 3.297,
+        "end": 3.483
+      },
+      {
+        "w": "side",
+        "start": 3.518,
+        "end": 3.704
+      },
+      {
+        "w": "by",
+        "start": 3.738,
+        "end": 3.831
+      },
+      {
+        "w": "side",
+        "start": 3.889,
+        "end": 4.261
+      }
+    ]
+  },
+  "03b-memory": {
+    "duration": 4.644,
+    "words": [
+      {
+        "w": "Facts",
+        "start": 0,
+        "end": 0.511
+      },
+      {
+        "w": "decisions",
+        "start": 0.789,
+        "end": 1.312
+      },
+      {
+        "w": "and",
+        "start": 1.358,
+        "end": 1.44
+      },
+      {
+        "w": "the",
+        "start": 1.474,
+        "end": 1.544
+      },
+      {
+        "w": "files",
+        "start": 1.579,
+        "end": 1.892
+      },
+      {
+        "w": "they",
+        "start": 1.927,
+        "end": 2.043
+      },
+      {
+        "w": "touch",
+        "start": 2.09,
+        "end": 2.392
+      },
+      {
+        "w": "kept",
+        "start": 2.891,
+        "end": 3.123
+      },
+      {
+        "w": "across",
+        "start": 3.146,
+        "end": 3.495
+      },
+      {
+        "w": "every",
+        "start": 3.622,
+        "end": 3.947
+      },
+      {
+        "w": "chat",
+        "start": 4.005,
+        "end": 4.354
+      }
+    ]
+  },
+  "04c-vibe": {
+    "duration": 2.786,
+    "words": [
+      {
+        "w": "Vibe",
+        "start": 0,
+        "end": 0.348
+      },
+      {
+        "w": "Code",
+        "start": 0.383,
+        "end": 0.604
+      },
+      {
+        "w": "Mode",
+        "start": 0.639,
+        "end": 0.871
+      },
+      {
+        "w": "tells",
+        "start": 0.906,
+        "end": 1.138
+      },
+      {
+        "w": "you",
+        "start": 1.173,
+        "end": 1.242
+      },
+      {
+        "w": "when",
+        "start": 1.289,
+        "end": 1.428
+      },
+      {
+        "w": "your",
+        "start": 1.463,
+        "end": 1.579
+      },
+      {
+        "w": "code",
+        "start": 1.637,
+        "end": 1.881
+      },
+      {
+        "w": "is",
+        "start": 1.916,
+        "end": 1.997
+      },
+      {
+        "w": "ready",
+        "start": 2.09,
+        "end": 2.415
+      }
+    ]
+  },
+  "05b-bench": {
+    "duration": 3.39,
+    "words": [
+      {
+        "w": "It",
+        "start": 0,
+        "end": 0.163
+      },
+      {
+        "w": "opened",
+        "start": 0.197,
+        "end": 0.441
+      },
+      {
+        "w": "a",
+        "start": 0.476,
+        "end": 0.499
+      },
+      {
+        "w": "five",
+        "start": 0.592,
+        "end": 0.882
+      },
+      {
+        "w": "hundred",
+        "start": 0.917,
+        "end": 1.149
+      },
+      {
+        "w": "megabyte",
+        "start": 1.196,
+        "end": 1.591
+      },
+      {
+        "w": "file",
+        "start": 1.625,
+        "end": 1.916
+      },
+      {
+        "w": "faster",
+        "start": 1.962,
+        "end": 2.287
+      },
+      {
+        "w": "than",
+        "start": 2.322,
+        "end": 2.426
+      },
+      {
+        "w": "VS",
+        "start": 2.473,
+        "end": 2.717
+      },
+      {
+        "w": "Code",
+        "start": 2.775,
+        "end": 3.077
+      }
+    ]
+  },
+  "06b-judge": {
+    "duration": 2.461,
+    "words": [
+      {
+        "w": "A",
+        "start": 0,
+        "end": 0.104
+      },
+      {
+        "w": "judge",
+        "start": 0.186,
+        "end": 0.43
+      },
+      {
+        "w": "reads",
+        "start": 0.476,
+        "end": 0.662
+      },
+      {
+        "w": "both",
+        "start": 0.708,
+        "end": 0.929
+      },
+      {
+        "w": "sides",
+        "start": 0.964,
+        "end": 1.312
+      },
+      {
+        "w": "and",
+        "start": 1.335,
+        "end": 1.416
+      },
+      {
+        "w": "writes",
+        "start": 1.451,
+        "end": 1.683
+      },
+      {
+        "w": "the",
+        "start": 1.73,
+        "end": 1.8
+      },
+      {
+        "w": "merge",
+        "start": 1.834,
+        "end": 2.194
+      }
+    ]
+  },
+  "07b-approve": {
+    "duration": 2.322,
+    "words": [
+      {
+        "w": "Check",
+        "start": 0,
+        "end": 0.279
+      },
+      {
+        "w": "the",
+        "start": 0.337,
+        "end": 0.406
+      },
+      {
+        "w": "changes",
+        "start": 0.453,
+        "end": 0.871
+      },
+      {
+        "w": "Approve",
+        "start": 0.929,
+        "end": 1.451
+      },
+      {
+        "w": "Done",
+        "start": 1.649,
+        "end": 2.009
+      }
+    ]
+  },
+  "08b-tools": {
+    "duration": 4.737,
+    "words": [
+      {
+        "w": "Terminal",
+        "start": 0,
+        "end": 0.499
+      },
+      {
+        "w": "Git",
+        "start": 0.592,
+        "end": 0.906
+      },
+      {
+        "w": "a",
+        "start": 1.022,
+        "end": 1.091
+      },
+      {
+        "w": "real",
+        "start": 1.184,
+        "end": 1.358
+      },
+      {
+        "w": "debugger",
+        "start": 1.416,
+        "end": 1.811
+      },
+      {
+        "w": "live",
+        "start": 1.892,
+        "end": 2.067
+      },
+      {
+        "w": "preview",
+        "start": 2.101,
+        "end": 2.496
+      },
+      {
+        "w": "Press",
+        "start": 2.995,
+        "end": 3.262
+      },
+      {
+        "w": "F",
+        "start": 3.32,
+        "end": 3.413
+      },
+      {
+        "w": "and",
+        "start": 3.82,
+        "end": 3.889
+      },
+      {
+        "w": "it",
+        "start": 3.936,
+        "end": 3.994
+      },
+      {
+        "w": "runs",
+        "start": 4.04,
+        "end": 4.389
+      }
+    ]
+  }
+}

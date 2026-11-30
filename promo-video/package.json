@@ -1,0 +1,39 @@
+{
+  "name": "promo-video",
+  "version": "1.0.0",
+  "description": "My Remotion video",
+  "repository": {},
+  "license": "UNLICENSED",
+  "engines": {
+    "node": "^20.19.0 || ^22.13.0 || >=24"
+  },
+  "private": true,
+  "dependencies": {
+    "@remotion/cli": "4.0.547",
+    "@remotion/google-fonts": "4.0.547",
+    "@remotion/media": "4.0.547",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.547"
+  },
+  "devDependencies": {
+    "@remotion/eslint-config-flat": "4.0.547",
+    "@types/react": "19.3.0",
+    "@types/web": "0.0.166",
+    "eslint": "10.15.0",
+    "prettier": "3.8.1",
+    "typescript": "5.9.3"
+  },
+  "scripts": {
+    "dev": "remotion studio",
+    "build": "remotion bundle",
+    "upgrade": "remotion upgrade",
+    "lint": "eslint src && tsc",
+    "render": "remotion render BreezePromo out/breeze-promo-raw.mp4 && ffmpeg -v error -y -i out/breeze-promo-raw.mp4 -c:v copy -af alimiter=limit=0.89:attack=2:release=60:level=disabled -c:a aac -b:a 256k out/breeze-promo.mp4",
+    "vo": "node scripts/make-vo.mjs",
+    "sfx": "node scripts/make-sfx.mjs"
+  },
+  "allowScripts": {
+    "esbuild": false
+  }
+}
