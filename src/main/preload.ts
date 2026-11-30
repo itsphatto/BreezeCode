@@ -249,6 +249,7 @@ contextBridge.exposeInMainWorld('breeze', {
     init: () => invoke('git:init'),
     stage: (paths: unknown) => invoke('git:stage', paths),
     unstage: (paths: unknown, hasCommits: unknown) => invoke('git:unstage', paths, hasCommits),
+    untrack: (rel: unknown) => invoke('git:untrack', rel),
     discard: (files: unknown) => invoke('git:discard', files),
     commit: (message: unknown, all: unknown) => invoke('git:commit', message, all),
     branches: () => invoke('git:branches'),

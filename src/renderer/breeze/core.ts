@@ -411,6 +411,7 @@ interface BreezeApi {
     init(): Promise<unknown>;
     stage(paths: string[]): Promise<unknown>;
     unstage(paths: string[], hasCommits: boolean): Promise<unknown>;
+    untrack(rel: string): Promise<boolean>;
     discard(files: { path: string; untracked: boolean }[]): Promise<void>;
     commit(message: string, all: boolean): Promise<string>;
     branches(): Promise<string[]>;

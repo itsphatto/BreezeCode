@@ -5731,6 +5731,14 @@ handle('git:unstage', (_e, paths, hasCommits) => {
   const p = checkPaths(paths);
   return hasCommits ? git(['restore', '--staged', '--', ...p]) : git(['rm', '--cached', '-r', '-q', '--', ...p]);
 });
+// A .gitignore line does nothing for a file git already tracks: it has to leave the index too. The file stays on disk.
+// True when something was tracked and has now been dropped from the index.
+handle('git:untrack', async (_e, rel) => {
+  const [p] = checkPaths(rel);
+  if (!(await git(['ls-files', '-z', '--', p])).includes('\0')) return false;
+  await git(['rm', '--cached', '-r', '-q', '--', p]);
+  return true;
+});
 // Discarding untracked files moves them to the Recycle Bin rather than deleting them.
 handle('git:discard', async (_e, files) => {
   const tracked = files.filter((f: Loose) => !f.untracked).map((f: Loose) => f.path);

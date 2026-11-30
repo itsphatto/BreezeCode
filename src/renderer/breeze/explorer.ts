@@ -574,15 +574,21 @@ async function addToGitignore(p: string, isDir: boolean): Promise<void> {
   let text = '';
   try { text = (await api.fs.readFile('.gitignore')).text ?? ''; } catch { /* no .gitignore yet: this makes one */ }
   const lines = text.split(/\r?\n/).map(l => l.trim());
-  if (lines.includes(entry) || lines.includes(entry.slice(1))) { toast(`${entry} is already in .gitignore`); return; }
-  const nl = text.includes('\r\n') ? '\r\n' : '\n';
-  const next = text + (text && !text.endsWith('\n') ? nl : '') + entry + nl;
-  try { await api.fs.writeFile('.gitignore', next); } catch (e) { toast(errMsg(e)); return; }
-  const open = buffers.get('.gitignore');
-  if (open?.kind === 'text' && !isDirty(open)) await reloadText(open);
-  if (!dirCache.has('') || !(dirCache.get('') ?? []).some(x => x.name === '.gitignore')) await refreshTree();
+  const listed = lines.includes(entry) || lines.includes(entry.slice(1));
+  if (!listed) {
+    const nl = text.includes('\r\n') ? '\r\n' : '\n';
+    const next = text + (text && !text.endsWith('\n') ? nl : '') + entry + nl;
+    try { await api.fs.writeFile('.gitignore', next); } catch (e) { toast(errMsg(e)); return; }
+    const open = buffers.get('.gitignore');
+    if (open?.kind === 'text' && !isDirty(open)) await reloadText(open);
+    if (!dirCache.has('') || !(dirCache.get('') ?? []).some(x => x.name === '.gitignore')) await refreshTree();
+  }
+  // git keeps tracking a committed file whatever .gitignore says, so it also leaves the index (it stays on disk).
+  // Not a repository, or no git: there is nothing to untrack.
+  const untracked = await api.git.untrack(p).catch(() => false);
   queueGitRefresh();
-  toast(`Added ${entry} to .gitignore`);
+  if (listed && !untracked) { toast(`${entry} is already in .gitignore`); return; }
+  toast(untracked ? `Added ${entry} to .gitignore and stopped tracking it` : `Added ${entry} to .gitignore`);
 }
 
 async function showFileHistory(p: string): Promise<void> {

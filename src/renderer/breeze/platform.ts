@@ -804,6 +804,7 @@ A skill from the browser preview. In the app this shows the skill's SKILL.md.`; 
       async init() { return ''; },
       async stage() { return ''; },
       async unstage() { return ''; },
+      async untrack() { return false; },
       async discard() { /* nothing to discard in the demo */ },
       async commit() { throw new Error('Checkpoints are saved with git in the desktop app.'); },
       async branches() { return ['main', 'try-dark-menu']; },
