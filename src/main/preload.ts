@@ -186,6 +186,9 @@ contextBridge.exposeInMainWorld('breeze', {
     chatLog: (agent: unknown, session: unknown) => invoke('agent:chatLog', agent, session),
     ask: (opts: unknown) => invoke('agent:ask', opts),
     onEvent: (cb: Listener) => listen('agent:event', cb),
+    // Remote Control: on or off for every Claude Code chat; a turn started from the Claude app.
+    remoteControl: (on: unknown) => invoke('agent:remoteControl', on),
+    onRemote: (cb: Listener) => listen('agent:remote', cb),
   },
   // Agentic tasks in Breeze Space: classify a message, run tasks, memory, and the tray (main.ts "Agentic tasks").
   agentTask: {

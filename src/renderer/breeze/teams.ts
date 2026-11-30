@@ -371,7 +371,7 @@ async function startAgentRun(agentId: string, mode: AgentMode, prompt: string, u
     // An Agent board box runs through the board, which keeps its files apart from the other boxes'.
     const id = isBoardSurface(tab.surfaceName)
       ? await api.board.run({ boxKey: boxKeyOf(tab.surfaceName), agent: agentId, prompt, session, chat, root: SURFACES[tab.surfaceName].folder ?? undefined, ...boardPickOf(boxKeyOf(tab.surfaceName), agentId) })
-      : await api.agent.run({ agent: agentId, mode, prompt, session, chat });
+      : await api.agent.run({ agent: agentId, mode, prompt, session, chat, remote: appState.claudeRemote });
     const run: Run = {
       id,
       tabId: tab.id,
@@ -934,6 +934,22 @@ function attachLiveRun(tab: AgentTabState, r: Awaited<ReturnType<typeof api.agen
   renderAgentTabs(SURFACES[tab.surfaceName]);
   for (const ev of r.events) handleAgentEvent(run, ev, tab);
 }
+
+// Remote Control: a message sent from the Claude app to a chat Breeze keeps open. It shows as yours, and its turn plays
+// here like one sent from Breeze. A chat that isn't open in a tab comes back in one.
+api.agent.onRemote(r => {
+  let tab = Object.values(surfaceTabs).flat().find(t => t.historyId === r.chat);
+  if (!tab) {
+    const e = chatHistory(msgSurface).find(x => x.id === r.chat);
+    if (!e) return; // a chat deleted since: its turn still runs, unseen
+    tab = createAgentTab(msgSurface, e.title, e.html);
+    tab.historyId = e.id;
+    tab.sessions = e.sessions ? { ...e.sessions } : {};
+  }
+  if (tab.runId != null) return; // busy with a run of its own: can't take a second one
+  if (r.text) userMsg(r.text, undefined, tab);
+  attachLiveRun(tab, { ...r, box: false, events: [], done: false });
+});
 
 const earlyEvents: [number, AgentEvent][] = [];
 api.agent.onEvent((runId, ev) => {

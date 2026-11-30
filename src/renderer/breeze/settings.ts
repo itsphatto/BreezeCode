@@ -1064,6 +1064,8 @@ function settingsBody(tab: SettingsTab): string {
         <h5>Instructions</h5>
         <p class="set-sub">Sent to every agent with each message: Claude, Codex and the rest, in chats, teams and the Agent Board.</p>
         <div class="set-instructions-wrap"><textarea class="input set-instructions" id="sAgentInstructions" aria-label="Instructions for all agents" placeholder="e.g. Answer in English. Use TypeScript. Never commit without asking." spellcheck="false" rows="5" maxlength="${AGENT_INSTRUCTIONS_MAX}">${esc(agentInstructions)}</textarea></div>
+        <h5>Claude Code</h5>
+        ${settingRow('Remote Control', 'Your Claude Code chats also show in the Claude app and on claude.ai, and you can reply from there. Needs a Claude subscription sign-in.', switchHtml('sClaudeRemote', appState.claudeRemote, 'Remote Control'))}
         <h5>API keys</h5>
         ${apiKeyRowsHtml(agents)}
         ${webSearchRowHtml()}
@@ -1655,6 +1657,13 @@ function bindSettings(m: HTMLElement, slide = false): void {
   const flip = (el: HTMLElement, v: boolean) => { el.classList.toggle('on', v); el.setAttribute('aria-checked', String(v)); };
   on('sBoardCode', el => { setBoardCode(!boardCodeOn); flip(el, boardCodeOn); });
   on('sAutoRelay', el => { setAutoRelay(!relayQueue.auto); flip(el, relayQueue.auto); });
+  // Off: chats waiting between turns close their Claude Code process now; the next message starts one without it.
+  on('sClaudeRemote', el => {
+    appState.claudeRemote = !appState.claudeRemote;
+    saveApp();
+    flip(el, appState.claudeRemote);
+    background(api.agent.remoteControl(appState.claudeRemote));
+  });
   const usageEl = pane.querySelector<HTMLElement>('#sUsage');
   // A kept list (a redraw of this section) is left exactly as it is, timer and all: no fetch, so
   // nothing in it moves because of the redraw.

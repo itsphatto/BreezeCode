@@ -658,6 +658,8 @@ function demoApi(): BreezeApi {
       },
       onEvent(cb) { agentListeners.push(cb); return () => { }; },
       async live() { return []; },
+      async remoteControl() { return true; },
+      onRemote() { return () => { }; },
     },
     agentTask: demoAgentTasks(),
     brain: demoBrain(),

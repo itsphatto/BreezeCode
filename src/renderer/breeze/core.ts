@@ -354,7 +354,11 @@ interface BreezeApi {
   // Discord Rich Presence through the Discord app on this computer.
   discord: { set(activity: DiscordActivity): Promise<{ user: string | null }>; clear(): Promise<void>; };
   agent: {
-    run(opts: { agent: string; mode: AgentMode; prompt: string; session: string | null; chat?: string }): Promise<number>;
+    // `remote`: Remote Control is on (Settings → Agents), so a Claude Code chat stays open in the Claude app.
+    run(opts: { agent: string; mode: AgentMode; prompt: string; session: string | null; chat?: string; remote?: boolean }): Promise<number>;
+    remoteControl(on: boolean): Promise<boolean>;
+    // A turn a message from the Claude app started in a chat that is open in Breeze.
+    onRemote(cb: (r: { runId: number; chat: string; agent: string; mode: AgentMode; text: string }) => void): () => void;
 
     stop(runId: number): Promise<void>;
     // Chat runs main still has (going, or done in the last minute), each with every event it sent: a reloaded page takes them back.

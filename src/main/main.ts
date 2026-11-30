@@ -2677,8 +2677,120 @@ handle('agent:steer', (_e, runId, text) => {
   const msg = String(text ?? '').trim();
   if (!msg || !r || r.stopped || r.agent !== 'claude' || !r.steerable || !r.child?.stdin?.writable) return false;
   r.child.stdin.write(claudeUserLine(msg.slice(0, 100_000)));
+  rcHostOfRun(Number(runId))?.sent.push(msg.slice(0, 100_000));
   return true;
 });
+
+/* ----- Remote Control: a Claude Code chat also open in the Claude app and on claude.ai ----- */
+// Settings → Agents → Remote Control (on unless turned off). A chat's Claude Code process then stays open between
+// turns, so the Claude app can reach it: what is said in Breeze shows there, and a message sent from the phone starts
+// a turn here (agent:remote tells the page, which shows it in the chat). Print mode ignores --remote-control, so it is
+// turned on with a control request on stdin. Without a claude.ai subscription sign-in that request fails, and the chat
+// runs one process per turn as before.
+interface RcHost {
+  chat: string; key: string; base: string; mode: string; box: boolean; pick: Run['pick'];
+  child: ChildProcess; run: Run; runId: number | null; mcpRun: number; ctx: StreamCtx;
+  session: string | null; reqId: string; on: boolean; failed: boolean; sent: string[]; used: number;
+}
+const rcHosts = new Map<string, RcHost>(); // chat key -> its open process
+const RC_MAX_HOSTS = 3; // each open chat costs a Claude Code process; the least recently used idle one closes first
+let rcRefused = false; // Claude Code refused Remote Control (no subscription sign-in): not asked again until restart
+const rcAnnounced = new Set<string>(); // chats told this session that they are open in the Claude app
+const rcCtx = (): StreamCtx => ({ done: false, lastError: '', stderr: '', lastText: '' });
+const rcKey = (mode: string, pick: Run['pick'], base: string) => JSON.stringify([mode, pick?.model ?? null, pick?.effort ?? null, base, loadState().claudeModel ?? null, loadState().claudeEffort ?? null]);
+const rcHostOfRun = (runId: number): RcHost | undefined => [...rcHosts.values()].find(h => h.runId === runId);
+const rcText = (content: unknown): string => typeof content === 'string' ? content
+  : Array.isArray(content) ? content.map((c: Loose) => (c?.type === 'text' && typeof c.text === 'string' ? c.text : c?.type === 'image' ? '[image]' : '')).filter(Boolean).join('\n') : '';
+// An idle process is ended by closing its input; one in a turn is stopped like any run.
+function rcClose(host: RcHost): void {
+  if (rcHosts.get(host.chat) === host) rcHosts.delete(host.chat);
+  if (host.runId !== null) { stopRun(host.runId); return; }
+  host.child.stdin?.end();
+  const kill = setTimeout(() => killTree(host.child), 5000);
+  host.child.once('close', () => clearTimeout(kill));
+}
+function rcTrim(): void {
+  const idle = [...rcHosts.values()].filter(h => h.runId === null).sort((a, b) => a.used - b.used);
+  while (rcHosts.size > RC_MAX_HOSTS && idle.length) rcClose(idle.shift()!);
+}
+// Hands a chat's open process the new turn, or returns false when it has none that fits (a new one is started).
+function rcReuse(runId: number, run: Run, chat: string, key: string, session: string | null | undefined, mode: string, prompt: string): boolean {
+  const host = rcHosts.get(chat);
+  if (!host) return false;
+  if (host.runId !== null || host.key !== key || !session || host.session !== session || !host.child.stdin?.writable) { rcClose(host); return false; }
+  breezeMcp.move(host.mcpRun, runId);
+  Object.assign(host, { runId, run, mcpRun: runId, ctx: rcCtx(), used: Date.now() });
+  run.child = host.child;
+  run.steerable = true;
+  const text = claudeTurnPrompt(mode, prompt);
+  host.sent.push(text);
+  host.child.stdin.write(claudeUserLine(text));
+  return true;
+}
+// A message from the Claude app while the chat is idle: it becomes a run of its own, which the page takes on.
+function rcRemoteTurn(host: RcHost, text: string): void {
+  const runId = nextRun++;
+  const run: Run = { agent: 'claude', child: host.child, abort: undefined, stopped: false, team: null, pick: host.pick, steerable: false };
+  runs.set(runId, run);
+  imageRuns.set(runId, { base: host.base, agent: 'claude', pending: '', shown: new Set() });
+  runChat.set(runId, host.chat);
+  liveRuns.set(runId, { runId, agent: 'claude', mode: host.mode, box: host.box, chat: host.chat, events: [], done: false });
+  breezeMcp.move(host.mcpRun, runId);
+  Object.assign(host, { runId, run, mcpRun: runId, ctx: rcCtx(), used: Date.now() });
+  win?.webContents.send('agent:remote', { runId, chat: host.chat, agent: 'claude', mode: host.mode, text });
+}
+// The turn is over (its result came): its done goes out now, and the process waits for the next message.
+function rcEndTurn(host: RcHost): void {
+  const runId = host.runId, ctx = host.ctx;
+  if (runId === null) return;
+  host.runId = null;
+  host.run.steerable = false;
+  host.used = Date.now();
+  runs.delete(runId); // first, as when a process ends: Claude's tokens are counted from its own logs, not from done
+  questions.cancelRun(runId);
+  if (ctx.done) emit(runId, ctx.final ?? { t: 'done', ok: true, tokens: ctx.tokens });
+  else { emit(runId, { t: 'error', text: ctx.lastError || 'Claude Code stopped with an error' }); emit(runId, { t: 'done', ok: false }); }
+}
+// Lines only a kept-open process has. True when the line is handled here and is not part of a turn.
+function rcLine(host: RcHost, d: Loose): boolean {
+  if (d?.type === 'control_response' && d.response?.request_id === host.reqId) {
+    if (d.response.subtype === 'success') {
+      host.on = true;
+      const url = String(d.response.response?.session_url ?? '');
+      if (host.runId !== null && !rcAnnounced.has(host.chat)) {
+        rcAnnounced.add(host.chat);
+        emit(host.runId, { t: 'note', text: `Remote Control is on: this chat is also in the Claude app${/^https:\/\/claude\.ai\//.test(url) ? ` and at ${url}` : ''}.` });
+      }
+    } else {
+      host.failed = rcRefused = true;
+      if (host.runId === null) rcClose(host);
+    }
+    return true;
+  }
+  if (d?.type === 'system' && d.subtype === 'init' && d.session_id) host.session = String(d.session_id);
+  if (d?.type === 'system' && d.subtype === 'bridge_state') return true;
+  const content = d?.message?.content;
+  const said = d?.type === 'user' && !d.parent_tool_use_id && !d.isCompactSummary && !d.isMeta && !d.isSynthetic
+    && !(Array.isArray(content) && content.some((c: Loose) => c?.type === 'tool_result'));
+  if (said) {
+    const text = rcText(d.message?.content);
+    const mine = host.sent.indexOf(text);
+    if (mine !== -1) { host.sent.splice(mine, 1); return true; } // ours, read back (--replay-user-messages)
+    if (!text) return true;
+    if (host.runId === null) rcRemoteTurn(host, text);
+    else emit(host.runId, { t: 'note', text: `From the Claude app: ${text}` });
+    return true;
+  }
+  // Claude answering with no turn open: a message from the app that was not read back. Its turn starts unnamed.
+  if (host.runId === null && d?.type === 'assistant') rcRemoteTurn(host, '');
+  return host.runId === null;
+}
+handle('agent:remoteControl', (_e, on) => {
+  if (on) { rcRefused = false; return true; }
+  for (const h of [...rcHosts.values()]) if (h.runId === null) rcClose(h);
+  return true;
+});
+app.on('before-quit', () => { for (const h of rcHosts.values()) killTree(h.child); rcHosts.clear(); });
 
 /* ----- Agent usage: tokens each agent used this month, and how much of its plan is left ----- */
 // Tokens come from Claude's and Codex's own logs (below) and, for other agents, from each finished run in Breeze.
@@ -3409,8 +3521,13 @@ function claudeArgs(mode: string, prompt: string, session: string | null | undef
   // Sends a subagent's words along with its tool calls, for its own chat. A variable, not the flag: an older Claude Code ignores it.
   const env = { CLAUDE_CODE_FORWARD_SUBAGENT_TEXT: '1' };
   if (build) return deny.length && shell ? { args, prompt, deny, mcpFile, env } : { args, prompt, mcpFile, env };
+  return { args, prompt: claudeTurnPrompt(mode, prompt), mcpFile, env };
+}
+// Ask and plan modes say so with each message, as well as denying the write tools.
+function claudeTurnPrompt(mode: string, prompt: string): string {
+  if (mode === 'build') return prompt;
   const ask = mode === 'plan' ? 'Make a short numbered plan for this request. Do not change any files yet.' : 'Answer without changing any files.';
-  return { args, prompt: `${ask}\n\n${prompt}`, mcpFile, env };
+  return `${ask}\n\n${prompt}`;
 }
 // OpenCode's `run`: one JSON event per line. Ask and plan modes use its read-only "plan" agent; with full access, build
 // mode also approves what OpenCode would otherwise ask about. An unknown --variant is ignored, so the effort passes as is.
@@ -3640,7 +3757,7 @@ function codexFallback(errText: string): string | null {
 
 // Agents work in the open project; Breeze Space chats may also run without one, in the Breeze Space folder.
 // `pick`: a model and effort for this run only, over the agent's saved ones (an Agent board box's own).
-async function startRun(runId: number, { agent, mode, prompt, session, box, team, pick, taskBase }: { agent: string; mode: string; prompt: string; session?: string | null; box?: boolean; team?: Loose; pick?: { model?: string; effort?: string } | null; taskBase?: string | null }): Promise<void> {
+async function startRun(runId: number, { agent, mode, prompt, session, box, team, pick, taskBase, chat, remote }: { agent: string; mode: string; prompt: string; session?: string | null; box?: boolean; team?: Loose; pick?: { model?: string; effort?: string } | null; taskBase?: string | null; chat?: unknown; remote?: unknown }): Promise<void> {
   // An agentic task runs in its own project folder, which need not be the one open on screen.
   const base = taskBase || root || (box ? boxDir() : null);
   if (!base) throw new Error('Open a folder first');
@@ -3660,10 +3777,19 @@ async function startRun(runId: number, { agent, mode, prompt, session, box, team
   // Breeze's own MCP server. A run still starts without it; the agent then has no way to ask or show.
   const hasMcp = await breezeMcp.listen().then(() => true, () => false);
   if (run.stopped) { runs.delete(runId); emit(runId, { t: 'done', ok: false, stopped: true }); return; }
+  // Remote Control: a plain chat (not a team, board or agentic task) keeps its Claude Code process open between turns.
+  const chatKey = chatKeyOf(chat);
+  const hosted = agent === 'claude' && remote === true && !rcRefused && !!chatKey && !team && !taskBase && !taskRuns.has(runId);
+  const hostKey = rcKey(mode, run.pick, base);
+  const open = chatKey ? rcHosts.get(chatKey) : undefined;
+  if (open && !hosted) rcClose(open);
+  else if (open && rcReuse(runId, run, chatKey!, hostKey, session, mode, prompt)) return; // the chat's open process took the turn
   const launch = () => {
     dropSettingsFile(run);
     const cli = cliArgs(agent, mode, prompt, session, run.team, shell, run.pick, hasMcp ? breezeMcp.open(runId) : null);
     run.mcpFile = cli.mcpFile ?? null;
+    const rc = hosted && !rcRefused; // a retry after Claude Code refused Remote Control runs without it
+    if (rc) cli.args.push('--replay-user-messages'); // our own messages read back, told apart from the app's
     if (cli.deny) {
       run.settingsFile = teamSettingsFile(runId, cli.deny);
       if (run.settingsFile) cli.args.push('--settings', run.settingsFile);
@@ -3681,8 +3807,16 @@ async function startRun(runId: number, { agent, mode, prompt, session, box, team
     } catch (err) { dropSettingsFile(run); breezeMcp.close(runId); throw err; }
     run.child = child;
     child.stdin!.on('error', () => { /* the agent exited before reading its prompt; its output says why */ });
+    let host: RcHost | undefined;
+    if (rc) {
+      host = { chat: chatKey!, key: hostKey, base, mode, box: !!box, pick: run.pick, child, run, runId, mcpRun: runId, ctx: rcCtx(), session: session ?? null, reqId: `rc-${runId}`, on: false, failed: false, sent: [cli.prompt ?? ''], used: Date.now() };
+      rcHosts.set(host.chat, host);
+      rcTrim();
+      child.stdin!.write(`${JSON.stringify({ type: 'control_request', request_id: host.reqId, request: { subtype: 'remote_control', enabled: true } })}\n`);
+    }
     if (agent === 'claude') {
-      // Its first message; stdin stays open for more until its turn ends (streamCli).
+      // Its first message; stdin stays open for more until its turn ends (streamCli), or with Remote Control, until the
+      // chat's process is closed (rcClose).
       child.stdin!.write(claudeUserLine(cli.prompt ?? ''));
       run.steerable = true;
     } else child.stdin!.end(cli.prompt ?? undefined);
@@ -3690,7 +3824,7 @@ async function startRun(runId: number, { agent, mode, prompt, session, box, team
     // A resumed Codex thread reports its running total: what it had before this turn is noted before Codex adds to it.
     // null: a new thread. undefined: resumed but its log can't be read, so this turn shows no count.
     const codexBefore: CodexUsage | null | undefined = agent === 'codex' && session ? codexTokenInfo(session)?.total_token_usage : null;
-    streamCli(runId, run, child, CLI_EVENTS[agent] ?? codexEvent, mode, retryModel, codexBefore);
+    streamCli(runId, run, child, CLI_EVENTS[agent] ?? codexEvent, mode, retryModel, codexBefore, host);
   };
   // A retry starts from the close listener, so a failed launch there ends the run instead of throwing.
   const relaunch = () => {
@@ -3722,17 +3856,28 @@ async function startRun(runId: number, { agent, mode, prompt, session, box, team
   launch();
 }
 // Parses one JSON event per line from the agent's stdout.
-function streamCli(runId: number, run: Run, child: ChildProcess, parse: (runId: number, d: Loose, ctx: StreamCtx, mode: string) => void, mode: string, retryModel: (errText: string) => boolean, codexBefore?: CodexUsage | null): void {
-  const ctx: StreamCtx = { done: false, lastError: '', stderr: '', lastText: '', retryModel, codexBefore };
+// `host`: a Claude Code process kept open for Remote Control, which runs one turn after another, each its own run.
+function streamCli(runId: number, run: Run, child: ChildProcess, parse: (runId: number, d: Loose, ctx: StreamCtx, mode: string) => void, mode: string, retryModel: (errText: string) => boolean, codexBefore?: CodexUsage | null, host?: RcHost): void {
+  const own: StreamCtx = { done: false, lastError: '', stderr: '', lastText: '', retryModel, codexBefore };
+  if (host) host.ctx = own;
+  const ctxNow = () => host?.ctx ?? own;
   let buf = '';
   const line = (text: string) => {
     if (!text) return;
     let d: Loose;
+    const ctx = ctxNow();
     try { d = JSON.parse(text); } catch { ctx.stderr += text + '\n'; return; } // not JSON: keep it for the error message
-    try { parse(runId, d, ctx, mode); } catch (err) { ctx.stderr += `${(err as Error).message}\n`; }
+    if (host && rcLine(host, d)) return;
+    const id = host ? host.runId! : runId, cur = ctxNow(); // rcLine may have started a turn from the app
+    try { parse(id, d, cur, mode); } catch (err) { cur.stderr += `${(err as Error).message}\n`; }
+    if (run.agent !== 'claude' || d?.type !== 'result') return;
+    // With Remote Control on, the turn ends here and the process waits for the next message.
+    if (host && !host.failed) { rcEndTurn(host); return; }
     // Claude's turn is over: close its input so it exits once anything already sent is answered. Nothing more can be
     // added after this; the page queues it for the next message instead.
-    if (run.agent === 'claude' && d?.type === 'result' && run.steerable) { run.steerable = false; child.stdin?.end(); }
+    if (host && rcHosts.get(host.chat) === host) rcHosts.delete(host.chat);
+    const r = host?.run ?? run;
+    if (r.steerable) { r.steerable = false; child.stdin?.end(); }
   };
   // Decoded as a stream, so a character split across two chunks stays whole.
   child.stdout!.setEncoding('utf8');
@@ -3744,25 +3889,33 @@ function streamCli(runId: number, run: Run, child: ChildProcess, parse: (runId: 
     for (let i = chunk.indexOf('\n'); i !== -1; i = chunk.indexOf('\n', from)) { line((buf + chunk.slice(from, i)).trim()); buf = ''; from = i + 1; }
     buf += chunk.slice(from);
   });
-  child.stderr!.on('data', (chunk: string) => { ctx.stderr = (ctx.stderr + chunk).slice(-4000); });
-  child.on('error', err => { ctx.lastError = err.message; });
+  child.stderr!.on('data', (chunk: string) => { const ctx = ctxNow(); ctx.stderr = (ctx.stderr + chunk).slice(-4000); });
+  child.on('error', err => { ctxNow().lastError = err.message; });
   child.on('close', code => {
-    runs.delete(runId);
     dropSettingsFile(run);
-    breezeMcp.close(runId);
-    questions.cancelRun(runId);
+    if (host) {
+      if (rcHosts.get(host.chat) === host) rcHosts.delete(host.chat);
+      breezeMcp.close(host.mcpRun);
+      if (host.runId === null) return; // closed between turns: nothing was waiting on it
+    }
+    // A kept-open process ends the turn it is on, which may be a later one than it started with.
+    const id = host ? host.runId! : runId, ctx = ctxNow(), r = host ? host.run : run;
+    if (host) host.runId = null;
+    runs.delete(id);
+    breezeMcp.close(id);
+    questions.cancelRun(id);
     if (!ctx.done && !ctx.retry && NO_SESSION.test(ctx.lastError + ctx.stderr)) ctx.retry = ctx.lastError + ctx.stderr;
-    if (ctx.retry && !run.stopped && ctx.retryModel?.(ctx.retry)) return;
-    if (ctx.done) { if (ctx.final) emit(runId, ctx.final); return; }
-    if (run.stopped) { emit(runId, { t: 'done', ok: false, stopped: true }); return; }
+    if (ctx.retry && !r.stopped && id === runId && ctx.retryModel?.(ctx.retry)) return;
+    if (ctx.done) { if (ctx.final) emit(id, ctx.final); return; }
+    if (r.stopped) { emit(id, { t: 'done', ok: false, stopped: true }); return; }
     // Copilot's JSON has no end-of-turn event of its own: a clean exit ends its turn.
     if (run.agent === 'copilot' && code === 0) {
-      if (mode === 'plan' && ctx.lastText) emit(runId, { t: 'plan', text: ctx.lastText });
-      emit(runId, { t: 'done', ok: true, tokens: ctx.tokens });
+      if (mode === 'plan' && ctx.lastText) emit(id, { t: 'plan', text: ctx.lastText });
+      emit(id, { t: 'done', ok: true, tokens: ctx.tokens });
       return;
     }
-    emit(runId, { t: 'error', text: ctx.lastError || (run.agent === 'dsh' && dshFailure(ctx.stderr)) || ctx.stderr.trim().split('\n').slice(-6).join('\n') || `The agent exited with code ${code}` });
-    emit(runId, { t: 'done', ok: false });
+    emit(id, { t: 'error', text: ctx.lastError || (run.agent === 'dsh' && dshFailure(ctx.stderr)) || ctx.stderr.trim().split('\n').slice(-6).join('\n') || `The agent exited with code ${code}` });
+    emit(id, { t: 'done', ok: false });
   });
 }
 

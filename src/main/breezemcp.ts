@@ -156,6 +156,11 @@ class BreezeMcpServer {
     return `http://127.0.0.1:${this.#port}/mcp/${token}`;
   }
 
+  // A process kept open between turns (Remote Control) keeps its address; each new turn takes it over.
+  move(from: number, to: number): void {
+    for (const [token, id] of this.#runs) if (id === from) this.#runs.set(token, to);
+  }
+
   close(runId: number): void {
     for (const [token, id] of [...this.#runs]) if (id === runId) this.#runs.delete(token);
   }
