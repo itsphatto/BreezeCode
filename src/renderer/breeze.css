@@ -9302,6 +9302,24 @@ body.vibing .ide {
   opacity: .8;
 }
 
+/* A file with errors, and every folder it sits in: red name and a red dot. Beats the git dot and the ↓ arrow. */
+.tree-item.has-err .nm {
+  color: var(--err-text);
+}
+
+.tree-item.has-err::after,
+.tree-item.has-err.has-changes::after,
+.tree-item.has-err.has-incoming:not(.has-changes)::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--err-text);
+  margin-left: auto;
+  flex-shrink: 0;
+  opacity: 1;
+}
+
 /* M↓: changed on the remote and not pulled yet. Sits after the local letter when both apply. */
 .tree-item .gst.gst-in {
   color: #6cb6ff;
@@ -17982,6 +18000,7 @@ body.layout-animating #previewPane {
 :root[data-theme="light"] :is(.scm-row:is(.git-a, .git-u) :is(.st)),
 :root[data-theme="light"] :is(.scm-row:is(.git-a, .git-u) :is(.nm)) { color: #126832; }
 :root[data-theme="light"] .tree-item.has-changes .nm { color: #92400e; }
+:root[data-theme="light"] .tree-item.has-err .nm { color: var(--err-text); }
 /* Ignored files read as quieter, not faded: names in the third ink at full strength, only the icon dimmed. */
 :root[data-theme="light"] .tree-item.git-ignored { opacity: 1; }
 :root[data-theme="light"] .tree-item.git-ignored :is(.nm),

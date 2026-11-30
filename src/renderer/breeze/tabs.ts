@@ -461,6 +461,7 @@ function dropTab(path: string): void {
   nbClosed(path);
   dfClosed(path);
   if (active === path) active = openTabs[Math.min(i, openTabs.length - 1)] ?? null;
+  if (gone?.diags?.length) renderTree(); // its red dot (and its folders') goes with it
 }
 function closeTab(path: string): void {
   const b = buffers.get(path);

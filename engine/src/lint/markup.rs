@@ -47,7 +47,7 @@ impl Checker<'_> {
                 if starts_with(t, p, "<![CDATA[") { return Some(Markup { index: p, len: 9, name: None }); }
                 if is(t, p + 1, b'!') || is(t, p + 1, b'?') { return Some(Markup { index: p, len: 2, name: None }); }
                 let from = if is(t, p + 1, b'/') && is_letter(t.get(p + 2).copied()) { p + 2 }
-                    else if is_letter(t.get(p + 1).copied()) { p + 1 } else { p = p + 1; continue; };
+                    else if is_letter(t.get(p + 1).copied()) { p + 1 } else { p += 1; continue; };
                 let mut e = from + 1;
                 while e < t.len() && is_name_char(t[e]) { e += 1; }
                 return Some(Markup { index: p, len: e - p, name: Some((from, e)) });
@@ -167,7 +167,7 @@ fn type_attr(attrs: &[u16]) -> Option<String> {
         while j < attrs.len() && is_space(attrs[j]) { j += 1; }
         if is(attrs, j, b'"') || is(attrs, j, b'\'') { j += 1; }
         let v = j;
-        while j < attrs.len() && !is_space(attrs[j]) && ![b'"', b'\'', b'>'].iter().any(|&c| attrs[j] == c as u16) { j += 1; }
+        while j < attrs.len() && !is_space(attrs[j]) && !b"\"'>".iter().any(|&c| attrs[j] == c as u16) { j += 1; }
         if j > v { return Some(text(&attrs[v..j]).to_lowercase()); }
     }
     None
