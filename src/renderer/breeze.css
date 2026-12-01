@@ -10202,6 +10202,14 @@ body.vibing .ide {
   color: var(--warn);
 }
 
+.tool-line.note .tl-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-all;
+  cursor: pointer;
+}
+
 /* "Read [a.ts]", "Searched for text [foo]": the verb in grey, the file or query as a chip. */
 .tool-line .tl:has(.tl-verb),
 .think-step .ts-lbl:has(.tl-verb) {
