@@ -29,7 +29,7 @@ import { Kernels } from './kernel';
 import * as skillsLib from './skills';
 import * as mcpLib from './mcp';
 import { PREVIEW_SCHEME, PREVIEW_PRIVILEGES, createPreviewHandler } from './previewServer';
-import { createLiveHandler, newLiveToken } from './liveserver';
+import { createLiveHandler } from './liveserver';
 import { inspectRepo, isTrusted, gateGitArgs, gitReadOnly, trustEntries } from './gittrust';
 import type { RepoRisk } from './gittrust';
 import { normalizeQuestion, normalizePlan, QuestionDesk, NO_ANSWER, NO_APPROVAL } from './askuser';
@@ -702,11 +702,9 @@ function stopWatching() { watcher?.close(); watcher = null; }
 
 /* ================= Live Share ================= */
 // A deliberately small local-only static server (liveserver.ts). Files are read on each request, so browser refreshes
-// always see the current on-disk project state; connected pages receive a reload event after edits. Each session
-// serves under its own random path (liveToken), so other web pages can't embed the project's files.
+// always see the current on-disk project state; connected pages receive a reload event after edits.
 const LIVE_PORT = 2026;
 const LIVE_URL = `http://127.0.0.1:${LIVE_PORT}/`;
-let liveToken: string | null = null; // this session's path; null while Live Share is off
 function notifyLiveClients(changed: string[]): void {
   if (!liveClients.size) return;
   const body = `data: ${JSON.stringify({ changed })}\n\n`;
@@ -729,7 +727,6 @@ function stopLiveServer() {
   }
   liveServer = null;
   liveRoot = null;
-  liveToken = null; // the next session gets a new one: old links stop working
 }
 async function findLiveIndex(dir: string | null = root): Promise<string | null> {
   if (!dir) return null;
@@ -745,9 +742,9 @@ async function findLiveIndex(dir: string | null = root): Promise<string | null> 
   }
   return null;
 }
-// The address to open: under this session's token while Live Share runs (only the bare server address while it's off).
+// The address to open: the index.html's folder under the server address.
 async function liveIndexUrl() {
-  const base = liveToken ? `${LIVE_URL}${liveToken}/` : LIVE_URL;
+  const base = LIVE_URL;
   const index = await findLiveIndex();
   return index ? new URL(`${relTo(root!, index).replace(/index\.html$/, '')}`, base).href : base;
 }
@@ -759,14 +756,13 @@ async function startLiveServer() {
   if (!index) throw new Error('Live Share needs an index.html file in the project');
   liveRoot = root;
   if (!liveServer) {
-    const token = liveToken = newLiveToken();
     const serve = createLiveHandler({
-      port: LIVE_PORT, token, root: () => liveRoot,
+      port: LIVE_PORT, root: () => liveRoot,
       addClient: res => { liveClients.add(res); res.on('close', () => liveClients.delete(res)); },
     });
     const server = liveServer = http.createServer((req, res) => { void serve(req, res); });
     await new Promise<void>((resolve, reject) => {
-      const fail = (err: Error) => { liveServer?.off('listening', ready); liveServer = null; liveToken = null; reject(err); };
+      const fail = (err: Error) => { liveServer?.off('listening', ready); liveServer = null; reject(err); };
       const ready = () => { liveServer?.off('error', fail); resolve(); };
       server.once('error', fail);
       server.once('listening', ready);

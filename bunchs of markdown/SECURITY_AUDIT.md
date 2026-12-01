@@ -119,9 +119,9 @@ Fixed in the original audit. Workspace sync has since been removed (`sync` sourc
 
 ## 9. Low (fixed, not yet released): any website could embed Live Share files
 
-**Fix.** Each session serves under a random 192-bit path, `http://127.0.0.1:2026/<token>/` (`src/main/liveserver.ts`). Root-relative URLs work through an HttpOnly, SameSite=Strict cookie, accepted only when `Sec-Fetch-Site` is `same-origin`, `none` or absent. Other requests get 404. The `Host` check and the `.env`/`.git` refusal remain.
+**Status: the random path was removed again.** Live Share serves at `http://127.0.0.1:2026/` with no token or cookie (`src/main/liveserver.ts`). What remains: `Cross-Origin-Resource-Policy: same-origin` on every answer (Chromium refuses cross-origin `<script>`/`<img>` loads of it), the `Host` check, and the `.env`/`.git` refusal. Firefox/Safari handling of that header, and plain navigation or `fetch` from another local page, are not covered.
 
-**Tests.** `test/liveserver.test.js` passes. Cookie behaviour in a real browser is not checked.
+**Tests.** `test/liveserver.test.js` covers the above. Browser behaviour is not checked.
 
 ## 10. Low (removed): `sync:clone` path traversal
 
