@@ -1273,8 +1273,12 @@ function changeDir(command: string, from: string): { cwd?: string; error?: strin
   const t = command.trim();
   if (!/^cd(?:\s|$)/i.test(t)) return null;
   const arg = unquote(t.slice(2).trim());
-  const target = arg ? path.resolve(from, arg) : os.homedir();
-  if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) return { error: `The system cannot find the path specified: ${target}` };
+  // ~ and ~/… are the home folder, as in a shell (cmd.exe has no ~, but nobody means a folder named "~").
+  const home = arg === '~' || /^~[\\/]/.test(arg) ? path.join(os.homedir(), arg.slice(1)) : arg;
+  const target = home ? path.resolve(from, home) : os.homedir();
+  if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) {
+    return { error: process.platform === 'win32' ? `The system cannot find the path specified: ${target}` : `cd: no such directory: ${target}` };
+  }
   return { cwd: target };
 }
 // Runs one command line in a shell, streaming its output to `send` and its exit code to `onExit`.
@@ -1536,8 +1540,13 @@ async function termSysInfo(): Promise<[string, string][]> {
     gpu = (devs.find(g => g.active) ?? devs[0])?.deviceString ?? '';
   } catch { /* no GPU details on this system */ }
   const { width, height } = screen.getPrimaryDisplay().size;
+  // On Linux os.version() is the kernel's build string ("#1 SMP PREEMPT_DYNAMIC …"); the distro names itself in os-release.
+  let osName = os.version();
+  if (process.platform === 'linux') {
+    try { osName = /^PRETTY_NAME="?([^"\n]*)"?$/m.exec(fs.readFileSync('/etc/os-release', 'utf8'))?.[1] || 'Linux'; } catch { osName = 'Linux'; }
+  }
   const rows: [string, string][] = [
-    ['OS', `${os.version()} ${os.arch()}`],
+    ['OS', `${osName} ${os.arch()}`],
     ['Kernel', os.release()],
     ['Uptime', fmtUptime(os.uptime())],
     ['Shell', shellName],
@@ -2185,11 +2194,45 @@ handle('sys:runCommand', async (_e, cmd) => {
   } else if (process.platform === 'darwin') {
     spawn('/usr/bin/osascript', ['-e', `tell application "Terminal" to do script "${escaped}"`], { detached: true, stdio: 'ignore' }).unref();
   } else {
-    // Debian's terminal alternative, by its full path rather than whatever PATH would find first.
-    spawn('/usr/bin/x-terminal-emulator', ['-e', command], { detached: true, stdio: 'ignore' }).unref();
+    const term = linuxTerminal(command);
+    if (!term) return false;
+    const child = spawn(term.file, term.args, { detached: true, stdio: 'ignore' });
+    child.on('error', logError('install terminal'));
+    child.unref();
   }
   return true;
 });
+// Linux has no one terminal: Debian's x-terminal-emulator alternative first, then the desktops' own (Ptyxis is
+// Fedora's, Console is GNOME's), then common standalone ones. Each runs the command in sh and waits for Enter, so the
+// install's output stays readable. Null when none is installed (the page then shows the command to run by hand).
+function linuxTerminal(command: string): { file: string; args: string[] } | null {
+  const script = `${command}; printf '\\nPress Enter to close. '; read _`;
+  const sh = ['sh', '-c', script];
+  const candidates: [string, string[]][] = [
+    ['x-terminal-emulator', ['-e', ...sh]],
+    ['ptyxis', ['--', ...sh]],
+    ['gnome-terminal', ['--', ...sh]],
+    ['kgx', ['--', ...sh]],
+    ['konsole', ['-e', ...sh]],
+    ['xfce4-terminal', ['-x', ...sh]],
+    ['mate-terminal', ['-x', ...sh]],
+    ['lxterminal', ['-e', ...sh]],
+    ['tilix', ['-e', ...sh]],
+    ['alacritty', ['-e', ...sh]],
+    ['kitty', sh],
+    ['foot', sh],
+    ['wezterm', ['start', '--', ...sh]],
+    ['xterm', ['-e', ...sh]],
+  ];
+  const dirs = (process.env.PATH || '').split(path.delimiter).filter(d => path.isAbsolute(d));
+  for (const [name, args] of candidates) {
+    for (const dir of dirs) {
+      const file = path.join(dir, name);
+      try { fs.accessSync(file, fs.constants.X_OK); return { file, args }; } catch { /* not in this folder */ }
+    }
+  }
+  return null;
+}
 // Full access: build mode runs with no guard. Agents may reach files outside the project, .env files and .git,
 // Claude skips every permission check and Codex leaves its sandbox. Always on.
 const fullAccess = () => true;
@@ -2420,19 +2463,34 @@ const secretsPath = () => path.join(app.getPath('userData'), 'breeze-secrets.jso
 function readSecrets(): Record<string, string> {
   try { return JSON.parse(fs.readFileSync(secretsPath(), 'utf8')); } catch { return {}; }
 }
+// Linux without a secret store (no GNOME Keyring, KWallet or KeePassXC running: minimal window managers, WSL,
+// servers) has no OS key to encrypt with. Breeze then uses Chromium's built-in key, as VS Code and Chrome do there:
+// the file is only obscured, so it is also kept readable by this user alone (0600). Windows and macOS always have one.
+// (Chromium picks the store from the desktop; on Sway or i3 with GNOME Keyring, `--password-store=gnome-libsecret`
+// uses it. Breeze doesn't force that switch: with no Secret Service running it leaves no way to save at all.)
+let secretsPlain = false;
+function secretsReady(): boolean {
+  if (safeStorage.isEncryptionAvailable()) return true;
+  if (process.platform !== 'linux' || secretsPlain) return false;
+  secretsPlain = true;
+  console.warn('[secrets] No Linux secret store (GNOME Keyring, KWallet or KeePassXC) was found. Sign-in tokens are kept in', secretsPath(), 'readable by this user only, without OS encryption.');
+  safeStorage.setUsePlainTextEncryption(true);
+  return safeStorage.isEncryptionAvailable();
+}
 function getSecret(name: string): string | null {
   const enc = readSecrets()[name];
-  if (!enc || !safeStorage.isEncryptionAvailable()) return null;
+  if (!enc || !secretsReady()) return null;
   try { return safeStorage.decryptString(Buffer.from(enc, 'base64')); } catch { return null; }
 }
 function setSecret(name: string, value: string | null | undefined): void {
   const all = readSecrets();
   if (value == null) delete all[name];
   else {
-    if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure storage is not available on this computer');
+    if (!secretsReady()) throw new Error('Secure storage is not available on this computer');
     all[name] = safeStorage.encryptString(value).toString('base64');
   }
-  fs.writeFileSync(secretsPath(), JSON.stringify(all));
+  fs.writeFileSync(secretsPath(), JSON.stringify(all), { mode: 0o600 });
+  if (process.platform !== 'win32') { try { fs.chmodSync(secretsPath(), 0o600); } catch { /* best effort on an odd file system */ } }
 }
 
 /* ================= LLM APIs (Ollama, LM Studio or any OpenAI-compatible server; Gemini; OpenRouter; DeepSeek) ================= */

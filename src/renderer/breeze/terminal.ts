@@ -47,11 +47,16 @@ const term = {
   set refs(v: ErrorRef[]) { if (activeTermSession) activeTermSession.refs = v; },
 };
 
+// PowerShell's look ("PS C:\dir>") for a Windows folder; a shell's ("/dir $") on Linux and macOS, as termwin.ts shows.
 function createPromptHtml(cwd: string): string {
+  const title = escAttr(cwd || '~');
+  if (api.platform !== 'win32' && !/^[a-zA-Z]:/.test(cwd)) {
+    return `<span class="ps-path" title="${title}">${esc(cwd || '~')}</span> <span class="ps-arrow">$</span>`;
+  }
   let path = cwd || '~';
   path = path.replaceAll('/', '\\');
   path = path.replace(/^([a-zA-Z]):/, (_, d) => d.toUpperCase() + ':');
-  return `<span class="ps-prefix">PS</span> <span class="ps-path" title="${escAttr(cwd || '~')}">${esc(path)}</span><span class="ps-arrow">&gt;</span>`;
+  return `<span class="ps-prefix">PS</span> <span class="ps-path" title="${title}">${esc(path)}</span><span class="ps-arrow">&gt;</span>`;
 }
 
 function renderPs(): void {
