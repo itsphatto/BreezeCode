@@ -1076,6 +1076,25 @@ handle('fs:search', async (_e, query, matchCase) => {
   return searchProject(query, matchCase, base);
 });
 
+// The agent's file tools use the same engine: the files under `dir` as `/` paths from it (list_files with a pattern, the
+// project map), or the JS walk's when the engine can't answer.
+async function projectFiles(dir: string): Promise<string[]> {
+  try { return await searchEngine().walk(dir, [...IGNORED_DIRS], MAX_LISTED_FILES); }
+  catch { return (await listFiles(dir)).map(f => relTo(dir, f)); }
+}
+// search_files: the engine walks, `skip` filters the walk here (path filter, blocked files), and the engine searches the
+// rest in order, plain text or a JS regex. When the engine can't answer (not built, an older build, an error, or a regex
+// it can't run with JS's meaning) `find`, the JS matcher, searches instead, so the result never changes.
+async function agentSearch(query: string, matchCase: boolean, regex: boolean, find: (line: string) => number, base: string, skip: (rel: string) => boolean): Promise<SearchHit[]> {
+  try {
+    const eng = searchEngine();
+    const files = (await eng.walk(base, [...IGNORED_DIRS], MAX_LISTED_FILES)).filter(r => !skip(r));
+    return await eng.grepFiles(base, files, query, matchCase, regex, MAX_SEARCH_RESULTS);
+  } catch {
+    return searchFiles(find, base, skip);
+  }
+}
+
 // A file's text if it is small and not binary, else null.
 async function readSearchable(abs: string): Promise<string | null> {
   try {
@@ -5055,7 +5074,7 @@ const LLM_TOOL_FNS: Record<string, (ctx: LlmCtx, a: Loose) => Promise<ToolOut>> 
       const p = String(a.pattern);
       const match = brain.pathFilter(/[*?{/\\]/.test(p) ? p : `**/${p}`);
       const inside = !relTo(ctx.base, dir).startsWith('..') && !path.isAbsolute(relTo(ctx.base, dir));
-      const found = (await listFiles(dir)).map(f => (inside ? relTo(ctx.base, f) : relTo(dir, f)))
+      const found = (await projectFiles(dir)).map(r => (inside ? relTo(ctx.base, path.join(dir, r)) : r))
         .filter(r => match(r) && (ctx.full || !blockedRel(r)));
       if (!found.length) return `No files match ${p}.`;
       return found.slice(0, LIST_MAX).join('\n') + (found.length > LIST_MAX ? `\n… ${found.length - LIST_MAX} more; use a narrower pattern` : '');
@@ -5105,7 +5124,7 @@ const LLM_TOOL_FNS: Record<string, (ctx: LlmCtx, a: Loose) => Promise<ToolOut>> 
     const where = a.path && a.path !== '.' ? ` in ${a.path}` : '';
     emit(ctx.runId, { t: 'tool', kind: 'search', label: `Searched for ${a.query}${where}` });
     const skip = (rel: string) => !inPath(rel) || (!ctx.full && !!blockedRel(rel));
-    const hits = await searchFiles(find, ctx.base, skip);
+    const hits = await agentSearch(String(a.query ?? ''), !!a.case_sensitive, !!a.regex, find, ctx.base, skip);
     const lines = new Map<string, string[]>(); // the files whose hits get lines around them
     if (Number(a.context) > 0) {
       for (const p of new Set(hits.slice(0, 40).map(h => h.path))) {
@@ -5394,7 +5413,7 @@ async function runLocal(runId: number, run: Run, { mode, prompt, session, base }
   })();
   llmSessions.set(sid, messages);
   emit(runId, { t: 'session', id: sid, model: cfg.model });
-  const files = (await listFiles(base)).map(f => relTo(base, f));
+  const files = await projectFiles(base);
   const map = fresh ? `Project map:\n${brain.projectMap(files, Math.min(2400, Math.floor(budget * 0.8)))}\n\n` : '';
   // Pictures the user attached go with their message; the attachment line keeps the path for read_file later.
   const pictures: brain.Picture[] = [];

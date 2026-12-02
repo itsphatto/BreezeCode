@@ -8,6 +8,7 @@ ropey = { version = "1.6", default-features = false, features = ["simd"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 memchr = "2"
+regex = "1"
 
 [profile.release]
 opt-level = 3

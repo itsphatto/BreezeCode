@@ -14,6 +14,8 @@ use crate::journal::{Entry, Journal};
 const BAD_REQUEST: &str = "Bad request";
 const NOT_OPEN: &str = "That file isn't open";
 const INTERNAL: &str = "The engine hit an internal error";
+/// A regex with no exact Rust equivalent (lookaround, backreferences, ...): the caller runs it in JS instead.
+const UNSUPPORTED_REGEX: &str = "The engine can't run that regex";
 
 /// The extra fields of one reply, after `id` and `ok`.
 type Fields = Map<String, Value>;
@@ -51,7 +53,17 @@ struct FindAllArgs { doc: u64, query: String, match_case: bool, limit: u64 }
 /// `ignore`: folder names the walk does not enter. `max`: how many files it lists at most.
 #[derive(Deserialize)] struct WalkArgs { root: PathBuf, ignore: Vec<String>, max: u64 }
 #[derive(Deserialize)] #[serde(rename_all = "camelCase")]
-struct GrepArgs { root: PathBuf, ignore: Vec<String>, max_files: u64, query: String, match_case: bool, limit: u64 }
+struct GrepArgs { root: PathBuf, ignore: Vec<String>, max_files: u64, query: String, match_case: bool, #[serde(default)] regex: bool, limit: u64 }
+/// `files`: the paths from `root` to search, in that order, instead of a walk.
+#[derive(Deserialize)] #[serde(rename_all = "camelCase")]
+struct GrepFilesArgs { root: PathBuf, files: Vec<String>, query: String, match_case: bool, #[serde(default)] regex: bool, limit: u64 }
+
+/// What a grep looks for: `query` as plain text, or as a JavaScript regex when `regex`.
+fn matcher(query: &str, match_case: bool, regex: bool) -> Result<crate::project::Matcher, String> {
+    use crate::project::Matcher;
+    if !regex { return Ok(Matcher::text(query, match_case)); }
+    Matcher::regex(query, match_case).ok_or_else(|| UNSUPPORTED_REGEX.to_string())
+}
 
 /// Reads the arguments of a request. Anything missing or of the wrong type is a bad request.
 fn args<T: DeserializeOwned>(req: &Value) -> Result<T, String> {
@@ -221,10 +233,23 @@ impl Engine {
             }
             "grep" => {
                 // Find in Files over the same walk: `hits` is [{ path, line, col, text }] in file order, then line order.
+                // `regex` (optional): the query is a JavaScript regex; an error when the engine can't run it the JS way.
                 let a: GrepArgs = args(req)?;
+                if a.query.is_empty() { return Ok(fields(json!({ "hits": [] }))); }
+                let f = matcher(&a.query, a.match_case, a.regex)?;
                 let ignore: HashSet<String> = a.ignore.into_iter().collect();
                 let files = crate::project::walk(&a.root, &ignore, clamp(a.max_files));
-                let hits = serde_json::to_value(crate::project::grep(&files, &a.query, a.match_case, clamp(a.limit))).map_err(|_| INTERNAL.to_string())?;
+                let hits = serde_json::to_value(crate::project::grep_with(&files, &f, clamp(a.limit))).map_err(|_| INTERNAL.to_string())?;
+                Ok(fields(json!({ "hits": hits })))
+            }
+            "grepFiles" => {
+                // grep over the files named (paths from `root`), in their order, with no walk: the agent's search_files
+                // walks and filters first. The same `hits` as grep.
+                let a: GrepFilesArgs = args(req)?;
+                if a.query.is_empty() { return Ok(fields(json!({ "hits": [] }))); }
+                let f = matcher(&a.query, a.match_case, a.regex)?;
+                let files = crate::project::listed(&a.root, a.files);
+                let hits = serde_json::to_value(crate::project::grep_with(&files, &f, clamp(a.limit))).map_err(|_| INTERNAL.to_string())?;
                 Ok(fields(json!({ "hits": hits })))
             }
             #[cfg(test)]
@@ -400,6 +425,22 @@ mod tests {
         assert_eq!(paths, [json!("node_modules/b.txt"), json!("src/a.txt")]);
         assert_eq!(call(&mut e, json!({"id":4,"op":"grep","root":t.path(),"ignore":[],"maxFiles":10,"query":7,"matchCase":true,"limit":5}))["error"], json!("Bad request"));
         assert_eq!(call(&mut e, json!({"id":5,"op":"walk","root":t.path()}))["error"], json!("Bad request"));
+    }
+    #[test] fn grep_regex_and_grep_files_shapes() {
+        let t = TempDir::new(); t.dir("src");
+        t.file("src/a.txt", b"one\nTwo two"); t.file("b.txt", b"tw0");
+        let mut e = Engine::new(None);
+        let r = call(&mut e, json!({"id":1,"op":"grepFiles","root":t.path(),"files":["src/a.txt"],"query":r"t\w+","matchCase":false,"regex":true,"limit":500}));
+        assert_eq!(r, json!({"id":1,"ok":true,"hits":[{"path":"src/a.txt","line":1,"col":0,"text":"Two two"}]}));
+        let r = call(&mut e, json!({"id":2,"op":"grepFiles","root":t.path(),"files":["b.txt","src/a.txt"],"query":"tw","matchCase":true,"limit":500}));
+        assert_eq!(r["hits"].as_array().unwrap().iter().map(|h| h["path"].clone()).collect::<Vec<_>>(), [json!("b.txt"), json!("src/a.txt")]);
+        let r = call(&mut e, json!({"id":3,"op":"grep","root":t.path(),"ignore":[],"maxFiles":10,"query":r"tw\d","matchCase":true,"regex":true,"limit":500}));
+        assert_eq!(r["hits"], json!([{"path":"b.txt","line":0,"col":0,"text":"tw0"}]));
+        let r = call(&mut e, json!({"id":4,"op":"grepFiles","root":t.path(),"files":["b.txt"],"query":"(?<=t)w","matchCase":true,"regex":true,"limit":500}));
+        assert_eq!(r, json!({"id":4,"ok":false,"error":"The engine can't run that regex"}));
+        let r = call(&mut e, json!({"id":5,"op":"grepFiles","root":t.path(),"files":["b.txt"],"query":"","matchCase":true,"regex":true,"limit":500}));
+        assert_eq!(r["hits"], json!([]));
+        assert_eq!(call(&mut e, json!({"id":6,"op":"grepFiles","root":t.path(),"query":"x","matchCase":true,"limit":5}))["error"], json!("Bad request"));
     }
     #[test] fn text_returns_the_range() {
         let t = TempDir::new(); let f = t.file("f.txt", b"ab\r\ncd"); let mut e = Engine::new(None);

@@ -11,6 +11,8 @@ use std::sync::Mutex;
 use memchr::memmem;
 use serde::Serialize;
 
+use crate::jsregex::JsRegex;
+
 /// A file larger than this is not searched (readSearchable's 1 MB).
 pub const SEARCH_MAX_BYTES: u64 = 1024 * 1024;
 /// A NUL byte in this many leading bytes marks a file as binary.
@@ -81,6 +83,12 @@ fn walk_into(dir: &Path, prefix: &str, ignore: &HashSet<String>, max: usize, out
     }
 }
 
+/// The files named by `rels` (paths from `root`, `/` or `\` separated), in that order, for a search over a list the
+/// caller already walked and filtered.
+pub fn listed(root: &Path, rels: Vec<String>) -> Vec<Found> {
+    rels.into_iter().map(|rel| Found { abs: root.join(&rel), rel }).collect()
+}
+
 /// A file's text if it is at most SEARCH_MAX_BYTES and has no NUL in its first BINARY_SNIFF bytes,
 /// else None. Invalid UTF-8 becomes U+FFFD, as Node's `buf.toString('utf8')` does.
 pub fn read_searchable(abs: &Path) -> Option<String> {
@@ -108,7 +116,7 @@ fn utf16_len(s: &str) -> usize { s.encode_utf16().count() }
 
 /// Finds the query in one line. `col` is in UTF-16 units of the line the search looked at (the
 /// lowercased line without match case), like JS's `indexOf`.
-struct LineFinder { needle: String, finder: memmem::Finder<'static>, match_case: bool }
+pub struct LineFinder { needle: String, finder: memmem::Finder<'static>, match_case: bool }
 
 impl LineFinder {
     fn new(query: &str, match_case: bool) -> LineFinder {
@@ -138,9 +146,28 @@ impl LineFinder {
     }
 }
 
+/// What a search looks for in each line: plain text (Find in Files, and search_files without regex), or a JavaScript
+/// regex (search_files with regex). `find` gives the column of the first match in UTF-16 units, as JS does.
+pub enum Matcher { Text(LineFinder), Regex(JsRegex) }
+
+impl Matcher {
+    /// Plain text, case-folded unless `match_case`.
+    pub fn text(query: &str, match_case: bool) -> Matcher { Matcher::Text(LineFinder::new(query, match_case)) }
+    /// A JavaScript regex (`new RegExp(pattern, match_case ? '' : 'i')`), or None when it can't be run here the JS way.
+    pub fn regex(pattern: &str, match_case: bool) -> Option<Matcher> { JsRegex::new(pattern, match_case).map(Matcher::Regex) }
+
+    fn may_match(&self, text: &str) -> bool {
+        match self { Matcher::Text(f) => f.may_match(text), Matcher::Regex(_) => true }
+    }
+
+    fn find(&self, line: &str, buf: &mut Vec<u8>) -> Option<usize> {
+        match self { Matcher::Text(f) => f.find(line, buf), Matcher::Regex(r) => r.find(line) }
+    }
+}
+
 /// The hits in one file's text, at most `limit`. Lines split at `\n` with one `\r` before it dropped
 /// (JS's `split(/\r?\n/)`); `line` counts from 0.
-fn grep_text(text: &str, rel: &str, f: &LineFinder, limit: usize) -> Vec<GrepHit> {
+fn grep_text(text: &str, rel: &str, f: &Matcher, limit: usize) -> Vec<GrepHit> {
     let mut hits = Vec::new();
     if limit == 0 || !f.may_match(text) { return hits; }
     let mut buf = Vec::new();
@@ -158,9 +185,14 @@ fn grep_text(text: &str, rel: &str, f: &LineFinder, limit: usize) -> Vec<GrepHit
 /// `limit` hits in file order, then line order. An empty query finds nothing. Files are read on
 /// several threads a batch at a time, and no batch starts once there are enough hits.
 pub fn grep(files: &[Found], query: &str, match_case: bool, limit: usize) -> Vec<GrepHit> {
+    if query.is_empty() { return Vec::new(); }
+    grep_with(files, &Matcher::text(query, match_case), limit)
+}
+
+/// Searches `files` in order with `f`, as `grep` does.
+pub fn grep_with(files: &[Found], f: &Matcher, limit: usize) -> Vec<GrepHit> {
     let mut results = Vec::new();
-    if query.is_empty() || limit == 0 { return results; }
-    let f = LineFinder::new(query, match_case);
+    if limit == 0 { return results; }
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 16);
     let batch = threads * 32;
     for chunk in files.chunks(batch) {
@@ -173,7 +205,7 @@ pub fn grep(files: &[Found], query: &str, match_case: bool, limit: usize) -> Vec
                     let k = next.fetch_add(1, Ordering::Relaxed);
                     let Some(file) = chunk.get(k) else { break };
                     if let Some(text) = read_searchable(&file.abs) {
-                        let hits = grep_text(&text, &file.rel, &f, left);
+                        let hits = grep_text(&text, &file.rel, f, left);
                         if let Ok(mut slot) = slots[k].lock() { *slot = hits; }
                     }
                 });
@@ -250,6 +282,24 @@ mod tests {
         assert_eq!(paths, ["late.txt", "many.txt"]);
         assert_eq!(all.len(), 11);
         assert_eq!(grep(&files, "hit", true, 4).len(), 4);
+    }
+    #[test] fn grep_with_runs_js_regexes_over_a_given_list() {
+        let t = TempDir::new();
+        t.dir("src");
+        t.file("src/a.ts", "let x = 1;\nfunction  go() {}\r\nconst Fn = function(){}".as_bytes());
+        t.file("src/b.ts", "😀 function f".as_bytes());
+        t.file("skip.ts", b"function no");
+        let files = listed(t.path(), vec!["src/b.ts".into(), "src/a.ts".into()]);   // searched in the order given
+        let re = Matcher::regex(r"function\s*\w*", false).unwrap();
+        let h = grep_with(&files, &re, 500);
+        assert_eq!(h.iter().map(|h| (h.path.as_str(), h.line, h.col)).collect::<Vec<_>>(),
+                   [("src/b.ts", 0, 3), ("src/a.ts", 1, 0), ("src/a.ts", 2, 11)]);
+        assert_eq!(h[1].text, "function  go() {}");
+        assert_eq!(grep_with(&files, &Matcher::regex("FUNCTION", true).unwrap(), 500).len(), 0);
+        assert_eq!(grep_with(&files, &re, 2).len(), 2);
+        assert_eq!(grep_with(&files, &Matcher::text("CONST fn", false), 500).iter().map(|h| (h.line, h.col)).collect::<Vec<_>>(), [(2, 0)]);
+        assert!(Matcher::regex(r"(?=x)", false).is_none());
+        assert!(grep_with(&listed(t.path(), vec!["missing.ts".into()]), &re, 500).is_empty());
     }
     #[test] fn grep_cuts_long_lines_to_300_units() {
         let t = TempDir::new();

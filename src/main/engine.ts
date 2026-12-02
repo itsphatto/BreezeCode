@@ -130,6 +130,15 @@ class Engine extends EventEmitter {
     return hits;
   }
 
+  // The same search over `files` (paths from `root`, searched in that order) instead of a walk. With `regex` the query is
+  // a JavaScript regex, run as `new RegExp(query, matchCase ? '' : 'i')` would; one the engine can't run with that meaning
+  // (lookaround, backreferences, ...) is an error, so the caller can run it in JS.
+  async grepFiles(root: string, files: string[], query: string, matchCase: boolean, regex: boolean, limit: number): Promise<GrepHit[]> {
+    const { hits } = await this.request('grepFiles', { root, files, query, matchCase, regex, limit });
+    if (!Array.isArray(hits)) throw new Error('The engine sent a bad reply');
+    return hits;
+  }
+
   stop(): void {
     const child = this.child, s = this.session;
     if (!child) return;
