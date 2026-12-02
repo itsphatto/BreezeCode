@@ -13,6 +13,8 @@ const { spawn } = childProcess;
 
 const NOT_BUILT = "The Breeze engine isn't built. Run npm run build:engine";
 
+interface GrepHit { path: string; line: number; col: number; text: string }
+
 interface Session { pending: Map<number, { resolve: (reply: any) => void; reject: (err: Error) => void }>; parts: string[] }
 
 class Engine extends EventEmitter {
@@ -113,6 +115,21 @@ class Engine extends EventEmitter {
     }
   }
 
+  // The files under `root` as `/` paths from it: folders named in `ignore` aren't entered, and the list stops at `max`.
+  async walk(root: string, ignore: string[], max: number): Promise<string[]> {
+    const { files } = await this.request('walk', { root, ignore, max });
+    if (!Array.isArray(files)) throw new Error('The engine sent a bad reply');
+    return files;
+  }
+
+  // Find in Files over the same walk: the first `limit` lines holding `query`, in file order then line order.
+  // `col` counts UTF-16 units of the line as searched (lowercased without matchCase); `text` is the line cut to 300 units.
+  async grep(root: string, ignore: string[], maxFiles: number, query: string, matchCase: boolean, limit: number): Promise<GrepHit[]> {
+    const { hits } = await this.request('grep', { root, ignore, maxFiles, query, matchCase, limit });
+    if (!Array.isArray(hits)) throw new Error('The engine sent a bad reply');
+    return hits;
+  }
+
   stop(): void {
     const child = this.child, s = this.session;
     if (!child) return;
@@ -125,3 +142,4 @@ class Engine extends EventEmitter {
 }
 
 export { Engine, NOT_BUILT };
+export type { GrepHit };

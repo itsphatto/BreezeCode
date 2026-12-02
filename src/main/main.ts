@@ -1057,9 +1057,24 @@ handle('fs:stashAttachment', async (_e, name, data) => {
   return { path: target, url: pathToFileURL(target).href };
 });
 
-handle('fs:listFiles', async () => (await listFiles(resolveIn(''))).map(toRel));
+// The file list and Find in Files run in the Rust engine (walk and grep ops), in a process of their own so a long search
+// never holds up a large document. When the engine can't answer (not built, stopped, an error), the JS walk and search
+// below give the same result, so neither ever breaks.
+handle('fs:listFiles', async () => {
+  const base = resolveIn('');
+  try { return await searchEngine().walk(base, [...IGNORED_DIRS], MAX_LISTED_FILES); }
+  catch { return (await listFiles(base)).map(toRel); }
+});
 
-handle('fs:search', (_e, query, matchCase) => searchProject(query, matchCase));
+handle('fs:search', async (_e, query, matchCase) => {
+  const base = resolveIn('');
+  if (!query) return [];
+  if (typeof query === 'string') {
+    try { return await searchEngine().grep(base, [...IGNORED_DIRS], MAX_LISTED_FILES, query, !!matchCase, MAX_SEARCH_RESULTS); }
+    catch { /* fall back to the JS search */ }
+  }
+  return searchProject(query, matchCase, base);
+});
 
 // A file's text if it is small and not binary, else null.
 async function readSearchable(abs: string): Promise<string | null> {
@@ -1108,10 +1123,11 @@ import { DocRegistry } from './docregistry';
 import { Engine } from './engine';
 let engine: Engine | null = null; // created on the first doc:open
 const docs = new DocRegistry(); // the ids the page may use
+const engineExe = () => unpacked(path.join(ROOT, 'runtime', process.platform === 'win32' ? 'breeze-engine.exe' : 'breeze-engine'));
 function textEngine(): Engine {
   if (!engine) {
     engine = new Engine({
-      exe: unpacked(path.join(ROOT, 'runtime', process.platform === 'win32' ? 'breeze-engine.exe' : 'breeze-engine')),
+      exe: engineExe(),
       journalDir: path.join(app.getPath('userData'), 'engine-journal'),
     });
     // A dead engine has lost every document: the page is told, so it can open again what it shows.
@@ -1177,7 +1193,13 @@ handle('doc:close', async (_e, id) => {
   await textEngine().request('close', { doc });
   docs.forget(doc);
 });
-app.on('will-quit', () => engine?.stop());
+// The same engine program for fs:listFiles and fs:search, without a crash journal (it holds no documents).
+let projectEngine: Engine | null = null;
+function searchEngine(): Engine {
+  if (!projectEngine) projectEngine = new Engine({ exe: engineExe(), journalDir: '', args: [] });
+  return projectEngine;
+}
+app.on('will-quit', () => { engine?.stop(); projectEngine?.stop(); });
 
 /* ================= Syntax check (JavaScript / TypeScript) ================= */
 // V8 compiles the code into a function that is never called, so this only finds syntax errors.

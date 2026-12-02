@@ -3,6 +3,7 @@ pub mod doc;
 pub mod history;
 pub mod journal;
 pub mod lint;
+pub mod project;
 pub mod proto;
 pub mod search;
 

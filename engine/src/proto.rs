@@ -1,6 +1,6 @@
 //! The JSON-lines protocol: one request line in, one reply line out.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 
@@ -48,6 +48,10 @@ struct CountArgs { doc: u64, query: String, match_case: bool }
 #[derive(Deserialize)] #[serde(rename_all = "camelCase")]
 struct FindAllArgs { doc: u64, query: String, match_case: bool, limit: u64 }
 #[derive(Deserialize)] struct LintArgs { doc: u64, kind: String }
+/// `ignore`: folder names the walk does not enter. `max`: how many files it lists at most.
+#[derive(Deserialize)] struct WalkArgs { root: PathBuf, ignore: Vec<String>, max: u64 }
+#[derive(Deserialize)] #[serde(rename_all = "camelCase")]
+struct GrepArgs { root: PathBuf, ignore: Vec<String>, max_files: u64, query: String, match_case: bool, limit: u64 }
 
 /// Reads the arguments of a request. Anything missing or of the wrong type is a bad request.
 fn args<T: DeserializeOwned>(req: &Value) -> Result<T, String> {
@@ -208,6 +212,21 @@ impl Engine {
                 let (doc, _) = self.open_doc(a.doc)?;
                 Ok(with_state(doc, fields(json!({ "changed": doc.changed_on_disk() }))))
             }
+            "walk" => {
+                // The project's files, as paths from `root` with `/` separators. No document involved.
+                let a: WalkArgs = args(req)?;
+                let ignore: HashSet<String> = a.ignore.into_iter().collect();
+                let files: Vec<String> = crate::project::walk(&a.root, &ignore, clamp(a.max)).into_iter().map(|f| f.rel).collect();
+                Ok(fields(json!({ "files": files })))
+            }
+            "grep" => {
+                // Find in Files over the same walk: `hits` is [{ path, line, col, text }] in file order, then line order.
+                let a: GrepArgs = args(req)?;
+                let ignore: HashSet<String> = a.ignore.into_iter().collect();
+                let files = crate::project::walk(&a.root, &ignore, clamp(a.max_files));
+                let hits = serde_json::to_value(crate::project::grep(&files, &a.query, a.match_case, clamp(a.limit))).map_err(|_| INTERNAL.to_string())?;
+                Ok(fields(json!({ "hits": hits })))
+            }
             #[cfg(test)]
             "__panic" => panic!("test panic"),
             _ => Err(BAD_REQUEST.to_string()),
@@ -367,6 +386,20 @@ mod tests {
         call(&mut e, json!({"id":5,"op":"open","path":g}));
         let r = call(&mut e, json!({"id":6,"op":"lint","doc":2,"kind":"json"}));
         assert_eq!((r["diags"].clone(), r["skipped"].clone()), (json!([]), json!(true)));
+    }
+    #[test] fn walk_and_grep_shapes() {
+        let t = TempDir::new(); t.dir("src"); t.dir("node_modules");
+        t.file("src/a.txt", b"one\nTwo two"); t.file("node_modules/b.txt", b"two");
+        let mut e = Engine::new(None);
+        let r = call(&mut e, json!({"id":1,"op":"walk","root":t.path(),"ignore":["node_modules"],"max":10}));
+        assert_eq!(r, json!({"id":1,"ok":true,"files":["src/a.txt"]}));
+        let r = call(&mut e, json!({"id":2,"op":"grep","root":t.path(),"ignore":["node_modules"],"maxFiles":10,"query":"two","matchCase":false,"limit":500}));
+        assert_eq!(r, json!({"id":2,"ok":true,"hits":[{"path":"src/a.txt","line":1,"col":0,"text":"Two two"}]}));
+        let r = call(&mut e, json!({"id":3,"op":"grep","root":t.path(),"ignore":[],"maxFiles":10,"query":"two","matchCase":true,"limit":500}));
+        let mut paths: Vec<Value> = r["hits"].as_array().unwrap().iter().map(|h| h["path"].clone()).collect(); paths.sort_by_key(|p| p.to_string());
+        assert_eq!(paths, [json!("node_modules/b.txt"), json!("src/a.txt")]);
+        assert_eq!(call(&mut e, json!({"id":4,"op":"grep","root":t.path(),"ignore":[],"maxFiles":10,"query":7,"matchCase":true,"limit":5}))["error"], json!("Bad request"));
+        assert_eq!(call(&mut e, json!({"id":5,"op":"walk","root":t.path()}))["error"], json!("Bad request"));
     }
     #[test] fn text_returns_the_range() {
         let t = TempDir::new(); let f = t.file("f.txt", b"ab\r\ncd"); let mut e = Engine::new(None);
