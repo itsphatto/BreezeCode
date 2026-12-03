@@ -26,6 +26,9 @@ pub struct Engine {
     docs: HashMap<u32, Open>,
     next_id: u32,
     journal_dir: Option<PathBuf>,
+    /// Where watch events go (main.rs: stdout, shared with the replies). Without one, `watch` is refused.
+    events: Option<crate::watch::Sink>,
+    watches: crate::watch::Watches,
 }
 
 /// A number from the page, clamped to what this machine can index.
@@ -65,6 +68,15 @@ fn matcher(query: &str, match_case: bool, regex: bool) -> Result<crate::project:
     Matcher::regex(query, match_case).ok_or_else(|| UNSUPPORTED_REGEX.to_string())
 }
 
+/// `ignore`: folder names whose changes aren't reported. `batchMs`: how long changes are gathered into one event.
+#[derive(Deserialize)] #[serde(rename_all = "camelCase")]
+struct WatchArgs { root: PathBuf, ignore: Vec<String>, #[serde(default = "watch_batch")] batch_ms: u64 }
+fn watch_batch() -> u64 { 20 }
+#[derive(Deserialize)] struct UnwatchArgs { watch: u64 }
+/// `fileIds`: each file node's text, lower case, and its id. `maxPerNode`: null for no limit.
+#[derive(Deserialize)] #[serde(rename_all = "camelCase")]
+struct LinksArgs { mems: Vec<crate::links::Mem>, file_ids: Vec<(String, String)>, max_per_node: Option<usize>, min_jaccard: f64 }
+
 /// Reads the arguments of a request. Anything missing or of the wrong type is a bad request.
 fn args<T: DeserializeOwned>(req: &Value) -> Result<T, String> {
     T::deserialize(req).map_err(|_| BAD_REQUEST.to_string())
@@ -101,7 +113,12 @@ fn open_fields(doc: &Doc, recovered: bool) -> Fields {
 }
 
 impl Engine {
-    pub fn new(journal_dir: Option<PathBuf>) -> Engine { Engine { docs: HashMap::new(), next_id: 1, journal_dir } }
+    pub fn new(journal_dir: Option<PathBuf>) -> Engine {
+        Engine { docs: HashMap::new(), next_id: 1, journal_dir, events: None, watches: crate::watch::Watches::default() }
+    }
+
+    /// The same engine, sending watch events to `sink`.
+    pub fn with_events(mut self, sink: crate::watch::Sink) -> Engine { self.events = Some(sink); self }
 
     /// A request that arrived as raw bytes: one that is not UTF-8 is a bad request.
     pub fn handle_bytes(&mut self, line: &[u8]) -> String {
@@ -252,6 +269,23 @@ impl Engine {
                 let hits = serde_json::to_value(crate::project::grep_with(&files, &f, clamp(a.limit))).map_err(|_| INTERNAL.to_string())?;
                 Ok(fields(json!({ "hits": hits })))
             }
+            "watch" => {
+                // Starts watching a folder: changes come as event lines, {"event":"changed","watch":n,"paths":[...]}, and
+                // {"event":"lost","watch":n,"error":"..."} once if the watch ends on its own.
+                let a: WatchArgs = args(req)?;
+                let sink = self.events.clone().ok_or_else(|| BAD_REQUEST.to_string())?;
+                let n = self.watches.start(a.root, a.ignore.into_iter().collect(), a.batch_ms, sink)?;
+                Ok(fields(json!({ "watch": n })))
+            }
+            "unwatch" => {
+                let a: UnwatchArgs = args(req)?;
+                Ok(fields(json!({ "stopped": self.watches.stop(a.watch) })))
+            }
+            "links" => {
+                // The second brain's links (links.rs), from each memory's words and files.
+                let a: LinksArgs = args(req)?;
+                Ok(fields(json!({ "links": crate::links::build_links(&a.mems, &a.file_ids, a.max_per_node, a.min_jaccard) })))
+            }
             #[cfg(test)]
             "__panic" => panic!("test panic"),
             _ => Err(BAD_REQUEST.to_string()),
@@ -376,6 +410,20 @@ mod tests {
         assert_eq!(u, json!({"id":3,"ok":true,"caret":{"line":0,"col":2},"rev":2,"lines":1,"dirty":true}));
         let r = call(&mut e, json!({"id":4,"op":"redo","doc":1}));
         assert_eq!(r["caret"], json!({"line":0,"col":3}));
+    }
+    #[test] fn watch_needs_an_event_sink_and_links_answer() {
+        let t = TempDir::new();
+        let mut e = Engine::new(None);
+        assert_eq!(call(&mut e, json!({"id":1,"op":"watch","root":t.path(),"ignore":[]}))["error"], json!("Bad request"));
+        let mut e = Engine::new(None).with_events(std::sync::Arc::new(|_: &str| {}));
+        let r = call(&mut e, json!({"id":2,"op":"watch","root":t.path(),"ignore":["node_modules"]}));
+        assert_eq!(r, json!({"id":2,"ok":true,"watch":1}));
+        assert_eq!(call(&mut e, json!({"id":3,"op":"unwatch","watch":1})), json!({"id":3,"ok":true,"stopped":true}));
+        assert_eq!(call(&mut e, json!({"id":4,"op":"unwatch","watch":1})), json!({"id":4,"ok":true,"stopped":false}));
+        let r = call(&mut e, json!({"id":5,"op":"links","minJaccard":0.25,"maxPerNode":null,"fileIds":[["a.rs","f"]],
+            "mems":[{"id":"m","words":[],"files":["a.rs"]}]}));
+        assert_eq!(r, json!({"id":5,"ok":true,"links":[{"a":"f","b":"m","w":1.0}]}));
+        assert_eq!(call(&mut e, json!({"id":6,"op":"links","mems":[]}))["error"], json!("Bad request"));
     }
     #[test] fn find_and_count_shapes() {
         let t = TempDir::new(); let f = t.file("f.txt", b"ab\nAB ab"); let mut e = Engine::new(None);

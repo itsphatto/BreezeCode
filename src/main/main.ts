@@ -96,7 +96,7 @@ const MAX_SEARCH_RESULTS = 500;
 let win: BrowserWindow | null = null;
 let root: string | null = null;          // absolute path of the open project folder
 let solo = false;                        // root is only the folder of a file opened on its own (setRoot)
-let watcher: fs.FSWatcher | null = null;
+let watcher: { close(): void } | null = null;
 let liveServer: http.Server | null = null;
 let liveRoot: string | null = null;      // project root used by the local share server
 const liveClients = new Set<http.ServerResponse>();
@@ -664,35 +664,53 @@ function followMove(dir: string): string[] {
 }
 
 /* ================= Watching ================= */
+// Watches `dir` and everything in it through the Rust engine (the project engine, searchEngine), which drops
+// IGNORED_DIRS before they reach Electron, or through fs.watch when the engine can't. `changed(rel)` hears each changed
+// path ('/' between parts); `lost(err)` is called once if the watch ends on its own. Neither is called after close().
+function watchFolder(dir: string, changed: (rel: string) => void, lost: (err: Error) => void): { close(): void } {
+  let closed = false;
+  let stop: (() => void) | null = null;
+  const end = (err: Error) => { if (closed) return; closed = true; stop?.(); lost(err); };
+  const viaNode = () => {
+    try {
+      const w = fs.watch(dir, { recursive: true }, (_type: string, file: string | null) => {
+        if (file && !closed) changed(String(file).split(path.sep).join('/'));
+      });
+      stop = () => w.close();
+      w.on('error', end);
+    } catch (err) { end(err as Error); }
+  };
+  searchEngine().watch(dir, [...IGNORED_DIRS], { changed: paths => { if (!closed) for (const p of paths) changed(p); }, lost: end })
+    .then(s => { if (closed) s(); else stop = s; }, () => { if (!closed) viaNode(); });
+  return { close: () => { closed = true; stop?.(); } };
+}
 function startWatching(retried = false): void {
   stopWatching();
   let pending = new Set<string>();
   let timer: NodeJS.Timeout | undefined;
-  try {
-    watcher = fs.watch(root!, { recursive: true }, (_type: string, file: string | null) => {
-      if (!file) return;
-      const rel = String(file).split(path.sep).join('/');
-      // Build output and dependencies change in bursts nobody is looking at (the file list skips them too).
-      if (rel.split('/').some(part => IGNORED_DIRS.has(part))) return;
-      if (rel === BRAIN_DIR || rel.startsWith(`${BRAIN_DIR}/`)) return; // Breeze's own writes to the second brain
-      boards.find(root)?.diskChanged(rel); // a box's shell command may have written it (the board tells whose)
-      pending.add(rel);
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        const changed = [...pending];
-        win?.webContents.send('fs:changed', changed);
-        if (root) for (const rel of changed.slice(0, 20)) agentTrigger({ kind: 'save', project: root, path: rel });
-        notifyLiveClients(changed);
-        pending = new Set();
-      }, 60);
-    });
-    watcher.on('error', (err: Error) => {
-      stopWatching();
-      // Try once more (a busy disk or a renamed folder can end a watch), then tell the user.
-      if (!retried && root) setTimeout(() => { if (root && !watcher) startWatching(true); }, 1000);
-      else watchLost(err);
-    });
-  } catch (err) { watcher = null; watchLost(err); } // some file systems can't be watched; Refresh still works
+  const w = watchFolder(root!, rel => {
+    // Build output and dependencies change in bursts nobody is looking at (the file list skips them too).
+    if (rel.split('/').some(part => IGNORED_DIRS.has(part))) return;
+    if (rel === BRAIN_DIR || rel.startsWith(`${BRAIN_DIR}/`)) return; // Breeze's own writes to the second brain
+    boards.find(root)?.diskChanged(rel); // a box's shell command may have written it (the board tells whose)
+    pending.add(rel);
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const changed = [...pending];
+      win?.webContents.send('fs:changed', changed);
+      if (root) for (const rel of changed.slice(0, 20)) agentTrigger({ kind: 'save', project: root, path: rel });
+      notifyLiveClients(changed);
+      pending = new Set();
+    }, 60);
+  }, err => {
+    if (watcher !== w) return;
+    stopWatching();
+    // Try once more (a busy disk, a renamed folder or an engine that stopped can end a watch), then tell the user.
+    // Some file systems can't be watched at all; Refresh still works.
+    if (!retried && root) setTimeout(() => { if (root && !watcher) startWatching(true); }, 1000);
+    else watchLost(err);
+  });
+  watcher = w;
 }
 function watchLost(err: any): void {
   logError('watch')(err);
@@ -1212,7 +1230,8 @@ handle('doc:close', async (_e, id) => {
   await textEngine().request('close', { doc });
   docs.forget(doc);
 });
-// The same engine program for fs:listFiles and fs:search, without a crash journal (it holds no documents).
+// The same engine program for fs:listFiles, fs:search, the agents' file tools, folder watching (watchFolder) and the second
+// brain's links, without a crash journal (it holds no documents).
 let projectEngine: Engine | null = null;
 function searchEngine(): Engine {
   if (!projectEngine) projectEngine = new Engine({ exe: engineExe(), journalDir: '', args: [] });
@@ -3324,20 +3343,17 @@ function openBoard(): BoardCoordinator {
   return boards.open(root);
 }
 // The open folder's watcher tells its board what changed on disk. A board left working in another folder has its own.
-const boardWatchers = new Map<string, fs.FSWatcher>();
+const boardWatchers = new Map<string, { close(): void }>();
 function watchAwayBoards(): void {
   const away = new Map(boards.all().filter(b => !root || folderId(b.root) !== folderId(root)).map(b => [folderId(b.root), b]));
   for (const [id, w] of [...boardWatchers]) if (!away.has(id)) { w.close(); boardWatchers.delete(id); }
   for (const [id, b] of away) {
     if (boardWatchers.has(id)) continue;
-    try {
-      const w = fs.watch(b.root, { recursive: true }, (_type: string, file: string | null) => {
-        const rel = String(file ?? '').split(path.sep).join('/');
-        if (rel && !rel.split('/').some(part => IGNORED_DIRS.has(part) || part === BRAIN_DIR)) b.diskChanged(rel);
-      });
-      w.on('error', () => { w.close(); boardWatchers.delete(id); });
-      boardWatchers.set(id, w);
-    } catch { /* can't be watched: only what a shell command writes goes unseen */ }
+    // If it can't be watched, only what a shell command writes goes unseen.
+    const w = watchFolder(b.root, rel => {
+      if (rel && !rel.split('/').some(part => IGNORED_DIRS.has(part) || part === BRAIN_DIR)) b.diskChanged(rel);
+    }, () => { if (boardWatchers.get(id) === w) boardWatchers.delete(id); });
+    boardWatchers.set(id, w);
   }
 }
 const boxKeyOf = (k: unknown): string => {
@@ -4490,7 +4506,11 @@ const breezeMcp = new BreezeMcpServer({
 // rollout log; Breeze's local loop drops old replies to fit. Antigravity reports nothing. Each project keeps its own in
 // <project>/.breezecode (brain.json, and brain.md for any agent to read), private to this computer; userData keeps
 // what was seen and the brains of folders that can't be written.
-const secondBrain = new BrainStore(path.join(app.getPath('userData'), 'second-brain.json'), process.platform, { writeDelay: 1500 });
+// Its links (every memory compared with every other) are worked out by the Rust engine when the page or an agent asks.
+const secondBrain = new BrainStore(path.join(app.getPath('userData'), 'second-brain.json'), process.platform, {
+  writeDelay: 1500,
+  linker: (input, maxPerNode, minJaccard) => searchEngine().links(input.mems, input.fileIds, maxPerNode, minJaccard),
+});
 app.on('will-quit', () => secondBrain.flush());
 // Opening a folder makes its .breezecode, kept out of git through the repository's own .git/info/exclude (the
 // project's .gitignore is left alone). Not a repository, or no git: nothing to keep it out of.
@@ -4570,7 +4590,7 @@ function brainFromCodex(folder: string | null, thread: string, chats?: string[])
     }
   } catch { /* no log, or one being written */ }
 }
-handle('brain:graph', (_e, folder) => (typeof folder === 'string' && folder ? secondBrain.graph(folder) : { nodes: [], links: [] }));
+handle('brain:graph', (_e, folder) => (typeof folder === 'string' && folder ? secondBrain.graphAsync(folder) : { nodes: [], links: [] }));
 handle('brain:remove', (_e, folder, id) => {
   if (typeof folder !== 'string' || typeof id !== 'string') return false;
   const ok = secondBrain.remove(folder, id);
@@ -4581,12 +4601,12 @@ handle('brain:remove', (_e, folder, id) => {
 // its own tools (LLM_TOOLS). Both only ever see the folder the run works in.
 const BRAIN_MCP_TOOLS: McpTool[] = BRAIN_TOOL_DEFS.map(t => ({ name: t.name, description: t.description, inputSchema: t.schema,
   ...(t.name === 'second_brain_search' ? { annotations: { readOnlyHint: true } } : {}) }));
-function brainSearchTool(runId: number, folder: string | null, a: Loose): string {
+async function brainSearchTool(runId: number, folder: string | null, a: Loose): Promise<string> {
   if (!folder) throw new Error('This run has no project folder.');
   const query = String(a?.query ?? '').trim();
   if (!query) throw new Error('Say what to look for.');
   emit(runId, { t: 'tool', kind: 'read', label: `Searched the second brain for ${query.slice(0, 60)}` });
-  return formatSearch(secondBrain.search(folder, query, Number(a?.limit) || 8));
+  return formatSearch(await secondBrain.searchAsync(folder, query, Number(a?.limit) || 8));
 }
 function brainRememberTool(runId: number, folder: string | null, a: Loose, agent: string): string {
   if (!folder) throw new Error('This run has no project folder.');
@@ -4596,7 +4616,7 @@ function brainRememberTool(runId: number, folder: string | null, a: Loose, agent
   return `Remembered as [${m.id}] (${m.kind}).`;
 }
 const BRAIN_TOOL_FNS: Record<string, (runId: number, args: Loose) => Promise<ToolReply>> = {
-  second_brain_search: async (runId, a) => ({ text: brainSearchTool(runId, runBase(runId), a) }),
+  second_brain_search: async (runId, a) => ({ text: await brainSearchTool(runId, runBase(runId), a) }),
   second_brain_remember: async (runId, a) => ({ text: brainRememberTool(runId, runBase(runId), a, runs.get(runId)?.agent ?? 'agent') }),
 };
 // Every prompt sent to an agent, read by Breeze itself (no model, no tokens). Slash commands are skipped.
@@ -5064,7 +5084,7 @@ const LLM_TOOL_FNS: Record<string, (ctx: LlmCtx, a: Loose) => Promise<ToolOut>> 
     return `${r.url} (status ${r.status})${title ? `\n${title}` : ''}\n\n${text.slice(start, start + WEB_PART) || '(no text)'}${more}`;
   },
   show_image: (ctx, a) => { agentPath(ctx, a.path); return Promise.resolve(showImage(ctx.runId, a.path, a.caption)); },
-  second_brain_search: (ctx, a) => Promise.resolve(brainSearchTool(ctx.runId, ctx.base, a)),
+  second_brain_search: (ctx, a) => brainSearchTool(ctx.runId, ctx.base, a),
   second_brain_remember: (ctx, a) => Promise.resolve(brainRememberTool(ctx.runId, ctx.base, a, runs.get(ctx.runId)?.agent ?? 'local')),
   async list_files(ctx, a) {
     const dir = agentReadPath(ctx, a.path || '.');
@@ -5422,7 +5442,7 @@ async function runLocal(runId: number, run: Run, { mode, prompt, session, base }
     if (pic && typeof pic !== 'string') pictures.push(pic);
   }
   messages.push({ role: 'user', content: `${map}${prompt}\n\n(${LLM_MODE_NOTE[mode] ?? LLM_MODE_NOTE.ask})`, ...(pictures.length ? { images: pictures } : {}) });
-  const idle = new Set(brain.idleTools(mode, files, secondBrain.graph(base).nodes.length > 0, !!getSecret('braveKey')));
+  const idle = new Set(brain.idleTools(mode, files, secondBrain.count(base) > 0, !!getSecret('braveKey')));
   const tools = LLM_TOOLS.filter(t => (mode === 'build' || !WRITE_TOOLS.has(t.function.name) || t.function.name === 'run_command') && !idle.has(t.function.name));
   run.abort = new AbortController();
   const full = mode === 'build' && fullAccess();

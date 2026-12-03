@@ -4,9 +4,11 @@ pub mod history;
 pub mod jsregex;
 pub mod journal;
 pub mod lint;
+pub mod links;
 pub mod project;
 pub mod proto;
 pub mod search;
+pub mod watch;
 
 #[cfg(test)]
 mod testutil;
