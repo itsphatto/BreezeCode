@@ -1689,10 +1689,9 @@ function bindSettings(m: HTMLElement, slide = false): void {
   if (settingsTab === 'help') bindToolButtons(pane);
   // Wellbeing
   on('sWbToggle', () => { if (wb.on) wbStop(); else wbStart(); refreshSettings(); });
-  seg('sWbPresets', v => { wbSetMinutes(Number(v)); refreshSettings(); });
   seg('sWbMode', v => { wbSetRepeat(v === 'repeat'); refreshSettings(); });
-  const wbMin = $<HTMLInputElement>('#sWbMin', pane);
-  if (wbMin) wbMin.onchange = () => { wbSetMinutes(Number(wbMin.value)); refreshSettings(); };
+  const wbMin = $<HTMLSelectElement>('#sWbMin', pane), wbSec = $<HTMLSelectElement>('#sWbSec', pane);
+  if (wbMin && wbSec) wbMin.onchange = wbSec.onchange = () => { wbSetSeconds(Number(wbMin.value) * 60 + Number(wbSec.value)); refreshSettings(); };
   // Vibe
   // Turns on without a feed (it plays nothing until one is connected): the feeds are locked while it's off.
   on('sVibe', () => setVibeArmed(!appState.vibeArmed));

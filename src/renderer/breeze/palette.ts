@@ -111,6 +111,7 @@ function openCmdAsk(ask: CmdAsk): boolean {
 }
 
 function openCmdCenter(query = '', pick: CmdPick | null = null, ask: CmdAsk | null = null): void {
+  if (document.querySelector('.cmd-center.break')) return; // the break timer's panel has the bar (wellbeing.ts)
   cmdPick = pick;
   cmdAsk = ask;
   const center = cmdOpen ? cmdCur : cmdCenters().find(c => c.checkVisibility());

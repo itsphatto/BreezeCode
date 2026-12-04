@@ -23608,36 +23608,51 @@ body > .board-preview.full {
   position: fixed;
   inset: 0;
   z-index: 9000;
-  background: rgba(0, 0, 0, .18);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: rgba(0, 0, 0, .16);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  -webkit-app-region: no-drag;
+  animation: wb-in .35s ease both;
 }
-.wb-card {
-  position: fixed;
-  z-index: 9001;
-  left: 50%;
-  top: 50%;
-  width: 340px;
-  transform: translate(-50%, -50%);
+.wb-scrim.out { animation: wb-out .3s ease both; }
+@keyframes wb-in { from { opacity: 0; } }
+@keyframes wb-out { to { opacity: 0; } }
+
+/* Time's up: the bar opens like the search does, with the break panel under its head instead of results. */
+.cmd-center.break { z-index: 9001; }
+.cmd-center.break .cmd-box {
+  width: min(520px, calc(100vw - 40px));
+  border-radius: 12px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-color: var(--glass-line);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, .45), 0 2px 10px rgba(0, 0, 0, .22);
+}
+.cmd-center.break .cmd-head { height: 40px; }
+.cmd-center.break .cmd-label { pointer-events: none; }
+.cmd-break {
+  height: 0;
   overflow: hidden;
-  border: 1px solid var(--border, rgba(255, 255, 255, .1));
-  border-radius: 22px;
-  background: var(--panel, #1c1c1f);
-  color: var(--text);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, .45);
+  transition: height .45s var(--spring);
 }
-.wb-in { padding: 28px 26px 22px; text-align: center; }
-.wb-ico {
-  display: inline-grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  margin-bottom: 12px;
-  border-radius: 50%;
-  background: var(--blue-soft);
-  color: var(--blue);
+.cmd-break-in {
+  padding: 4px 24px 22px;
+  border-top: 1px solid var(--glass-line);
+  text-align: center;
+  opacity: 0;
+  transition: opacity .25s ease;
 }
-.wb-in h3 { margin: 0 0 6px; font-size: 17px; }
-.wb-in p { margin: 0 0 18px; color: var(--text-2); font-size: 13px; line-height: 1.45; }
+.cmd-center.break .cmd-break-in { opacity: 1; transition-delay: .12s; }
+.wb-petbox {
+  position: relative;
+  width: 124px;
+  height: 104px;
+  margin: 0 auto 2px;
+}
+.wb-pet { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.cmd-break-in h3 { margin: 0 0 6px; font-family: var(--font-display, inherit); font-size: 18px; color: var(--text); }
+.cmd-break-in p { margin: 0 0 18px; color: var(--text-2); font-size: 13px; line-height: 1.45; }
 .wb-btns { display: flex; justify-content: center; gap: 8px; }
-.set-code .wb-min { width: 64px; }
+.wb-btns .btn { min-width: 96px; }
+.wb-time { gap: 8px; }
