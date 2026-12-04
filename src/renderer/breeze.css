@@ -23530,3 +23530,12 @@ body > .board-preview.full {
 :root[data-power="saver"] .cmd-body {
   transition-duration: 1ms !important;
 }
+
+/* Help → Memory Usage (commands.ts showMemory): RAM per process, biggest first. */
+.modal-mem { width: min(560px, calc(100vw - 64px)); }
+.mem-scroll { max-height: 50vh; overflow: auto; margin: 10px 0 14px; }
+.mem-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.mem-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.mem-table td:first-child { overflow-wrap: anywhere; }
+.mem-kind { color: var(--text-2); white-space: nowrap; }
+.mem-mb { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }

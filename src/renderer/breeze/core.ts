@@ -210,6 +210,8 @@ interface SshLocalState {
 }
 interface SshLocalDone { action: 'setup' | 'off'; ok: boolean; cancelled?: boolean; message?: string; error?: string; freshInstall?: boolean; firewallNote?: boolean; verified?: boolean; note?: string }
 
+interface MemRow { group: 'electron' | 'child'; label: string; mb: number; pids: number[]; }
+interface MemReport { totalMb: number; rows: MemRow[]; childrenKnown: boolean; }
 interface BreezeApi {
   version?: string;
   platform?: string;
@@ -484,7 +486,7 @@ interface BreezeApi {
     mute(muted: boolean): Promise<void>;
     hide(): Promise<void>;
   };
-  win: { reload(): Promise<void>; toggleDevTools(): Promise<void>; quit(): Promise<void>; edit(role: string): Promise<void>; theme(t: Theme): Promise<void>; devIcon(on: boolean): Promise<void>;
+  win: { reload(): Promise<void>; toggleDevTools(): Promise<void>; memory(): Promise<MemReport | null>; quit(): Promise<void>; edit(role: string): Promise<void>; theme(t: Theme): Promise<void>; devIcon(on: boolean): Promise<void>;
     glass(on: boolean): Promise<boolean>; // false: this system can't draw a see-through window
     backdropWhere(): Promise<{ source: string; x: number; y: number; w: number; h: number } | null>; // the window's display (a capture source) and its place on it, in fractions; null: not offered here
     pickBackdrop(): Promise<{ url: string; name: string } | null>;

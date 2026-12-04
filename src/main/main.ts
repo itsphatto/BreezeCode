@@ -40,6 +40,7 @@ import { MemoryStore } from './agentmemory';
 import { noteOpened, movedPath, moveRecent, copyClaudeSessions, moveLlmSessions } from './projectmove';
 import { BrainStore, claudeCompactSummary, codexCompactions, droppedReplies, summaryKey, summaryChunks, summarizePrompt, SUMMARY_MAX_CHUNKS, BRAIN_TOOL_DEFS, BRAIN_DIR, formatSearch } from './secondbrain';
 import type { ChatText } from './secondbrain';
+import { memoryReport } from './memreport';
 import { detectIntent } from './agentintent';
 import { Dictation } from './dictate';
 import { IMAGE_EXT, IMAGE_MAX_BYTES, imagePathsIn, imageRefusal, imageMime } from './agentimages';
@@ -2392,6 +2393,7 @@ handle('live:stop', async () => {
 });
 handle('win:reload', () => win?.webContents.reload());
 handle('win:devtools', () => win?.webContents.toggleDevTools());
+handle('win:memory', () => memoryReport());
 // File → Exit while a chat's agent works closes the window instead: Breeze quits once it's done (hideToTray).
 handle('win:quit', () => (chatsWorking() && win ? win.close() : app.quit()));
 // The window's own background follows Settings → Appearance.

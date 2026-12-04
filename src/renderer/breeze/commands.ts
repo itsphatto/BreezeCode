@@ -196,11 +196,22 @@ const commands: Record<string, () => unknown> = {
   'mode.ide': () => enterIde(),
   'mode.box': () => openBoard(), // old bindings and saved settings land on the Agent Board
   'help.about': showAbout,
+  'help.memory': showMemory,
 };
 function showAbout(): void {
   const where = isDesktop ? 'Desktop app' : 'Browser preview';
   const engine = /Electron\/[\d.]+|Chrome\/[\d.]+/.exec(navigator.userAgent)?.[0] ?? '';
   openModal(`<h3>Breeze Code</h3><p class="sub">Smooth as a breeze.</p><p class="sub fs-12">${where} · ${esc(engine)}</p><div class="row end"><button class="btn btn-primary" data-close>OK</button></div>`);
+}
+// Help → Memory Usage: RAM per process, biggest first (memreport.ts in main builds the list).
+async function showMemory(): Promise<void> {
+  if (!isDesktop) { toast('Memory usage is shown in the desktop app'); return; }
+  toast('Measuring memory…');
+  const r = await api.win.memory();
+  if (!r) return;
+  const row = (x: MemRow) => `<tr><td>${esc(x.label)}</td><td class="mem-kind">${x.group === 'child' ? 'Started by Breeze' : 'Electron'}</td><td class="mem-mb">${x.mb} MB</td></tr>`;
+  const note = r.childrenKnown ? '' : '<p class="sub fs-12">Could not read the system process list, so agents and tools Breeze started are missing.</p>';
+  openModal(`<div class="modal-mem"><h3>Memory Usage</h3><p class="sub">${r.totalMb} MB in total</p>${note}<div class="mem-scroll"><table class="mem-table"><tbody>${r.rows.map(row).join('')}</tbody></table></div><div class="row end"><button class="btn btn-primary" data-close>OK</button></div></div>`);
 }
 function run(act: string): void {
   const fn = commands[act];
@@ -464,6 +475,7 @@ const MENUS: Menu[] = [
       { label: 'Keyboard Shortcuts', act: 'help.keys' },
       { label: 'Show All Commands', act: 'view.paletteF1', key: 'F1' },
       { label: 'Run Setup Again', act: 'help.setup' },
+      { label: 'Memory Usage', act: 'help.memory' },
       { label: 'Vibe Mode Feeds', act: 'vibe.feeds' },
       { label: 'Sound Effects', act: 'sound.toggle', checked: () => sfx.on },
       { sep: true },
