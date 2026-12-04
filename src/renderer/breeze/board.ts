@@ -1397,6 +1397,15 @@ $('#boardSideList').addEventListener('contextmenu', ev => {
     { label: 'Delete chat', run: () => deleteBoardChat(id) },
   ]);
 });
+// A drag opens the empty spot at once, not with morphBoard: its view transition photographs every box (whole chats)
+// and lays the pictures over the page for half a second, so the ghost under the pointer slid beneath them and the drag
+// stalled, worst on the first drag of a session. The drop and a cancelled drag still morph (endBoardDrag, the drop).
+function openDragSpot(): void {
+  closeBrainPage();
+  if (boardDragging || boardBoxes.size >= BOARD_MAX) return;
+  boardDragging = true;
+  renderBoard();
+}
 // Dragging a chat opens a spot on the board; dropped there or on another chat, it opens in a box of its own beside the others.
 $('#boardSideList').addEventListener('dragstart', e => {
   const row = (e.target as HTMLElement).closest<HTMLElement>('[data-chat]');
@@ -1405,7 +1414,7 @@ $('#boardSideList').addEventListener('dragstart', e => {
   e.dataTransfer.effectAllowed = 'copy';
   showDragGhost(e, `<span class="nm">${esc(row.querySelector('.nm')?.textContent ?? '')}</span>`);
   boardGrid.classList.add('dragging');
-  setTimeout(() => { closeBrainPage(); if (!boardDragging && boardBoxes.size < BOARD_MAX) { boardDragging = true; morphBoard(renderBoard); } }, 0);
+  setTimeout(openDragSpot, 0); // after dragstart: changing the page during it can cancel the drag
 });
 $('#boardSideList').addEventListener('dragend', () => endBoardDrag());
 // New chat can be dragged too: dropped on a chat it opens a fresh one beside it (split view), on the open spot or a
@@ -1417,7 +1426,7 @@ $('#boardSideNew').addEventListener('dragstart', e => {
   e.dataTransfer.effectAllowed = 'copy';
   showDragGhost(e, '<span class="nm">New chat</span>');
   boardGrid.classList.add('dragging');
-  setTimeout(() => { closeBrainPage(); if (!boardDragging && boardBoxes.size < BOARD_MAX) { boardDragging = true; morphBoard(renderBoard); } }, 0);
+  setTimeout(openDragSpot, 0);
 });
 $('#boardSideNew').addEventListener('dragend', () => endBoardDrag());
 

@@ -1,22 +1,40 @@
-/* ================= Home: the pet ================= */
-// A little pixel pet, drawn in the contribution graph's rounded squares, lives along the bottom edge of Home: a crab
-// that scuttles sideways, or (Settings → Miscellaneous → Home pet) a frog that hops. On the ground it keeps off the
-// page's text and controls (the prompt box in a short window, say). It can be picked up with the mouse and dropped
-// onto anything on Home: it then stands on that element's top edge and wanders along it, with a puff of ASCII sand
-// where it lands. It sits still under reduced motion, rests while Home is off screen or the window isn't seen, and
-// under the power saver only moves (without animating) when the page changes under it.
+/* ================= The pet: Home's, and a new chat's on the board ================= */
+// A little pixel pet, drawn in the contribution graph's rounded squares, lives along the bottom edge of its page: a
+// crab that scuttles sideways, or (Settings → Miscellaneous → Home pet) a frog that hops. On the ground it keeps off
+// the page's text and controls. On Home it can be picked up with the mouse and dropped onto anything: it then stands
+// on that element's top edge and wanders along it, with a puff of ASCII sand where it lands. The board's lone new chat
+// has one too (boardwaves.ts), that only walks. It sits still under reduced motion, rests while its page is off screen
+// or the window isn't seen, and under the power saver only moves (without animating) when the page changes under it.
 
-// Called when the setting changes (settings.ts); the pet below swaps itself in place.
-let homePetChanged: () => void = () => {};
+type PetHandle = { swap(): void; destroy(): void };
+type PetOptions = {
+  className: string;
+  // Picked up and dropped onto things (Home); a pet that isn't only walks.
+  draggable: boolean;
+  // Text and controls inside the host the pet keeps off on the ground.
+  blocks: string;
+  // Elements outside the host it also keeps off (Home's copyright, pinned over its corner).
+  outside?: () => Element[];
+  // The part of the host on screen, when the host scrolls inside something (Home).
+  clip?: () => DOMRect | null;
+  // Containers it can't stand on when dropped: it falls past them.
+  backdrop?: string;
+};
+const livePets = new Set<PetHandle>();
+// Called when the setting changes (settings.ts): every pet swaps itself in place.
+function homePetChanged(): void {
+  for (const p of livePets) p.swap();
+}
 
-(() => {
-  const layout = $('#homeLayout');
+function createPet(host: HTMLElement, opts: PetOptions): PetHandle | null {
   const canvas = document.createElement('canvas');
-  canvas.className = 'home-pets';
+  canvas.className = opts.className;
   canvas.setAttribute('aria-hidden', 'true');
-  layout.prepend(canvas);
+  host.appendChild(canvas);
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) { canvas.remove(); return null; }
+  const abort = new AbortController();
+  const on = { signal: abort.signal };
 
   // Sprites, 16 cells wide, feet on the last row. Frog: K pupil, W eye, G body, L light, D dark, M mouth.
   // Crab: R shell, O light shell, Q dark legs, with the frog's W and K for its eyes.
@@ -65,33 +83,32 @@ let homePetChanged: () => void = () => {};
 
   let kind: 'crab' | 'frog' = appState.homePet === 'frog' ? 'frog' : 'crab';
   const height = () => (kind === 'frog' ? 14 : 9) * CELL;
-  // Where the pet is: its left edge (layout pixels; -1 while it has no spot) and what it stands on (null: the ground).
-  let x = -1, on: HTMLElement | null = null;
+  // Where the pet is: its left edge (host pixels; -1 while it has no spot) and what it stands on (null: the ground).
+  let x = -1, stand: HTMLElement | null = null;
   let phase: Phase = 'sit', phaseEnd = 0, from = 0, to = 0, start = 0, dur = 0, arc = 0;
   let fallFrom: number | null = null; // a drop's starting height; null for a hop along the same surface
   let next = 0, look = 0, flashUntil = 0, nextFlash = 0;
-  let dragX = 0, dragFeet = 0, dragPy = 0, grabDX = 0, grabDY = 0; // dragPy: the pointer's height, in layout pixels
+  let dragX = 0, dragFeet = 0, dragPy = 0, grabDX = 0, grabDY = 0; // dragPy: the pointer's height, in host pixels
   let drawn: Box | null = null; // where the pet was last drawn, for picking it up
   let grains: Grain[] = [];
 
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const calm = () => still() || powerSaver();
-  // Visible on Home: Home's start page shown, and the window seen.
-  const onHome = () => !decorUnseen() && decorVisible(layout);
+  // Its page on screen, and the window seen.
+  const shown = () => !decorUnseen() && decorVisible(host);
 
-  // The part of the layout on screen (Home scrolls in a short window), and the boxes the pet keeps off on the ground.
+  // The part of the host on screen, and the boxes the pet keeps off on the ground.
   let measured: Measure | null = null, measuredAt = 0;
   function measure(now: number, fresh = false): Measure {
     if (measured && !fresh && now - measuredAt < 250) return measured;
-    const L = layout.getBoundingClientRect();
-    const main = layout.closest('.home-main')?.getBoundingClientRect() ?? L;
+    const L = host.getBoundingClientRect();
+    const clip = opts.clip?.() ?? L;
     const blocks: Box[] = [];
-    const els = layout.querySelectorAll<HTMLElement>('h2, h3, p, .home-link, .recent-list > *, .contrib-box, .contrib-years > *, .home-ask, .home-clone:not(.hidden)');
-    for (const el of [...els, ...document.querySelectorAll<HTMLElement>('.home-copyright')]) {
+    for (const el of [...host.querySelectorAll(opts.blocks), ...(opts.outside?.() ?? [])]) {
       const r = el.getBoundingClientRect();
       if (r.width && r.height && el.checkVisibility()) blocks.push({ l: r.left - L.left - PAD, t: r.top - L.top - PAD, r: r.right - L.left + PAD, b: r.bottom - L.top + PAD });
     }
-    const area = { l: Math.max(L.left, main.left) - L.left + 8, t: Math.max(L.top, main.top) - L.top + 6, r: Math.min(L.right, main.right) - L.left - 8, b: Math.min(L.bottom, main.bottom) - L.top - 8 };
+    const area = { l: Math.max(L.left, clip.left) - L.left + 8, t: Math.max(L.top, clip.top) - L.top + 6, r: Math.min(L.right, clip.right) - L.left - 8, b: Math.min(L.bottom, clip.bottom) - L.top - 8 };
     measuredAt = now;
     return measured = { area, blocks };
   }
@@ -112,15 +129,15 @@ let homePetChanged: () => void = () => {};
     }
     return r.width && r.height ? r : null;
   }
-  // The element the pet stands on, in layout pixels, or null once it is gone, hidden or empty.
+  // The element the pet stands on, in host pixels, or null once it is gone, hidden or empty.
   let surfaceAt = -1, surfaceBox: Box | null = null;
   function surface(): Box | null {
-    if (!on) return null;
+    if (!stand) return null;
     const now = performance.now();
     if (now - surfaceAt < 100) return surfaceBox;
     surfaceAt = now;
-    const r = on.isConnected && layout.contains(on) && on.checkVisibility() ? standRect(on) : null;
-    const L = layout.getBoundingClientRect();
+    const r = stand.isConnected && host.contains(stand) && stand.checkVisibility() ? standRect(stand) : null;
+    const L = host.getBoundingClientRect();
     return surfaceBox = r ? { l: r.left - L.left, t: r.top - L.top, r: r.right - L.left, b: r.bottom - L.top } : null;
   }
   const feetY = (m: Measure) => surface()?.t ?? m.area.b;
@@ -136,7 +153,7 @@ let homePetChanged: () => void = () => {};
   function spotOk(px: number, m: Measure): boolean {
     const [lo, hi] = range(m);
     if (px < lo - .5 || px > hi + .5) return false;
-    return !!on || !m.blocks.some(k => hits(boxAt(px, m.area.b), k));
+    return !!stand || !m.blocks.some(k => hits(boxAt(px, m.area.b), k));
   }
   const liftAt = (a: number, t: number) => 4 * a * t * (1 - t);
 
@@ -153,7 +170,7 @@ let homePetChanged: () => void = () => {};
       let ok = true;
       for (let s = 1; s < 16 && ok; s++) {
         const t = s / 16, b = boxAt(x + (dest - x) * t, feetY(m), liftAt(a, t));
-        ok = b.t >= m.area.t && (!!on || !m.blocks.some(k => hits(b, k)));
+        ok = b.t >= m.area.t && (!!stand || !m.blocks.some(k => hits(b, k)));
       }
       if (!ok) continue;
       from = x; to = dest; arc = a; look = dir; fallFrom = null;
@@ -164,7 +181,7 @@ let homePetChanged: () => void = () => {};
   }
   // A clear spot anywhere along the ground, for the first visit or when the page grew under the pet.
   function place(m: Measure): void {
-    on = null;
+    stand = null;
     x = -1;
     const [lo, hi] = range(m);
     for (let i = 0; i < 200; i++) {
@@ -260,7 +277,7 @@ let homePetChanged: () => void = () => {};
     }
   }
 
-  let timer: TimeoutId | undefined, raf = 0, running = false, cw = 0, ch = 0;
+  let timer: TimeoutId | undefined, raf = 0, running = false, cw = 0, ch = 0, dead = false;
   function fit(): void {
     const dpr = devicePixelRatio || 1;
     if (canvas.clientWidth === cw && canvas.clientHeight === ch && canvas.width === Math.round(cw * dpr)) return;
@@ -271,20 +288,20 @@ let homePetChanged: () => void = () => {};
 
   function run(): void {
     timer = undefined; raf = 0;
-    if (!onHome()) { running = false; return; }
+    if (dead || !shown()) { running = false; return; }
     fit();
     const now = performance.now();
     const m = measure(now);
     const quiet = calm();
     if (phase === 'sit') {
       // What it stands on may have gone (the clone bar closed, a list redrawn): it drops to the ground.
-      if (on && !surface()) {
+      if (stand && !surface()) {
         const was = x < 0 ? m.area.b : drawn?.b ?? m.area.b;
-        on = null;
+        stand = null;
         fallTo(x, was, now, m);
       } else if (x < 0 || !spotOk(x, m)) {
         // The page moved under it (a resize, a scroll): along an element it shifts over; on the ground it finds room.
-        if (on) { const [lo, hi] = range(m); x = Math.min(hi, Math.max(lo, x)); } else place(m);
+        if (stand) { const [lo, hi] = range(m); x = Math.min(hi, Math.max(lo, x)); } else place(m);
       } else if (!quiet && now >= next) {
         planMove(now, m);
         next = now + 2500 + Math.random() * 5000;
@@ -318,29 +335,41 @@ let homePetChanged: () => void = () => {};
     running = true;
     run();
   }
-  // Starts the pet whenever Home comes up; it stops itself when Home goes.
-  decorInterval(() => { if (!running && onHome()) kick(); }, 500, 2000);
-  addEventListener('beforeunload', () => { clearTimeout(timer); cancelAnimationFrame(raf); });
+  // Starts the pet whenever its page comes up; it stops itself when the page goes.
+  const stopWatch = decorInterval(() => { if (!running && shown()) kick(); }, 500, 2000);
 
-  homePetChanged = () => {
-    kind = appState.homePet === 'frog' ? 'frog' : 'crab';
-    if (phase !== 'drag') { phase = 'sit'; fallFrom = null; }
-    if (onHome()) kick();
+  const handle: PetHandle = {
+    swap() {
+      kind = appState.homePet === 'frog' ? 'frog' : 'crab';
+      if (phase !== 'drag') { phase = 'sit'; fallFrom = null; }
+      if (shown()) kick();
+    },
+    destroy() {
+      dead = true;
+      stopWatch();
+      clearTimeout(timer); cancelAnimationFrame(raf);
+      abort.abort();
+      canvas.remove();
+      livePets.delete(handle);
+    },
   };
+  livePets.add(handle);
+  if (shown()) kick();
+  if (!opts.draggable) return handle;
 
   /* ----- Picking it up and dropping it onto something ----- */
-  const local = (e: PointerEvent) => { const L = layout.getBoundingClientRect(); return { lx: e.clientX - L.left, ly: e.clientY - L.top }; };
+  const local = (e: PointerEvent) => { const L = host.getBoundingClientRect(); return { lx: e.clientX - L.left, ly: e.clientY - L.top }; };
   const overPet = (e: PointerEvent) => { const { lx, ly } = local(e); return !!drawn && lx >= drawn.l && lx <= drawn.r && ly >= drawn.t && ly <= drawn.b; };
   // The grab cursor shows over the pet (the canvas itself lets every click through).
-  layout.addEventListener('pointermove', e => {
+  host.addEventListener('pointermove', e => {
     if (phase === 'drag') return;
     document.documentElement.classList.toggle('pet-grab', overPet(e));
-  });
-  layout.addEventListener('pointerleave', () => { if (phase !== 'drag') document.documentElement.classList.remove('pet-grab'); });
-  layout.addEventListener('pointerdown', e => {
+  }, on);
+  host.addEventListener('pointerleave', () => { if (phase !== 'drag') document.documentElement.classList.remove('pet-grab'); }, on);
+  host.addEventListener('pointerdown', e => {
     if (e.button !== 0 || !overPet(e) || !drawn) return;
     e.preventDefault(); e.stopPropagation();
-    try { layout.setPointerCapture(e.pointerId); } catch { /* a pointer already gone: the drag ends on its own */ }
+    try { host.setPointerCapture(e.pointerId); } catch { /* a pointer already gone: the drag ends on its own */ }
     const { lx, ly } = local(e);
     grabDX = lx - drawn.l; grabDY = drawn.b - ly;
     dragX = drawn.l; dragFeet = drawn.b; dragPy = ly;
@@ -348,36 +377,35 @@ let homePetChanged: () => void = () => {};
     document.documentElement.classList.remove('pet-grab');
     document.documentElement.classList.add('pet-dragging');
     kick();
-  }, true);
+  }, { capture: true, signal: abort.signal });
   let dragFrame = 0;
-  layout.addEventListener('pointermove', e => {
+  host.addEventListener('pointermove', e => {
     if (phase !== 'drag') return;
     const { lx, ly } = local(e);
     dragX = lx - grabDX; dragFeet = ly + grabDY; dragPy = ly;
     if (!dragFrame) dragFrame = requestAnimationFrame(() => { dragFrame = 0; const now = performance.now(); draw(now, measure(now)); });
-  });
+  }, on);
   // Containers the pet can't stand on: dropped over one of these, it falls to the ground instead.
-  const BACKDROP = new Set<Element>([layout]);
-  const isBackdrop = (el: Element) => BACKDROP.has(el) || el.matches('.home-view, .home-welcome, .home-cols, .home-main, canvas');
+  const isBackdrop = (el: Element) => el === host || el.matches('canvas') || (!!opts.backdrop && el.matches(opts.backdrop));
   // Let go: onto the element under its feet, or (cancelled, or over empty space) down to the ground.
   function drop(cancel: boolean): void {
     if (phase !== 'drag') return;
     document.documentElement.classList.remove('pet-dragging');
     // Like gravity: the first element at or under the pointer, straight down from the pet's middle.
-    const L = layout.getBoundingClientRect();
+    const L = host.getBoundingClientRect();
     const fx = L.left + dragX + W / 2, bottom = Math.min(L.bottom, innerHeight);
     let target: HTMLElement | null = null;
     for (let fy = L.top + Math.min(dragPy, dragFeet); !cancel && !target && fy < bottom; fy += 6) {
       for (const el of document.elementsFromPoint(fx, fy)) {
-        if (!layout.contains(el) || isBackdrop(el)) continue;
+        if (!host.contains(el) || isBackdrop(el)) continue;
         // An icon's inner path stands for the icon's own box.
         const box = el instanceof HTMLElement ? el : el.closest<HTMLElement>('svg')?.parentElement ?? null;
-        if (!box || !layout.contains(box) || isBackdrop(box)) continue;
+        if (!box || !host.contains(box) || isBackdrop(box)) continue;
         const r = standRect(box); // beside a heading's words is still empty space: it falls on past
         if (r && fx >= r.left && fx <= r.right && fy >= r.top && fy <= r.bottom) { target = box; break; }
       }
     }
-    on = target;
+    stand = target;
     surfaceAt = -1;
     phase = 'sit';
     const now = performance.now();
@@ -385,7 +413,18 @@ let homePetChanged: () => void = () => {};
     next = now + 3000 + Math.random() * 4000;
     kick();
   }
-  layout.addEventListener('pointerup', () => drop(false));
-  layout.addEventListener('pointercancel', () => drop(true));
-  addEventListener('keydown', e => { if (e.key === 'Escape') drop(true); });
-})();
+  host.addEventListener('pointerup', () => drop(false), on);
+  host.addEventListener('pointercancel', () => drop(true), on);
+  addEventListener('keydown', e => { if (e.key === 'Escape') drop(true); }, on);
+  return handle;
+}
+
+// Home's pet: along the bottom of the start page, and it can be carried onto anything there.
+createPet($('#homeLayout'), {
+  className: 'home-pets',
+  draggable: true,
+  blocks: 'h2, h3, p, .home-link, .recent-list > *, .contrib-box, .contrib-years > *, .home-ask, .home-clone:not(.hidden)',
+  outside: () => [...document.querySelectorAll('.home-copyright')],
+  clip: () => $('#homeLayout').closest('.home-main')?.getBoundingClientRect() ?? null,
+  backdrop: '.home-view, .home-welcome, .home-cols, .home-main',
+});

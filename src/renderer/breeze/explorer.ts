@@ -307,16 +307,19 @@ function showDragGhost(e: DragEvent, html: string): void {
   }
   ghost.innerHTML = html;
   e.dataTransfer?.setDragImage(emptyDragImage, 0, 0);
+  // Measured once per drag: every dragover moves it, and a measure there forced a layout of the page each time.
+  const r = ghost.getBoundingClientRect();
+  ghostOffset = { x: Math.min(28, r.width / 2), y: r.height / 2 };
   moveDragGhost(e.clientX, e.clientY);
   ghost.classList.add('on');
 }
+let ghostOffset = { x: 28, y: 16 };
 const emptyDragImage = new Image();
 emptyDragImage.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 function moveDragGhost(x: number, y: number): void {
   const ghost = document.getElementById('breezeDragGhost');
   if (!ghost) return;
-  const r = ghost.getBoundingClientRect();
-  ghost.style.transform = `translate(${x - Math.min(28, r.width / 2)}px, ${y - r.height / 2}px)`;
+  ghost.style.transform = `translate(${x - ghostOffset.x}px, ${y - ghostOffset.y}px)`;
 }
 function hideDragGhost(): void {
   document.getElementById('breezeDragGhost')?.classList.remove('on');

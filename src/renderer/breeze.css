@@ -11138,6 +11138,23 @@ body.vibing .ide {
   pointer-events: none;
 }
 
+/* The board's lone new chat (boardwaves.ts): a field of ASCII dots that ripples where you click, and the pet. Both sit
+   behind the box's content: the box isolates, so z-index -1 lands over its background and under everything else. */
+.board-box.waves-on,
+.home-layout {
+  isolation: isolate;
+}
+
+.ascii-waves,
+.board-pet {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+}
+
 :root.pet-grab,
 :root.pet-grab * {
   cursor: grab !important;
