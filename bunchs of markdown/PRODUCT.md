@@ -60,7 +60,7 @@ These four points are equally weighted and should not be traded against each oth
 - Breeze's own agent loop (local models, Gemini, OpenRouter, DeepSeek API) is token-efficient (project map, ranged reads, snippet edits). For a local server it assumes a 4k-token context on Ollama and 8k elsewhere (`llmContext` in saved state overrides it).
 - DeepSeek CLI runs alone: it can't join a multi-agent prompt or the Agent Board, and it needs Node.js 24.9 or newer.
 - A renamed or moved project folder is recognised (`.breezecode/project.json`), so its chats, agent sessions and second brain follow it.
-- Discord Rich Presence. Small synthesized sounds for clicks, typing and agents. Auto-updates via electron-updater, which asks before downloading. API keys and sign-in tokens are encrypted with the OS keychain (Windows DPAPI, macOS Keychain, the Linux secret store); expiring GitHub tokens renew themselves.
+- Discord Rich Presence. Small synthesized sounds for clicks, typing and agents. Auto-updates via electron-updater: every launch checks, downloads a new version in the background and installs it silently when Breeze closes (or at once from the titlebar's "Restart now?"). API keys and sign-in tokens are encrypted with the OS keychain (Windows DPAPI, macOS Keychain, the Linux secret store); expiring GitHub tokens renew themselves.
 - The agents are optional: the editor, terminal, Git and preview all work without one.
 - Stack: Electron 44, TypeScript 7 (`src/renderer/breeze/*.ts`, one file per feature, plus `editcore.ts` and `codeview.ts` for the editor, compiled to JS), plain HTML/CSS, and a Rust document engine. Current version 0.8.4. Windows, macOS (Apple Silicon) and Linux (x64); no Intel Mac build yet.
 

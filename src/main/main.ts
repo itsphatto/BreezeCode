@@ -129,15 +129,18 @@ function configureAutoUpdater() {
   updater.autoDownload = false;
   updater.autoInstallOnAppQuit = true;
 
-  // The download runs in the background: its progress shows on the taskbar button, and if it fails
-  // (network, or a release whose latest.yml doesn't match its installer) the user is told instead of left waiting.
+  // The download runs in the background: its progress shows on the taskbar button. If a download the user
+  // started fails (network, or a release whose latest.yml doesn't match its installer) they are told instead of
+  // left waiting; the automatic one on launch fails quietly and leaves the Update button for a retry.
   let downloading = false;
+  let userStarted = false;
   updater.on('error', async (error: Error) => {
     // An unavailable release or network issue must not prevent the IDE opening.
     console.error('[updater] Update error:', error?.message || error);
     if (!downloading) return;
     downloading = false;
     win?.setProgressBar(-1);
+    if (!userStarted) return;
     const { response } = await dialog.showMessageBox(win!, {
       type: 'error',
       title: 'Update failed',
@@ -156,26 +159,35 @@ function configureAutoUpdater() {
     setUpdateState({ ...updateState, state: 'downloading', percent });
   });
 
-  // No dialog on launch: the titlebar shows an Update button (update:state) and the user starts it from there.
-  updater.on('update-available', info => setUpdateState({ state: 'available', version: info.version }));
-  // A finished download waits for the user: the button turns into "Restart now?" and installs on click
-  // (or on the next quit, via autoInstallOnAppQuit).
+  // Every launch checks, and a found update downloads on its own (no dialog): the titlebar button shows
+  // "Updating… n%". A failed automatic download falls back to the plain Update button.
+  updater.on('update-available', info => {
+    setUpdateState({ state: 'available', version: info.version });
+    startDownload(false);
+  });
+  // A finished download installs silently the next time Breeze closes (autoInstallOnAppQuit), so the next
+  // launch is the new version. The button turns into "Restart now?" for anyone who wants it straight away;
+  // Breeze never restarts on its own, so open work isn't lost mid-edit.
   updater.on('update-downloaded', info => {
     downloading = false;
     win?.setProgressBar(-1);
     setUpdateState({ state: 'ready', version: info.version });
   });
 
-  startUpdateDownload = () => {
-    if (updateState.state !== 'available') return;
+  const startDownload = (byUser: boolean) => {
+    if (updateState.state !== 'available' || downloading) return;
+    userStarted = byUser;
     downloading = true;
     win?.setProgressBar(2); // indeterminate until the first progress event
     setUpdateState({ ...updateState, state: 'downloading', percent: 0 });
     updater.downloadUpdate().catch(error => {
       logError('update download')(error);
+      downloading = false;
+      win?.setProgressBar(-1);
       setUpdateState({ ...updateState, state: 'available' });
     });
   };
+  startUpdateDownload = () => startDownload(true);
   // Silent (/S): the in-app button is the whole update, so no NSIS "Installing, please wait" window appears;
   // the installer swaps the files in the background and relaunches Breeze into the new version.
   installUpdate = () => {
