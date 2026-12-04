@@ -329,6 +329,9 @@ const power = new PowerService({ mode: loadState().powerMode, cpus: os.cpus().le
 // anyway, except under the power saver, where the system's choice stands. The switch can only be set before the app
 // is ready and the battery can only be read after, so a battery run is known from how the last run ended.
 if (!power.state().saver && loadState().powerSaverLast !== true) app.commandLine.appendSwitch('force-prefers-no-reduced-motion');
+// RAM: Chromium keeps a spare renderer process warm for the next page (tens of MB, always), and the back-forward
+// cache keeps whole pages alive after navigating away. Breeze opens few pages, so neither pays for itself.
+app.commandLine.appendSwitch('disable-features', 'SpareRendererForSitePerProcess,BackForwardCache');
 function applyPower(s: PowerState): void {
   if (loadState().powerSaverLast !== s.saver) saveState({ powerSaverLast: s.saver });
   if (win && !win.isDestroyed()) win.webContents.send('power:changed', s);

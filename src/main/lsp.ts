@@ -51,6 +51,7 @@ const LANGS: Record<string, [string, string]> = {
   ex: ['elixir', 'elixir'], exs: ['elixir', 'elixir'], hs: ['haskell', 'haskell'], r: ['r', 'r'], pl: ['perl', 'perl'], pm: ['perl', 'perl'],
   groovy: ['groovy', 'groovy'], gradle: ['groovy', 'groovy'],
 };
+const SERVER_IDLE_MS = 3 * 60_000; // LspManager.stopWhenUnused
 const langOf = (rel: string) => LANGS[path.extname(rel).slice(1).toLowerCase()] ?? null;
 
 // Programs to look for on the PATH, first found wins. `init` is sent as initializationOptions.
@@ -256,6 +257,8 @@ class LspManager {
   stopAll(): void {
     for (const c of this.clients.values()) c.then(cl => cl?.stop(), () => undefined);
     this.clients.clear();
+    for (const t of this.idle.values()) clearTimeout(t);
+    this.idle.clear();
     this.docs.clear();
     this.actions.clear();
   }
@@ -286,6 +289,7 @@ class LspManager {
     // Known before the server is up, so edits made meanwhile follow the open (they wait for the same server).
     const doc: Doc = { kind, lang, version: 1, text };
     this.docs.set(rel, doc);
+    clearTimeout(this.idle.get(kind)); this.idle.delete(kind);
     let c: Client | null;
     try { c = await this.client(kind); } catch (e) { this.docs.delete(rel); return { available: false, error: (e as Error).message }; }
     if (!c) { this.docs.delete(rel); return { available: false, install: installHint(kind) }; }
@@ -317,6 +321,23 @@ class LspManager {
     this.docs.delete(rel);
     const c = await this.client(doc.kind).catch(() => null);
     c?.notify('textDocument/didClose', { textDocument: { uri: this.uri(rel) } });
+    this.stopWhenUnused(doc.kind);
+  }
+  // A server with none of its files open is stopped after SERVER_IDLE_MS: language servers are often the biggest
+  // processes Breeze runs (hundreds of MB). Opening one of its files again starts it again (open → client).
+  idle = new Map<string, NodeJS.Timeout>();
+  private stopWhenUnused(kind: string): void {
+    clearTimeout(this.idle.get(kind));
+    if ([...this.docs.values()].some(d => d.kind === kind)) return;
+    const t = setTimeout(() => {
+      this.idle.delete(kind);
+      if (!this.clients.has(kind) || [...this.docs.values()].some(d => d.kind === kind)) return;
+      const c = this.clients.get(kind)!;
+      this.clients.delete(kind);
+      c.then(cl => cl?.stop(), () => undefined);
+    }, SERVER_IDLE_MS);
+    t.unref?.();
+    this.idle.set(kind, t);
   }
   /* ----- Problems: pushed by the server, or asked for after each change when it works that way ----- */
   notified(method: string, params: any): void {

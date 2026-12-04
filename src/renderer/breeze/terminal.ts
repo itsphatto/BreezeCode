@@ -632,10 +632,27 @@ function formatCommandSyntax(cmd: string): string {
 
 const cleanOut = (text: string) => text.replaceAll(ANSI, '').replaceAll(/\r(?!\n)/g, '');
 
+// Terminal scrollback: the oldest output goes once a pane holds this many chunks or this much text. One chunk can be
+// thousands of lines (a build log), so the chunk count alone let a pane grow to hundreds of MB.
+const TERM_MAX_NODES = 3000, TERM_MAX_CHARS = 1_000_000;
+const termNodeChars = new WeakMap<Node, number>(), termPaneChars = new WeakMap<Node, number>();
+function termKeep(pane: HTMLElement, el: HTMLElement): void {
+  const n = el.textContent?.length ?? 0;
+  termNodeChars.set(el, n);
+  let total = pane.childNodes.length === 1 ? n : (termPaneChars.get(pane) ?? 0) + n;
+  // The running count only grows (a progress bar's redrawn line or a clear removes nodes without telling it), so
+  // it's made exact before anything is dropped for it.
+  if (total > TERM_MAX_CHARS) { total = 0; for (const c of pane.childNodes) total += termNodeChars.get(c) ?? 0; }
+  while (pane.firstChild && pane.firstChild !== el && (pane.childNodes.length > TERM_MAX_NODES || total > TERM_MAX_CHARS)) {
+    total -= termNodeChars.get(pane.firstChild) ?? 0;
+    pane.firstChild.remove();
+  }
+  termPaneChars.set(pane, total);
+}
 function termAppend(el: HTMLElement, session: TermSession = activeTermSession): void {
   const pane = session?.paneEl || termOut;
   pane.appendChild(el);
-  while (pane.childNodes.length > 3000) pane.firstChild?.remove();
+  termKeep(pane, el);
   if (session === activeTermSession) scheduleTermScroll();
 }
 
@@ -1020,7 +1037,7 @@ class BoxTerminal {
   }
   private append(el: HTMLElement): void {
     this.out.appendChild(el);
-    while (this.out.childNodes.length > 3000) this.out.firstChild?.remove();
+    termKeep(this.out, el);
     cancelAnimationFrame(this.scrollRaf);
     this.scrollRaf = requestAnimationFrame(() => { const b = $('.board-term-body', this.root); b.scrollTop = b.scrollHeight; });
   }
