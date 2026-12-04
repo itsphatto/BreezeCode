@@ -11128,6 +11128,27 @@ body.vibing .ide {
   display: flex;
 }
 
+/* The pixel pet along the bottom of Home (homepets.ts). Clicks pass through the canvas; Home's own listeners pick the
+   pet up, so the grab cursors are set on the whole page while it is hovered or carried. */
+.home-pets {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+:root.pet-grab,
+:root.pet-grab * {
+  cursor: grab !important;
+}
+
+:root.pet-dragging,
+:root.pet-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
 /* The welcome in the middle of the page. */
 .home-layout {
   position: relative;

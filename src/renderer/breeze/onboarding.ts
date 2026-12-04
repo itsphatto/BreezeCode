@@ -8,11 +8,13 @@ interface AppState {
   superErrorAlert: boolean;
   // Remote Control (Settings → Agents): Claude Code chats are also open in the Claude app and on claude.ai.
   claudeRemote: boolean;
+  // Home pet (Settings → Miscellaneous): the little pixel critter along the bottom of Home (homepets.ts).
+  homePet: 'crab' | 'frog';
 }
 const savedApp = store.get<Partial<AppState>>('breeze.app', {});
 const appState: AppState = {
   onboarded: false, step: 0, name: null, termsAcceptedAt: null, user: null, agent: null, detect: null, vibeArmed: false, vibeSites: [], vibeSite: null,
-  discord: true, discordDetails: true, devMode: false, superErrorAlert: false, claudeRemote: true,
+  discord: true, discordDetails: true, devMode: false, superErrorAlert: false, claudeRemote: true, homePet: 'crab',
   ...savedApp,
 };
 // Breeze Space (and the Breeze Agent workspace before it) is gone: a save from then still names the one it was on.

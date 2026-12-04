@@ -1,0 +1,391 @@
+/* ================= Home: the pet ================= */
+// A little pixel pet, drawn in the contribution graph's rounded squares, lives along the bottom edge of Home: a crab
+// that scuttles sideways, or (Settings → Miscellaneous → Home pet) a frog that hops. On the ground it keeps off the
+// page's text and controls (the prompt box in a short window, say). It can be picked up with the mouse and dropped
+// onto anything on Home: it then stands on that element's top edge and wanders along it, with a puff of ASCII sand
+// where it lands. It sits still under reduced motion, rests while Home is off screen or the window isn't seen, and
+// under the power saver only moves (without animating) when the page changes under it.
+
+// Called when the setting changes (settings.ts); the pet below swaps itself in place.
+let homePetChanged: () => void = () => {};
+
+(() => {
+  const layout = $('#homeLayout');
+  const canvas = document.createElement('canvas');
+  canvas.className = 'home-pets';
+  canvas.setAttribute('aria-hidden', 'true');
+  layout.prepend(canvas);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  // Sprites, 16 cells wide, feet on the last row. Frog: K pupil, W eye, G body, L light, D dark, M mouth.
+  // Crab: R shell, O light shell, Q dark legs, with the frog's W and K for its eyes.
+  const COLORS: Record<string, string> = {
+    K: '#0d1117', W: '#e6edf3', G: '#26a641', L: '#39d353', D: '#006d32', M: '#0e4429',
+    R: '#e5534b', O: '#ff7b72', Q: '#a12b26',
+  };
+  const frogHead = (look: number, blink: boolean): string[] => {
+    const eye = look < 0 ? 'KWW' : look > 0 ? 'WWK' : 'WKW';
+    return [
+      '..LLL......LLL..',
+      blink ? '.LLLLL....LLLLL.' : '.LWWWL....LWWWL.',
+      blink ? '.LDDDLGGGGLDDDL.' : `.L${eye}LGGGGL${eye}L.`,
+      '.GLLLGGGGGGLLLG.',
+      'GGGGGGGGGGGGGGGG',
+      'GGMGGGGGGGGGGMGG',
+      'GGGMMMMMMMMMMGGG',
+    ];
+  };
+  const FROG = {
+    sit: ['.GGLLLLLLLLLLGG.', 'DGGLLLLLLLLLLGGD', 'DDGGLLLLLLLLGGDD', 'DDDGGGGGGGGGGDDD', '.DDDD......DDDD.'],
+    crouch: ['DGGLLLLLLLLLLGGD', 'DDDGGGGGGGGGGDDD', 'DDDDD......DDDDD'],
+    air: ['.GGLLLLLLLLLLGG.', '..GLLLLLLLLLLG..', '..GGLLLLLLLLGG..', '.DD.GGGGGGGG.DD.', 'DD..D......D..DD', 'D...DD....DD...D', '.....D....D.....'],
+  };
+  const crab = (snap: boolean, step: number): string[] => [
+    snap ? '.RRR........RRR.' : 'RR.R........R.RR',
+    'RRRR........RRRR',
+    '.RR..W....W..RR.',
+    '..R..K....K..R..',
+    '..RROOOOOOOORR..',
+    '...RRRRRRRRRR...',
+    '...QRRRRRRRRQ...',
+    '..Q.Q.Q..Q.Q.Q..',
+    step ? '..Q.Q.Q..Q.Q.Q..' : '.Q.Q.Q....Q.Q.Q.',
+  ];
+  const CELL = 6; // the grid pitch: each cell is a 5px rounded square with a 1px gap
+  const PAD = 12; // room kept between the pet and any text or control, on the ground
+  const W = 16 * CELL;
+  const SAND = ['#e3c48d', '#d2ab6a', '#c0975a', '#f0dcb0'];
+  const SAND_CHARS = ['.', ':', "'", '*', ',', '`'];
+
+  type Box = { l: number; t: number; r: number; b: number };
+  type Measure = { area: Box; blocks: Box[] };
+  type Phase = 'sit' | 'crouch' | 'air' | 'land' | 'walk' | 'drag';
+  type Grain = { x: number; y: number; vx: number; vy: number; ch: string; color: string; born: number; life: number };
+
+  let kind: 'crab' | 'frog' = appState.homePet === 'frog' ? 'frog' : 'crab';
+  const height = () => (kind === 'frog' ? 14 : 9) * CELL;
+  // Where the pet is: its left edge (layout pixels; -1 while it has no spot) and what it stands on (null: the ground).
+  let x = -1, on: HTMLElement | null = null;
+  let phase: Phase = 'sit', phaseEnd = 0, from = 0, to = 0, start = 0, dur = 0, arc = 0;
+  let fallFrom: number | null = null; // a drop's starting height; null for a hop along the same surface
+  let next = 0, look = 0, flashUntil = 0, nextFlash = 0;
+  let dragX = 0, dragFeet = 0, dragPy = 0, grabDX = 0, grabDY = 0; // dragPy: the pointer's height, in layout pixels
+  let drawn: Box | null = null; // where the pet was last drawn, for picking it up
+  let grains: Grain[] = [];
+
+  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const calm = () => still() || powerSaver();
+  // Visible on Home: Home's start page shown, and the window seen.
+  const onHome = () => !decorUnseen() && decorVisible(layout);
+
+  // The part of the layout on screen (Home scrolls in a short window), and the boxes the pet keeps off on the ground.
+  let measured: Measure | null = null, measuredAt = 0;
+  function measure(now: number, fresh = false): Measure {
+    if (measured && !fresh && now - measuredAt < 250) return measured;
+    const L = layout.getBoundingClientRect();
+    const main = layout.closest('.home-main')?.getBoundingClientRect() ?? L;
+    const blocks: Box[] = [];
+    const els = layout.querySelectorAll<HTMLElement>('h2, h3, p, .home-link, .recent-list > *, .contrib-box, .contrib-years > *, .home-ask, .home-clone:not(.hidden)');
+    for (const el of [...els, ...document.querySelectorAll<HTMLElement>('.home-copyright')]) {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height && el.checkVisibility()) blocks.push({ l: r.left - L.left - PAD, t: r.top - L.top - PAD, r: r.right - L.left + PAD, b: r.bottom - L.top + PAD });
+    }
+    const area = { l: Math.max(L.left, main.left) - L.left + 8, t: Math.max(L.top, main.top) - L.top + 6, r: Math.min(L.right, main.right) - L.left - 8, b: Math.min(L.bottom, main.bottom) - L.top - 8 };
+    measuredAt = now;
+    return measured = { area, blocks };
+  }
+  const hits = (a: Box, b: Box) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+  // What of an element the pet can stand on: a box you can see (a button, the prompt box) all of it; plain text only
+  // as wide as the words, since a heading's box runs on past them across the page. Null when there's nothing there.
+  function standRect(el: HTMLElement): DOMRect | null {
+    const cs = getComputedStyle(el);
+    const painted = el.matches('button, input, textarea, img, svg, canvas, video')
+      || !/rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor) || parseFloat(cs.borderTopWidth) > 0;
+    let r = el.getBoundingClientRect();
+    if (!painted) {
+      // An unstyled wrapper of other blocks (a header, a section) is no floor: it stands on what's inside instead.
+      if ([...el.children].some(c => !/^(inline|none|contents)/.test(getComputedStyle(c).display))) return null;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      r = range.getBoundingClientRect();
+    }
+    return r.width && r.height ? r : null;
+  }
+  // The element the pet stands on, in layout pixels, or null once it is gone, hidden or empty.
+  let surfaceAt = -1, surfaceBox: Box | null = null;
+  function surface(): Box | null {
+    if (!on) return null;
+    const now = performance.now();
+    if (now - surfaceAt < 100) return surfaceBox;
+    surfaceAt = now;
+    const r = on.isConnected && layout.contains(on) && on.checkVisibility() ? standRect(on) : null;
+    const L = layout.getBoundingClientRect();
+    return surfaceBox = r ? { l: r.left - L.left, t: r.top - L.top, r: r.right - L.left, b: r.bottom - L.top } : null;
+  }
+  const feetY = (m: Measure) => surface()?.t ?? m.area.b;
+  // Where the pet's left edge may go: the ground's width, or along the element with its middle over it.
+  function range(m: Measure): [number, number] {
+    const s = surface();
+    if (!s) return [m.area.l, m.area.r - W];
+    const lo = Math.max(m.area.l, s.l - W / 2 + 4), hi = Math.min(m.area.r - W, s.r - W / 2 - 4);
+    return lo <= hi ? [lo, hi] : [(s.l + s.r - W) / 2, (s.l + s.r - W) / 2];
+  }
+  const boxAt = (px: number, feet: number, lift = 0): Box => ({ l: px, t: feet - height() - lift, r: px + W, b: feet - lift });
+  // A spot is fine anywhere along an element; on the ground it must also keep off the page's content.
+  function spotOk(px: number, m: Measure): boolean {
+    const [lo, hi] = range(m);
+    if (px < lo - .5 || px > hi + .5) return false;
+    return !!on || !m.blocks.some(k => hits(boxAt(px, m.area.b), k));
+  }
+  const liftAt = (a: number, t: number) => 4 * a * t * (1 - t);
+
+  // A move along what it stands on: a hop for the frog (its arc clears the page too), a scuttle for the crab.
+  function planMove(now: number, m: Measure): void {
+    const [lo, hi] = range(m);
+    if (hi - lo < 20) return;
+    for (let i = 0; i < 40; i++) {
+      const dir = Math.random() < .5 ? -1 : 1;
+      const dist = Math.min(hi - lo, kind === 'frog' ? 60 + Math.random() * 200 : 40 + Math.random() * 230);
+      const dest = Math.round(x + dir * dist);
+      if (!spotOk(dest, m)) continue;
+      const a = kind === 'frog' ? 26 + dist * .22 : 0;
+      let ok = true;
+      for (let s = 1; s < 16 && ok; s++) {
+        const t = s / 16, b = boxAt(x + (dest - x) * t, feetY(m), liftAt(a, t));
+        ok = b.t >= m.area.t && (!!on || !m.blocks.some(k => hits(b, k)));
+      }
+      if (!ok) continue;
+      from = x; to = dest; arc = a; look = dir; fallFrom = null;
+      if (kind === 'frog') { phase = 'crouch'; phaseEnd = now + 160; dur = 380 + dist * 1.1; }
+      else { phase = 'walk'; start = now; dur = dist / 45 * 1000; phaseEnd = now + dur; }
+      return;
+    }
+  }
+  // A clear spot anywhere along the ground, for the first visit or when the page grew under the pet.
+  function place(m: Measure): void {
+    on = null;
+    x = -1;
+    const [lo, hi] = range(m);
+    for (let i = 0; i < 200; i++) {
+      const px = Math.round(lo + Math.random() * (hi - lo));
+      if (spotOk(px, m)) { x = px; return; }
+    }
+  }
+  // Falls (or settles) from `fromFeet` onto what it now stands on, at left edge `px`.
+  function fallTo(px: number, fromFeet: number, now: number, m: Measure): void {
+    const [lo, hi] = range(m);
+    from = Math.round(px);
+    x = to = Math.round(Math.min(hi, Math.max(lo, px)));
+    if (calm()) { phase = 'sit'; puff(now, m); return; }
+    fallFrom = fromFeet; arc = 0;
+    phase = 'air'; start = now;
+    dur = Math.max(120, Math.sqrt(Math.abs(feetY(m) - fromFeet)) * 32);
+    phaseEnd = now + dur;
+  }
+  // A puff of ASCII sand where the pet's feet land: grains fly out both ways and fall back, fading.
+  function puff(now: number, m: Measure): void {
+    if (still()) return;
+    const cx = x + W / 2, gy = feetY(m);
+    for (let i = 0; i < 22; i++) {
+      const side = i % 2 ? 1 : -1;
+      grains.push({
+        x: cx + side * (Math.random() * W * .45), y: gy - 2,
+        vx: side * (.4 + Math.random() * 1.8), vy: -(.8 + Math.random() * 2.2),
+        ch: SAND_CHARS[Math.floor(Math.random() * SAND_CHARS.length)], color: SAND[Math.floor(Math.random() * SAND.length)],
+        born: now, life: 500 + Math.random() * 450,
+      });
+    }
+  }
+
+  // Where the pet is now: its left edge, feet and height off them.
+  function pose(now: number, m: Measure): { px: number; feet: number; lift: number } {
+    if (phase === 'drag') return { px: dragX, feet: dragFeet, lift: 0 };
+    if (phase === 'walk') return { px: from + (to - from) * Math.min(1, (now - start) / dur), feet: feetY(m), lift: 0 };
+    if (phase === 'air') {
+      const t = Math.min(1, (now - start) / dur), y1 = feetY(m);
+      const feet = fallFrom === null ? y1 : fallFrom + (y1 - fallFrom) * t * t;
+      return { px: from + (to - from) * t, feet, lift: liftAt(arc, t) };
+    }
+    return { px: x, feet: feetY(m), lift: 0 };
+  }
+  function paint(rows: string[], left: number, bottom: number): void {
+    const top = Math.round(bottom) - rows.length * CELL;
+    left = Math.round(left);
+    for (const [key, color] of Object.entries(COLORS)) {
+      let any = false;
+      ctx!.beginPath();
+      rows.forEach((row, r) => {
+        for (let c = 0; c < row.length; c++) if (row[c] === key) { any = true; ctx!.roundRect(left + c * CELL, top + r * CELL, CELL - 1, CELL - 1, 1.2); }
+      });
+      if (any) { ctx!.fillStyle = color; ctx!.fill(); }
+    }
+  }
+  function draw(now: number, m: Measure): void {
+    ctx!.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+    drawn = null;
+    if (x < 0 && phase !== 'drag') return;
+    const { px, feet, lift } = pose(now, m);
+    if (phase === 'air' && arc > 0) {
+      // The shadow stays on the ground under the frog, smaller the higher it flies.
+      ctx!.fillStyle = 'rgba(0, 0, 0, .28)';
+      ctx!.beginPath(); ctx!.ellipse(px + W / 2, feet - 2, W * .38 * (1 - lift / (arc * 2 + 1)), 4, 0, 0, Math.PI * 2); ctx!.fill();
+    }
+    let rows: string[];
+    if (kind === 'frog') {
+      const body = phase === 'crouch' || phase === 'land' ? FROG.crouch : phase === 'air' || phase === 'drag' ? FROG.air : FROG.sit;
+      rows = [...frogHead(look, now < flashUntil), ...body];
+    } else {
+      // Picked up, it waves its legs and snaps its claws.
+      const step = phase === 'drag' ? Math.floor(now / 90) % 2 : phase === 'walk' ? Math.floor((now - start) / 110) % 2 : phase === 'air' ? 1 : 0;
+      rows = crab(now < flashUntil || (phase === 'drag' && Math.floor(now / 180) % 2 === 0), step);
+    }
+    const left = kind === 'crab' && phase === 'walk' ? Math.round(px / 2) * 2 : px;
+    paint(rows, left, feet - lift);
+    drawn = { l: left, t: feet - lift - rows.length * CELL, r: left + W, b: feet - lift };
+    // The sand: ASCII grains in a small monospace face.
+    if (grains.length) {
+      ctx!.font = 'bold 11px ui-monospace, Consolas, monospace';
+      ctx!.textAlign = 'center';
+      grains = grains.filter(g => {
+        const age = now - g.born;
+        if (age >= g.life) return false;
+        const k = age / 16.7;
+        ctx!.globalAlpha = 1 - age / g.life;
+        ctx!.fillStyle = g.color;
+        ctx!.fillText(g.ch, g.x + g.vx * k, g.y + g.vy * k + .05 * k * k);
+        return true;
+      });
+      ctx!.globalAlpha = 1;
+    }
+  }
+
+  let timer: TimeoutId | undefined, raf = 0, running = false, cw = 0, ch = 0;
+  function fit(): void {
+    const dpr = devicePixelRatio || 1;
+    if (canvas.clientWidth === cw && canvas.clientHeight === ch && canvas.width === Math.round(cw * dpr)) return;
+    cw = canvas.clientWidth; ch = canvas.clientHeight;
+    canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
+    ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function run(): void {
+    timer = undefined; raf = 0;
+    if (!onHome()) { running = false; return; }
+    fit();
+    const now = performance.now();
+    const m = measure(now);
+    const quiet = calm();
+    if (phase === 'sit') {
+      // What it stands on may have gone (the clone bar closed, a list redrawn): it drops to the ground.
+      if (on && !surface()) {
+        const was = x < 0 ? m.area.b : drawn?.b ?? m.area.b;
+        on = null;
+        fallTo(x, was, now, m);
+      } else if (x < 0 || !spotOk(x, m)) {
+        // The page moved under it (a resize, a scroll): along an element it shifts over; on the ground it finds room.
+        if (on) { const [lo, hi] = range(m); x = Math.min(hi, Math.max(lo, x)); } else place(m);
+      } else if (!quiet && now >= next) {
+        planMove(now, m);
+        next = now + 2500 + Math.random() * 5000;
+      }
+    }
+    if (phase !== 'sit' && phase !== 'drag' && now >= phaseEnd) {
+      if (phase === 'crouch') { phase = 'air'; start = now; phaseEnd = now + dur; }
+      else if (phase === 'air') {
+        x = to;
+        if (fallFrom !== null) puff(now, m);
+        fallFrom = null;
+        phase = kind === 'frog' ? 'land' : 'sit'; phaseEnd = now + 120;
+      } else { if (phase === 'walk') x = to; phase = 'sit'; }
+    }
+    if (phase === 'sit' && !quiet && now >= nextFlash) {
+      flashUntil = now + (kind === 'frog' ? 140 : 260);
+      nextFlash = now + 2000 + Math.random() * 4500;
+      if (kind === 'frog' && Math.random() < .4) look = Math.floor(Math.random() * 3) - 1;
+    }
+    draw(now, m);
+    if (phase === 'drag') return; // the pointer drives it until it is let go
+    if (quiet && !grains.length) { running = false; return; } // the watcher below checks the spot now and then
+    if (phase === 'air' || grains.length) { raf = requestAnimationFrame(run); return; }
+    if (phase === 'walk') { timer = setTimeout(run, 55); return; } // the crab steps in pixel-art time
+    const wake = Math.min(phase === 'sit' ? Math.min(next, nextFlash) : phaseEnd, now < flashUntil ? flashUntil : Infinity);
+    timer = setTimeout(run, Math.max(16, Math.min(1000, wake - now)));
+  }
+  // Runs the pet now, whatever it was waiting on.
+  function kick(): void {
+    clearTimeout(timer); cancelAnimationFrame(raf);
+    running = true;
+    run();
+  }
+  // Starts the pet whenever Home comes up; it stops itself when Home goes.
+  decorInterval(() => { if (!running && onHome()) kick(); }, 500, 2000);
+  addEventListener('beforeunload', () => { clearTimeout(timer); cancelAnimationFrame(raf); });
+
+  homePetChanged = () => {
+    kind = appState.homePet === 'frog' ? 'frog' : 'crab';
+    if (phase !== 'drag') { phase = 'sit'; fallFrom = null; }
+    if (onHome()) kick();
+  };
+
+  /* ----- Picking it up and dropping it onto something ----- */
+  const local = (e: PointerEvent) => { const L = layout.getBoundingClientRect(); return { lx: e.clientX - L.left, ly: e.clientY - L.top }; };
+  const overPet = (e: PointerEvent) => { const { lx, ly } = local(e); return !!drawn && lx >= drawn.l && lx <= drawn.r && ly >= drawn.t && ly <= drawn.b; };
+  // The grab cursor shows over the pet (the canvas itself lets every click through).
+  layout.addEventListener('pointermove', e => {
+    if (phase === 'drag') return;
+    document.documentElement.classList.toggle('pet-grab', overPet(e));
+  });
+  layout.addEventListener('pointerleave', () => { if (phase !== 'drag') document.documentElement.classList.remove('pet-grab'); });
+  layout.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !overPet(e) || !drawn) return;
+    e.preventDefault(); e.stopPropagation();
+    try { layout.setPointerCapture(e.pointerId); } catch { /* a pointer already gone: the drag ends on its own */ }
+    const { lx, ly } = local(e);
+    grabDX = lx - drawn.l; grabDY = drawn.b - ly;
+    dragX = drawn.l; dragFeet = drawn.b; dragPy = ly;
+    phase = 'drag'; fallFrom = null;
+    document.documentElement.classList.remove('pet-grab');
+    document.documentElement.classList.add('pet-dragging');
+    kick();
+  }, true);
+  let dragFrame = 0;
+  layout.addEventListener('pointermove', e => {
+    if (phase !== 'drag') return;
+    const { lx, ly } = local(e);
+    dragX = lx - grabDX; dragFeet = ly + grabDY; dragPy = ly;
+    if (!dragFrame) dragFrame = requestAnimationFrame(() => { dragFrame = 0; const now = performance.now(); draw(now, measure(now)); });
+  });
+  // Containers the pet can't stand on: dropped over one of these, it falls to the ground instead.
+  const BACKDROP = new Set<Element>([layout]);
+  const isBackdrop = (el: Element) => BACKDROP.has(el) || el.matches('.home-view, .home-welcome, .home-cols, .home-main, canvas');
+  // Let go: onto the element under its feet, or (cancelled, or over empty space) down to the ground.
+  function drop(cancel: boolean): void {
+    if (phase !== 'drag') return;
+    document.documentElement.classList.remove('pet-dragging');
+    // Like gravity: the first element at or under the pointer, straight down from the pet's middle.
+    const L = layout.getBoundingClientRect();
+    const fx = L.left + dragX + W / 2, bottom = Math.min(L.bottom, innerHeight);
+    let target: HTMLElement | null = null;
+    for (let fy = L.top + Math.min(dragPy, dragFeet); !cancel && !target && fy < bottom; fy += 6) {
+      for (const el of document.elementsFromPoint(fx, fy)) {
+        if (!layout.contains(el) || isBackdrop(el)) continue;
+        // An icon's inner path stands for the icon's own box.
+        const box = el instanceof HTMLElement ? el : el.closest<HTMLElement>('svg')?.parentElement ?? null;
+        if (!box || !layout.contains(box) || isBackdrop(box)) continue;
+        const r = standRect(box); // beside a heading's words is still empty space: it falls on past
+        if (r && fx >= r.left && fx <= r.right && fy >= r.top && fy <= r.bottom) { target = box; break; }
+      }
+    }
+    on = target;
+    surfaceAt = -1;
+    phase = 'sit';
+    const now = performance.now();
+    fallTo(dragX, dragFeet, now, measure(now, true)); // measured fresh: the drag may have scrolled things
+    next = now + 3000 + Math.random() * 4000;
+    kick();
+  }
+  layout.addEventListener('pointerup', () => drop(false));
+  layout.addEventListener('pointercancel', () => drop(true));
+  addEventListener('keydown', e => { if (e.key === 'Escape') drop(true); });
+})();
