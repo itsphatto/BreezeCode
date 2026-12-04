@@ -600,9 +600,9 @@ function watchHangs(w: BrowserWindow): void {
       asked = null;
       if (!since || w.isDestroyed()) return;
       const { response } = await dialog.showMessageBox(w, {
-        type: 'warning', buttons: ['Wait', 'Reload window'], defaultId: 1, cancelId: 0, noLink: true,
+        type: 'warning', buttons: ['Wait', 'Reload window'], defaultId: 0, cancelId: 0, noLink: true,
         title: 'Breeze Code', message: 'Breeze Code is not responding.',
-        detail: `What it was doing is saved in ${HANG_LOG()}. Reloading keeps running chats.`,
+        detail: `What it was doing is saved in ${HANG_LOG()}. Reloading keeps running chats, but unsaved edits may be lost.`,
       });
       if (response === 1 && since && !w.isDestroyed()) { hangLog('RELOAD by user'); w.webContents.forcefullyCrashRenderer(); }
     }, 10_000);
