@@ -568,10 +568,61 @@ function createWindow() {
     lastCrash = Date.now();
     win?.webContents.reload();
   });
+  watchHangs(win);
   // Terminal windows belong to this one: they close with it.
   // With the agentic-tasks tray up, closing hides the window: schedules and triggers keep running.
   win.on('close', e => { hideToTray(e); });
   win.on('closed', () => { win = null; vibeView = null; splash?.destroy(); stopWatching(); stopLiveServer(); killAllTerms(); for (const t of termWins.values()) t.win.close(); });
+}
+
+// A frozen page (long-running JavaScript) writes what it was doing to hang.log in the user data folder: when it
+// froze, the JavaScript call stack at that moment, and the renderer's memory. After 10 seconds it asks whether to
+// wait or reload; a reload crashes the stuck renderer, and render-process-gone above brings the page back, with
+// chats still running in main reattaching to it.
+const HANG_LOG = () => path.join(app.getPath('userData'), 'hang.log');
+const hangLog = (line: string) => fs.appendFile(HANG_LOG(), `${new Date().toISOString()} ${line}\n`, () => {});
+function watchHangs(w: BrowserWindow): void {
+  let since = 0;
+  let asked: ReturnType<typeof setTimeout> | null = null;
+  w.webContents.on('unresponsive', async () => {
+    if (since) return;
+    since = Date.now();
+    const pid = w.webContents.getOSProcessId();
+    const mem = app.getAppMetrics().find(m => m.pid === pid)?.memory;
+    hangLog(`UNRESPONSIVE pid=${pid} workingSetMB=${mem ? Math.round(mem.workingSetSize / 1024) : '?'} url=${w.webContents.getURL()}`);
+    // Resolves only once JavaScript is running in the frame; a timeout keeps a stuck promise from holding anything.
+    const stack = await Promise.race([
+      w.webContents.mainFrame.collectJavaScriptCallStack().catch(e => `stack error: ${e?.message ?? e}`),
+      new Promise<string>(r => setTimeout(() => r('stack: timed out'), 5000)),
+    ]);
+    hangLog(`STACK\n${stack ?? 'stack: unavailable (no Document-Policy include-js-call-stacks-in-crash-reports)'}`);
+    asked = setTimeout(async () => {
+      asked = null;
+      if (!since || w.isDestroyed()) return;
+      const { response } = await dialog.showMessageBox(w, {
+        type: 'warning', buttons: ['Wait', 'Reload window'], defaultId: 1, cancelId: 0, noLink: true,
+        title: 'Breeze Code', message: 'Breeze Code is not responding.',
+        detail: `What it was doing is saved in ${HANG_LOG()}. Reloading keeps running chats.`,
+      });
+      if (response === 1 && since && !w.isDestroyed()) { hangLog('RELOAD by user'); w.webContents.forcefullyCrashRenderer(); }
+    }, 10_000);
+  });
+  w.webContents.on('responsive', () => {
+    if (!since) return;
+    hangLog(`RESPONSIVE after ${((Date.now() - since) / 1000).toFixed(1)}s`);
+    since = 0;
+    if (asked) { clearTimeout(asked); asked = null; }
+  });
+  w.webContents.on('render-process-gone', () => { since = 0; if (asked) { clearTimeout(asked); asked = null; } });
+}
+// collectJavaScriptCallStack only works on pages that opt in with this Document-Policy header.
+// Best effort: without it the log still has the time and memory, only not the stack.
+function allowHangStacks(): void {
+  try {
+    session.defaultSession.webRequest.onHeadersReceived({ urls: ['file:///*'] }, (d, cb) => {
+      cb({ responseHeaders: { ...d.responseHeaders, 'Document-Policy': ['include-js-call-stacks-in-crash-reports'] } });
+    });
+  } catch (e) { logError('hang stacks')(e); }
 }
 
 // Windows draws the taskbar button from the app's user model id, which in development is electron.exe, so the
@@ -611,6 +662,7 @@ async function startApp() {
   if (isWin) app.setAppUserModelId(app.isPackaged ? 'com.breeze.ide' : process.execPath);
   power.watch(powerMonitor); // on-battery / on-ac reach the page live
   applyPower(power.state());
+  allowHangStacks();
   createWindow();
   try { await getTools(); } catch (e) { logError('toolchains')(e); }
   app.on('activate', () => {
