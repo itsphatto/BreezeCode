@@ -23468,6 +23468,20 @@ body > .board-preview.full {
   }
 }
 
+/* ================= One edge for everything =================
+   Every surface wears the Agent board prompt's edge: a 10% hairline (--line) and a soft, wide shadow under it.
+   Focus darkens the line (--line-hi) and deepens the shadow a little. */
+:root {
+  --edge-shadow: 0 .25rem 1.25rem rgba(0, 0, 0, .25);
+  --edge-shadow-focus: 0 .25rem 1.25rem rgba(0, 0, 0, .32);
+}
+:root[data-theme="light"] {
+  --edge-shadow: 0 .25rem 1.25rem rgba(0, 0, 0, .035), 0 0 0 .5px rgba(0, 0, 0, .02);
+  --edge-shadow-focus: 0 .25rem 1.25rem rgba(0, 0, 0, .06), 0 0 0 .5px rgba(0, 0, 0, .03);
+}
+:is(.composer-box, .board-box, .card, .menu, .toast, .input, .select) { box-shadow: var(--edge-shadow); }
+:is(.composer-box, .input, .select):focus-within { border-color: var(--line-hi); }
+
 /* ================= Power saver =================
    <html data-power="saver"> (power.ts): on battery, on low-end hardware, or as Settings → General → Performance says.
    Everything here is scoped to that attribute, so a plugged-in machine draws exactly as before.
@@ -23516,18 +23530,3 @@ body > .board-preview.full {
 :root[data-power="saver"] .cmd-body {
   transition-duration: 1ms !important;
 }
-
-
-/* ================= One edge for everything =================
-   Every surface wears the Agent board prompt's edge: a 10% hairline (--line) and a soft, wide shadow under it.
-   Focus darkens the line (--line-hi) and deepens the shadow a little. */
-:root {
-  --edge-shadow: 0 .25rem 1.25rem rgba(0, 0, 0, .25);
-  --edge-shadow-focus: 0 .25rem 1.25rem rgba(0, 0, 0, .32);
-}
-:root[data-theme="light"] {
-  --edge-shadow: 0 .25rem 1.25rem rgba(0, 0, 0, .035), 0 0 0 .5px rgba(0, 0, 0, .02);
-  --edge-shadow-focus: 0 .25rem 1.25rem rgba(0, 0, 0, .06), 0 0 0 .5px rgba(0, 0, 0, .03);
-}
-:is(.composer-box, .board-box, .card, .menu, .toast, .input, .select) { box-shadow: var(--edge-shadow); }
-:is(.composer-box, .input, .select):focus-within { border-color: var(--line-hi); }

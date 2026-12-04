@@ -227,7 +227,10 @@ addEventListener('sashdragend', fitTabs);
 // A squeezed tab name is clipped with a fade rather than an ellipsis: an ellipsis drops whole letters, leaving a gap
 // before the extension that jumps about as the strip is resized. Only names that don't fit get the fade.
 function markCutTabNames(): void {
-  for (const b of $$<HTMLElement>('#tabs .tab .nm-base')) b.classList.toggle('cut', b.scrollWidth > b.clientWidth + 0.5);
+  // Every width is read before any class changes: toggling between reads forced a fresh layout per tab.
+  const names = $$<HTMLElement>('#tabs .tab .nm-base');
+  const cut = names.map(b => b.scrollWidth > b.clientWidth + 0.5);
+  names.forEach((b, i) => b.classList.toggle('cut', cut[i]));
 }
 // The blue line under the open tab is one element that glides from the last tab to the new one.
 // Tabs are re-rendered, so the line restarts from where it was drawn last and then moves.

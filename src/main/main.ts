@@ -299,11 +299,23 @@ app.whenReady().then(() => {
 const statePath = () => path.join(app.getPath('userData'), 'breeze-state.json');
 // What breeze-state.json keeps between runs. Other keys (window and sign-in settings) live beside these.
 interface AppState { lastRoot: string | null; recent: string[]; recentAt?: Record<string, number | null>; [key: string]: any }
+// Read from disk once, then kept in memory: it was read and parsed on each of dozens of calls. Only this process writes
+// it (saveState updates the copy too). Callers get their own copy, so changing what they got never changes the cache.
+let stateCache: AppState | null = null;
 function loadState(): AppState {
-  try { return JSON.parse(fs.readFileSync(statePath(), 'utf8')); } catch { return { lastRoot: null, recent: [] }; }
+  if (!stateCache) {
+    let read: unknown = null;
+    try { read = JSON.parse(fs.readFileSync(statePath(), 'utf8')); } catch (e) {
+      // A file locked for a moment (a virus scan) isn't cached as empty: it's read again next time.
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT' && !(e instanceof SyntaxError)) return { lastRoot: null, recent: [] };
+    }
+    stateCache = read && typeof read === 'object' ? (read as AppState) : { lastRoot: null, recent: [] };
+  }
+  return structuredClone(stateCache);
 }
 function saveState(patch: Record<string, unknown>) {
   const s = { ...loadState(), ...patch };
+  stateCache = structuredClone(s);
   try { fs.writeFileSync(statePath(), JSON.stringify(s, null, 2)); } catch { /* best effort */ }
   return s;
 }
