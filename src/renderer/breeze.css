@@ -7205,7 +7205,6 @@ button.t-row:focus-visible {
 
 .composer {
   padding: 10px;
-  border-top: 1px solid var(--line);
 }
 
 .composer-box {

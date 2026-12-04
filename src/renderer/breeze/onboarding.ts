@@ -12,7 +12,7 @@ interface AppState {
 const savedApp = store.get<Partial<AppState>>('breeze.app', {});
 const appState: AppState = {
   onboarded: false, step: 0, name: null, termsAcceptedAt: null, user: null, agent: null, detect: null, vibeArmed: false, vibeSites: [], vibeSite: null,
-  discord: false, discordDetails: true, devMode: false, superErrorAlert: false, claudeRemote: true,
+  discord: true, discordDetails: true, devMode: false, superErrorAlert: false, claudeRemote: true,
   ...savedApp,
 };
 // Breeze Space (and the Breeze Agent workspace before it) is gone: a save from then still names the one it was on.
