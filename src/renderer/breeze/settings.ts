@@ -1,6 +1,6 @@
 /* ================= Settings ================= */
 // One pop-up for everything: the gear opens it (in the IDE and on Home) and turns while it is open.
-type SettingsTab = 'general' | 'appearance' | 'controls' | 'agents' | 'ssh' | 'misc' | 'discord' | 'help' | 'dev';
+type SettingsTab = 'general' | 'appearance' | 'controls' | 'agents' | 'ssh' | 'wellbeing' | 'misc' | 'discord' | 'help' | 'dev';
 // The controller Discord puts beside a game's elapsed time (Lucide's gamepad-2), for the Discord tab's preview.
 // The same language art main.js hands Discord, so the preview shows what friends see.
 const DC_ICON_URL = 'https://raw.githubusercontent.com/leonardssh/vscord/main/assets/icons/';
@@ -13,6 +13,7 @@ const SETTINGS_TABS: [SettingsTab, string, string][] = [
   ['ssh', 'SSH', 'globe'],
   ['discord', 'Discord', 'discord'],
   ['help', 'Help & About', 'info'],
+  ['wellbeing', 'Wellbeing', 'timer'],
   ['misc', 'Miscellaneous', 'more'],
   ['dev', 'Developer', 'code'],
 ];
@@ -1075,6 +1076,7 @@ function settingsBody(tab: SettingsTab): string {
         ${agents.some(a => a.found) ? `<h5>Usage</h5><div class="usage-list" id="sUsage">${usageHtml(usageAgents())}</div>` : ''}`;
     }
     case 'ssh': return sshSettingsHtml();
+    case 'wellbeing': return wellbeingSettingsHtml();
     case 'misc': return `<h4>Miscellaneous</h4>
       <h5>Vibe Code Mode</h5>
       ${settingRow('Vibe Code Mode', 'Play your feed while agents work.', switchHtml('sVibe', appState.vibeArmed, 'Vibe Code Mode'))}
@@ -1207,7 +1209,7 @@ document.addEventListener('pointerdown', e => {
 const SETTINGS_GROUPS: [string, SettingsTab[]][] = [
   ['', ['general', 'appearance', 'controls', 'agents']],
   ['Remote', ['ssh']],
-  ['Apps', ['discord', 'misc']],
+  ['Apps', ['discord', 'wellbeing', 'misc']],
   ['Support', ['help', 'dev']],
 ];
 let settingsQuery = '';
@@ -1685,6 +1687,12 @@ function bindSettings(m: HTMLElement, slide = false): void {
   }
   if (settingsTab === 'agents' || settingsTab === 'help') autoRescan();
   if (settingsTab === 'help') bindToolButtons(pane);
+  // Wellbeing
+  on('sWbToggle', () => { if (wb.on) wbStop(); else wbStart(); refreshSettings(); });
+  seg('sWbPresets', v => { wbSetMinutes(Number(v)); refreshSettings(); });
+  seg('sWbMode', v => { wbSetRepeat(v === 'repeat'); refreshSettings(); });
+  const wbMin = $<HTMLInputElement>('#sWbMin', pane);
+  if (wbMin) wbMin.onchange = () => { wbSetMinutes(Number(wbMin.value)); refreshSettings(); };
   // Vibe
   // Turns on without a feed (it plays nothing until one is connected): the feeds are locked while it's off.
   on('sVibe', () => setVibeArmed(!appState.vibeArmed));
