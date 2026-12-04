@@ -12,7 +12,7 @@ interface WebviewEl extends HTMLElement {
   src: string;
   canGoBack(): boolean; canGoForward(): boolean;
   goBack(): void; goForward(): void; reload(): void; stop(): void;
-  getURL(): string; loadURL(url: string): Promise<void>;
+  getURL(): string; loadURL(url: string): Promise<void>; isCurrentlyAudible(): boolean;
 }
 interface BrowserTab {
   id: number;
@@ -315,8 +315,10 @@ class BoxBrowser {
   }
   // Drops webviews out of sight for DISCARD_AFTER_MS (BrowserTab.unseenAt); show() makes them again.
   private discardIdle(now = Date.now()): void {
+    if (!this.root.isConnected) { clearInterval(this.discardTimer); return; } // its box went without dispose()
     for (const t of this.tabs) {
       if (!t.web || t.unseenAt == null || now - t.unseenAt < DISCARD_AFTER_MS) continue;
+      if (this.safe(() => t.web!.isCurrentlyAudible(), false)) continue; // still playing music or a video
       const url = this.safe(() => t.web!.getURL(), '');
       if (url && url !== 'about:blank') t.lastUrl = url;
       t.web.remove();
