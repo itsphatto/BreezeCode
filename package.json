@@ -81,6 +81,7 @@
     },
     "nsis": {
       "artifactName": "Breeze-Code-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": true,
       "include": "build/installer.nsh"
     },
     "extraResources": [
