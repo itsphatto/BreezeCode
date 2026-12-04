@@ -12,7 +12,7 @@ interface Composer {
   agent?: () => string | null | undefined;   // the agent it sends to, whose plan usage the meter shows; the chosen agent by default
   folder?: () => string | null;              // the folder it sends to; the open project by default
   attach: (files: File[]) => void;
-  skills?: boolean;                          // "/skill" works here (not on Home, which hands the text to the panel)
+  skills?: boolean;                          // the "+" menu offers "/" skills (default on)
   send?: () => Promise<void>;                // sends what is in the prompt (a queued message goes out through it)
   tab?: () => AgentTabState | undefined;     // the chat it sends to; the surface's active tab by default
 }

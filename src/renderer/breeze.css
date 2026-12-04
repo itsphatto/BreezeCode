@@ -11479,6 +11479,215 @@ body.vibing .ide {
   border-top: 1px solid var(--line);
 }
 
+/* Summary tab: every agent together. A big count with a bar a day (a piece per provider), each provider's share, the totals. */
+.agent-dash {
+  --ak-claude: #e07a52;
+  --ak-codex: #8d8d96;
+  --ak-n0: #5b6dff;
+  --ak-n1: #a466ff;
+  --ak-n2: #3fb68b;
+}
+
+.ad-summary {
+  display: grid;
+  gap: .9em;
+}
+
+.ad-summary.hidden {
+  display: none;
+}
+
+.ak-claude { background: var(--ak-claude); }
+.ak-codex { background: var(--ak-codex); }
+.ak-n0 { background: var(--ak-n0); }
+.ak-n1 { background: var(--ak-n1); }
+.ak-n2 { background: var(--ak-n2); }
+
+.ad-sum-label,
+.ad-tot-label {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 1em;
+  font-weight: 400;
+}
+
+.ad-sum-big {
+  margin-top: .15em;
+  font-family: var(--font-display);
+  font-size: 3.2em;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -.02em;
+  color: var(--text);
+}
+
+.ad-sum-big .ad-skel {
+  width: 3.4em;
+  height: .7em;
+  border-radius: 8px;
+}
+
+.ad-sum-plot {
+  display: flex;
+  height: 14em;
+  margin-top: 1.2em;
+}
+
+.ad-sum-bars {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  gap: .25em;
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.ad-sum-bars.anim .ad-sbar {
+  animation: ad-rise .7s var(--spring) both;
+  animation-delay: calc(var(--i, 0) * 25ms);
+}
+
+.ad-sbar {
+  display: flex;
+  flex: 1;
+  flex-direction: column-reverse;
+  height: 3px;
+  min-width: 0;
+  border-radius: 3px 3px 0 0;
+  overflow: hidden;
+  transition: height .675s var(--spring);
+}
+
+.ad-sbar i {
+  display: block;
+  flex: none;
+  transition: height .675s var(--spring);
+}
+
+.ad-sbar.zero {
+  background: linear-gradient(to top, rgba(var(--ink), .08) 3px, transparent 3px);
+}
+
+.ad-sbar:hover i {
+  filter: brightness(1.15);
+}
+
+.ad-sum-x {
+  display: flex;
+  gap: .25em;
+  margin-top: .55em;
+  color: var(--text-3);
+  font-size: .8em;
+}
+
+.ad-sum-x span {
+  flex: 1;
+  min-width: 0;
+  overflow: visible;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.ad-dot {
+  display: inline-block;
+  flex: none;
+  width: .7em;
+  height: .7em;
+  border-radius: 50%;
+}
+
+.ad-sum-h {
+  margin: .6em 0 -.2em .2em;
+  color: var(--text-2);
+  font-size: .95em;
+  font-weight: 500;
+}
+
+.ad-sum-provs {
+  display: grid;
+  gap: .7em;
+}
+
+.ad-sum-provs.hidden {
+  display: none;
+}
+
+.ad-prov-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+}
+
+.ad-prov-name {
+  display: inline-flex;
+  align-items: center;
+  gap: .6em;
+  color: var(--text);
+  font-size: 1.15em;
+  font-weight: 600;
+}
+
+.ad-prov-top b {
+  color: var(--text);
+  font-size: 1.15em;
+  font-weight: 500;
+}
+
+.ad-prov-bar {
+  height: 4px;
+  margin: .7em 0;
+  border-radius: 99px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.ad-prov-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width .675s var(--spring);
+}
+
+.ad-prov-sub {
+  color: var(--text-3);
+  font-size: .9em;
+}
+
+.ad-sum-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.4em 2em;
+}
+
+.ad-tot {
+  display: grid;
+  gap: .15em;
+  align-content: start;
+}
+
+.ad-tot-big {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 1.9em;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -.02em;
+}
+
+.ad-tot-big .ad-skel {
+  width: 3em;
+}
+
+.ad-tot-sub {
+  color: var(--text-3);
+  font-size: .9em;
+}
+
+@media (max-width: 900px) {
+  .ad-sum-totals { grid-template-columns: 1fr; }
+}
+
 /* Usage limits: what is left, a bar of what is used, and when it resets. */
 .ad-limits {
   display: grid;
