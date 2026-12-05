@@ -1363,7 +1363,7 @@ $('#boardSide').append(sideSash, sideBadge);
 let columnsEaseEnd: (() => void) | null = null;
 function pinWhileColumnsEase(): void {
   columnsEaseEnd?.();
-  const unpin = pinSizes($<HTMLElement>('.board-box-body', boardGrid));
+  const unpin = pinSizes($$<HTMLElement>('.board-box-body', boardGrid));
   const onEnd = (e: TransitionEvent) => { if (e.target === boardMain && e.propertyName === 'grid-template-columns') end(); };
   const end = () => {
     if (columnsEaseEnd !== end) return;
