@@ -10,6 +10,7 @@
 ## Improved
 - Dragging chats from the side bar is smoother: a solid chip instead of a blurred one, and no re-layout of every chat on each move.
 - Box content stays pinned while the side bar's column eases.
+- Tab and editor close animations no longer use blur filters; the power-saver page morph is simpler.
 - One dotted line for every resize handle; longer side titles.
 
 ## Fixed
@@ -20,4 +21,4 @@
 ## Platforms
 Windows installer built locally. Linux files are attached by CI (untested). No macOS build.
 
-**Full changelog:** https://github.com/phatto/BreezeCode/compare/v1.2.1...v1.2.2
+**Full changelog:** https://github.com/itsphatto/BreezeCode/compare/v1.2.1...v1.2.2
