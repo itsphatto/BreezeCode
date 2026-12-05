@@ -67,6 +67,8 @@
       ],
       "icon": "assets/brand/Icon.png",
       "category": "public.app-category.developer-tools",
+      "identity": "-",
+      "hardenedRuntime": false,
       "artifactName": "Breeze-Code-${version}-mac-${arch}.${ext}"
     },
     "linux": {

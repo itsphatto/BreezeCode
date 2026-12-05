@@ -1,7 +1,7 @@
-name: Release (Linux)
+name: Release (Linux and macOS)
 
 # Push a tag like v0.7.10 (npm version patch && git push --follow-tags) to build and publish.
-# Builds Linux (untested). Windows is still built locally with `npm run dist`.
+# Builds Linux and macOS (both untested on real machines). Windows is still built locally with `npm run dist`.
 on:
   push:
     tags: ['v*']
@@ -9,6 +9,13 @@ on:
 
 permissions:
   contents: write
+
+# Client ids written into breeze.config.json by scripts/write-config.js
+env:
+  BREEZE_GITHUB_CLIENT_ID: ${{ secrets.BREEZE_GITHUB_CLIENT_ID }}
+  BREEZE_GOOGLE_CLIENT_ID: ${{ secrets.BREEZE_GOOGLE_CLIENT_ID }}
+  BREEZE_GOOGLE_CLIENT_SECRET: ${{ secrets.BREEZE_GOOGLE_CLIENT_SECRET }}
+  BREEZE_DISCORD_CLIENT_ID: ${{ secrets.BREEZE_DISCORD_CLIENT_ID }}
 
 jobs:
   build:
@@ -42,19 +49,12 @@ jobs:
             echo "::error::BREEZE_* repo secrets are not set (Settings > Secrets and variables > Actions)."
             exit 1
           fi
-        env:
-          BREEZE_GITHUB_CLIENT_ID: ${{ secrets.BREEZE_GITHUB_CLIENT_ID }}
 
       - name: Build and publish
         # Tag push publishes to the GitHub release. Manual runs only build (no publish).
         run: npm run dist:linux -- --publish ${{ startsWith(github.ref, 'refs/tags/v') && 'always' || 'never' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Client ids written into breeze.config.json by scripts/write-config.js
-          BREEZE_GITHUB_CLIENT_ID: ${{ secrets.BREEZE_GITHUB_CLIENT_ID }}
-          BREEZE_GOOGLE_CLIENT_ID: ${{ secrets.BREEZE_GOOGLE_CLIENT_ID }}
-          BREEZE_GOOGLE_CLIENT_SECRET: ${{ secrets.BREEZE_GOOGLE_CLIENT_SECRET }}
-          BREEZE_DISCORD_CLIENT_ID: ${{ secrets.BREEZE_DISCORD_CLIENT_ID }}
 
       - name: Keep build output (manual test runs)
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
@@ -64,3 +64,70 @@ jobs:
           path: |
             dist/*.AppImage
             dist/*.deb
+
+  # Apple Silicon only: the Rust sidecars and the bundled TypeScript are the runner's own architecture.
+  # Signed ad hoc (package.json), not notarized, so macOS asks the user to allow the app.
+  mac:
+    needs: build # one job at a time creates and fills the GitHub release
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            engine
+            hands
+
+      - run: npm ci
+
+      - name: Build and publish
+        run: npm run dist:mac -- --arm64 --publish ${{ startsWith(github.ref, 'refs/tags/v') && 'always' || 'never' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check the signature and the bundled sidecars
+        run: |
+          app="dist/mac-arm64/Breeze Code.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          for f in breeze-engine breeze-hands; do
+            test -x "$app/Contents/Resources/app.asar.unpacked/runtime/$f"
+            file "$app/Contents/Resources/app.asar.unpacked/runtime/$f"
+          done
+          test -x "$app/Contents/Resources/typescript/tsc"
+
+      - name: Smoke test (the app starts, stays up and shows its window)
+        run: |
+          "dist/mac-arm64/Breeze Code.app/Contents/MacOS/Breeze Code" > smoke.log 2>&1 &
+          pid=$!
+          sleep 45
+          screencapture -x smoke.png || true
+          cat smoke.log
+          kill -0 $pid
+          kill $pid
+
+      - name: Keep the smoke test's screenshot and log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: breeze-mac-smoke
+          path: |
+            smoke.png
+            smoke.log
+          if-no-files-found: ignore
+
+      - name: Keep build output (manual test runs)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: breeze-mac
+          path: |
+            dist/*.dmg
+            dist/*.zip

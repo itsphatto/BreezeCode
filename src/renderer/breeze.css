@@ -2333,6 +2333,15 @@ textarea:focus-visible {
   -webkit-app-region: no-drag;
 }
 
+/* Room for macOS's traffic lights, top left. */
+:root.mac .titlebar {
+  padding-left: 84px;
+}
+
+:root.mac .home-bar {
+  padding-right: 10px; /* no page-drawn window buttons to leave room for */
+}
+
 /* Room for the page's own window buttons, top right (three 46px buttons). */
 .own-win-controls .titlebar {
   padding-right: calc(138px + 10px);

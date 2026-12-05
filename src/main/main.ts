@@ -1,6 +1,6 @@
 // Electron main process for Breeze IDE: window, file system, search, terminal, git, agents, sign-in and Vibe Mode.
 import { app, BrowserWindow, Menu, Notification, Tray, WebContentsView, clipboard, desktopCapturer, dialog, ipcMain, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, screen, session, shell } from 'electron';
-import { spawn, execFile, exec } from 'node:child_process';
+import { spawn, execFile, execFileSync, exec } from 'node:child_process';
 import * as crypto from 'node:crypto';
 import * as http from 'node:http';
 import * as fs from 'node:fs';
@@ -127,8 +127,11 @@ function configureAutoUpdater() {
   if (!autoUpdater) return;
 
   const updater: AppUpdater = autoUpdater;
+  // The Mac build isn't signed with an Apple certificate, so macOS won't install an update over it: Breeze only
+  // says there is one, and the button opens the releases page.
+  const manual = process.platform === 'darwin';
   updater.autoDownload = false;
-  updater.autoInstallOnAppQuit = true;
+  updater.autoInstallOnAppQuit = !manual;
 
   // The download runs in the background: its progress shows on the taskbar button. If a download the user
   // started fails (network, or a release whose latest.yml doesn't match its installer) they are told instead of
@@ -164,7 +167,7 @@ function configureAutoUpdater() {
   // "Updating… n%". A failed automatic download falls back to the plain Update button.
   updater.on('update-available', info => {
     setUpdateState({ state: 'available', version: info.version });
-    startDownload(false);
+    if (!manual) startDownload(false);
   });
   // A finished download installs silently the next time Breeze closes (autoInstallOnAppQuit), so the next
   // launch is the new version. The button turns into "Restart now?" for anyone who wants it straight away;
@@ -188,7 +191,7 @@ function configureAutoUpdater() {
       setUpdateState({ ...updateState, state: 'available' });
     });
   };
-  startUpdateDownload = () => startDownload(true);
+  startUpdateDownload = () => manual ? openInBrowser('https://github.com/itsphatto/BreezeCode/releases/latest') : startDownload(true);
   // Silent (/S): the in-app button is the whole update, so no NSIS "Installing, please wait" window appears;
   // the installer swaps the files in the background and relaunches Breeze into the new version.
   installUpdate = () => {
@@ -482,6 +485,7 @@ function createWindow() {
     icon: APP_ICON,
     backgroundColor: '#1d1d1f',
     titleBarStyle: 'hidden', // the page draws its own window buttons (platform.ts); macOS keeps its traffic lights
+    trafficLightPosition: { x: 14, y: 15 }, // macOS: centred in the 45px title bar
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -625,6 +629,19 @@ function allowHangStacks(): void {
   } catch (e) { logError('hang stacks')(e); }
 }
 
+// An app opened from Finder or the Dock gets only /usr/bin:/bin:…, so Homebrew, npm and the agent CLIs would be
+// missing. Ask the user's login shell for its PATH once, before anything is looked up or started.
+function adoptShellPath(): void {
+  if (process.platform !== 'darwin') return;
+  try {
+    // An interactive shell ignores SIGTERM, so a start-up file that hangs needs SIGKILL.
+    const out = execFileSync(process.env.SHELL || '/bin/zsh', ['-ilc', 'printf "__BZ__%s__BZ__" "$PATH"'],
+      { encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'ignore'] });
+    const found = /__BZ__(.*?)__BZ__/.exec(out)?.[1];
+    if (found) process.env.PATH = mergePath(found, process.env.PATH, 'darwin');
+  } catch (e) { logError('shell PATH')(e); }
+}
+
 // Windows draws the taskbar button from the app's user model id, which in development is electron.exe, so the
 // button showed Electron's atom instead of Breeze. setAppDetails points that id at our icon; it wants an .ico,
 // so one is written once (a PNG inside an ICO wrapper) into the user data folder.
@@ -655,8 +672,10 @@ async function startApp() {
   await app.whenReady();
   protocol.handle(PREVIEW_SCHEME, createPreviewHandler(resolveIn));
   fsp.rm(UNDO_DIR, { recursive: true, force: true }).catch(logError('undo dir')); // last session's undo copies
-  // The menu bar is drawn in HTML; the native one would only duplicate it.
-  Menu.setApplicationMenu(null);
+  // The menu bar is drawn in HTML; the native one would only duplicate it. macOS is the exception: without an app
+  // and an Edit menu, Cmd+Q, Cmd+C and Cmd+V do nothing there.
+  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
+  adoptShellPath();
   if (process.platform === 'darwin') app.dock?.setIcon(APP_ICON);
   // Windows only shows notifications (Vibe Mode's "your code is ready") for an app with a user model id.
   if (isWin) app.setAppUserModelId(app.isPackaged ? 'com.breeze.ide' : process.execPath);

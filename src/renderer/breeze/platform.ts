@@ -1196,6 +1196,7 @@ const isDesktop = !!window.breeze;
 const api: BreezeApi = window.breeze ?? demoApi();
 
 /* ----- Window buttons: drawn by the page on Windows and Linux, so they match it; macOS keeps its traffic lights ----- */
+if (isDesktop && api.platform === 'darwin') document.documentElement.classList.add('mac'); // room for them (breeze.css)
 if (isDesktop && api.platform !== 'darwin') {
   document.documentElement.classList.add('own-win-controls');
   $('#winControls').classList.remove('hidden');
