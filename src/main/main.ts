@@ -712,6 +712,14 @@ function boxDir() {
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
+// "No Folder": the Agent Board opened from Home without a project. Its chats are filed here, a real folder the
+// agents work in, under Documents so their files can be found. It is kept off the Recent list (fs:recent, setRoot).
+function noFolderDir() {
+  const dir = path.join(app.getPath('documents'), 'Breeze', 'No Folder');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+const isNoFolder = (dir: string) => samePath(dir, path.join(app.getPath('documents'), 'Breeze', 'No Folder'));
 
 // alone: a file was opened on its own, so the page's tree shows only the open files, not this whole folder.
 async function setRoot(dir: string, alone = false) {
@@ -725,7 +733,8 @@ async function setRoot(dir: string, alone = false) {
   openBrainFolder(dir);
   watchAwayBoards();
   const saved = loadState();
-  const recent = [dir, ...(saved.recent || []).filter((r: string) => r !== dir)].slice(0, 10);
+  const noFolder = isNoFolder(dir);
+  const recent = noFolder ? (saved.recent || []) : [dir, ...(saved.recent || []).filter((r: string) => r !== dir)].slice(0, 10);
   // When each recent folder was last opened, for the Home screen's "2h ago".
   const recentAt = Object.fromEntries(recent.map((r: string) => [r, r === dir ? Date.now() : saved.recentAt?.[r] ?? null]));
   saveState({ lastRoot: dir, lastSolo: alone, recent, recentAt });
@@ -735,7 +744,7 @@ async function setRoot(dir: string, alone = false) {
   // A Resolve started right after waits for this (conflictPrunes), so the prune can't remove its fresh worktree.
   const prune = Promise.resolve().then(() => prconflict.pruneConflicts({ run: runGitIn, hooksDir: noHooksDir(), repoDir: dir, worktreesDir: conflictWorktrees() })).catch(() => {}).finally(() => { if (conflictPrunes.get(dir) === prune) conflictPrunes.delete(dir); });
   conflictPrunes.set(dir, prune);
-  return { root: dir, name: path.basename(dir), ...(alone ? { solo: true } : {}), ...(movedFrom.length ? { movedFrom } : {}) };
+  return { root: dir, name: path.basename(dir), ...(alone ? { solo: true } : {}), ...(noFolder ? { noFolder: true } : {}), ...(movedFrom.length ? { movedFrom } : {}) };
 }
 
 // The folder was renamed or moved since it was last opened (projectmove.ts): what Breeze kept under the old paths
@@ -991,9 +1000,12 @@ handle('fs:closeFolder', () => {
   root = null; solo = false; termCwd = os.homedir(); stopWatching(); stopLiveServer(); stopTeams(); watchAwayBoards(); lsp.stopAll(); kernels.stopAll(); closeAllDocs(); stopDebug(); saveState({ lastRoot: null });
 });
 
+// Opens "No Folder" (noFolderDir) as the project: Home's Agent Board button, with no project of the person's own.
+handle('fs:openNoFolder', () => setRoot(noFolderDir()));
+
 handle('fs:recent', () => {
   const st = loadState();
-  return (st.recent || []).map(p => ({ path: p, name: path.basename(p), openedAt: st.recentAt?.[p] ?? null, missing: !fs.existsSync(p) }));
+  return (st.recent || []).filter(p => !isNoFolder(p)).map(p => ({ path: p, name: path.basename(p), openedAt: st.recentAt?.[p] ?? null, missing: !fs.existsSync(p) }));
 });
 
 handle('fs:forgetRecent', (_e, dir) => {
@@ -1048,6 +1060,7 @@ handle('fs:clone', async (_e, url) => {
 });
 
 handle('fs:openRecent', async (_e, dir) => {
+  if (typeof dir === 'string' && isNoFolder(dir)) return setRoot(noFolderDir()); // a "No Folder" chat opened from another folder's board
   if (!(loadState().recent || []).includes(dir)) throw new Error('Unknown folder');
   return setRoot(dir);
 });

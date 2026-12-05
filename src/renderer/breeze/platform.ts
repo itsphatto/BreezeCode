@@ -379,6 +379,7 @@ function demoApi(): BreezeApi {
       },
       forgetRecent() { store.del('breeze.demoOpenedAt'); return Promise.resolve(); },
       openRecent() { store.set('breeze.demoOpen', true); markOpened(); return Promise.resolve(info); },
+      openNoFolder() { store.set('breeze.demoOpen', true); return Promise.resolve({ ...info, noFolder: true }); },
       async readDir(rel) {
         needOpen();
         const seen = new Map<string, boolean>();

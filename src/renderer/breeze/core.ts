@@ -106,7 +106,8 @@ interface Diag { line: number; col: number; len: number; msg: string; sev?: numb
 type SyntaxResult = { ok: true } | (Diag & { eof?: boolean }) | null;
 // `movedFrom`: where the folder was before it was renamed or moved, since it was last opened (main's projectmove.ts).
 // solo: a file was opened on its own; root is just its folder, so the tree lists only the open files.
-interface RootInfo { root: string; name: string; solo?: boolean; movedFrom?: string[]; }
+// noFolder: the "No Folder" folder (main's noFolderDir), opened by Home's Agent Board button.
+interface RootInfo { root: string; name: string; solo?: boolean; noFolder?: boolean; movedFrom?: string[]; }
 // A folder opened from Explorer's "Open with Breeze Code", with the file that was right-clicked (project-relative).
 interface LaunchInfo extends RootInfo { open: string | null; launched: true; }
 interface SearchHit { path: string; line: number; col: number; text: string; }
@@ -230,6 +231,7 @@ interface BreezeApi {
     checkFolders(paths: string[]): Promise<{ moved: [string, string][]; gone: string[] }>;
     recent(): Promise<RecentFolder[]>;
     openRecent(dir: string): Promise<RootInfo>;
+    openNoFolder(): Promise<RootInfo>;
     forgetRecent(dir: string): Promise<void>;
     readDir(rel: string): Promise<DirEntry[]>;
     readFile(rel: string): Promise<FileRead>;

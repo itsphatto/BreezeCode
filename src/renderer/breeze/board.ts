@@ -71,6 +71,7 @@ function openBoard(): void {
     return;
   }
   swapScreen('#board');
+  paintNoFolderBar();
   if (boardFolder !== rootInfo.root) loadBoard();
   renderBoard();
   renderBoardSide();
@@ -103,6 +104,31 @@ function leaveBoard(): void {
   renderBoardStatus();
 }
 $('#boardLogoHome').onclick = () => { goHome(); renderBoardStatus(); };
+
+/* ----- "No Folder": the board from Home without a project ----- */
+// Home's Agent Board button. With a project open, that project's board; with none, the board opens in "No Folder"
+// (main's noFolderDir), a folder kept for it, so the chats started there are filed under "No Folder" in the side bar.
+async function openBoardFromHome(): Promise<void> {
+  if (rootInfo) { returnToBoard(); return; }
+  try { await loadWorkspace(await api.fs.openNoFolder()); } catch (e) { toast(errMsg(e)); return; }
+  returnToBoard();
+}
+$('#homeBoard').onclick = () => background(openBoardFromHome());
+// In "No Folder" the header offers a folder of the person's own: picked or created, it opens on its board, with a new
+// chat. The "No Folder" chats stay listed under it in the side bar.
+function paintNoFolderBar(): void {
+  $('#boardNoFolder').classList.toggle('hidden', !rootInfo?.noFolder);
+}
+async function boardToFolder(create: boolean): Promise<void> {
+  if (!(await confirmDiscard())) return;
+  let r: RootInfo | null;
+  try { r = create ? await api.fs.createFolder() : await api.fs.openFolder(); } catch (e) { toast(errMsg(e)); return; }
+  if (!r) return;
+  await loadWorkspace(r);
+  returnToBoard();
+}
+$('#boardChooseFolder').onclick = () => background(boardToFolder(false));
+$('#boardCreateFolder').onclick = () => background(boardToFolder(true));
 $('#boardBtn').onclick = openBoard;
 commands['view.board'] = () => openBoard();
 
