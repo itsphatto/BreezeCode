@@ -136,9 +136,19 @@ function placeBoardRailIndicator(): void {
 const allBoxKeys = () => Array.from({ length: BOARD_KEYS }, (_, i) => `box${i + 1}`);
 const firstFreeKey = () => (boardBoxes.size < BOARD_MAX ? allBoxKeys().find(k => !boardBoxes.has(k) && !parkedBoxes.has(k)) : undefined);
 let boardDragging = false;
+// (Declared before endBoardDrag, which clears them.)
+// Each box's place on the page, measured once and kept until the boxes move (laid out again, or the grid scrolled):
+// a chat dragged over the board asks for it on every dragover, and each drag starts with none.
+const boxRects = new Map<HTMLElement, DOMRect>();
+// dragover comes far more often than the page is drawn, so each one only notes where the chat is (and allows the
+// drop, which has to happen in the event); the box is lit for the latest of them once a frame (paintDragOver).
+let dragOverAt: { el: HTMLElement; side: DropSide | null; x: number; y: number } | null = null;
+let dragOverFrame = 0;
+let dragOverBox: HTMLElement | null = null; // the box lit last
 function endBoardDrag(): void {
   boardGrid.classList.remove('dragging');
   stopDragOver();
+  boxRects.clear();
   hideDragGhost();
   boardDragGlow(null);
   for (const o of boardGrid.querySelectorAll<HTMLElement>('.drop-on')) o.classList.remove('drop-on'); // a cancelled drag
@@ -335,9 +345,6 @@ function boardWatchRunEnded(key: string): void { if (boardWatch?.key === key) bo
 // Grid lines for each box; on a page too narrow for them side by side, two to a row with rows to scroll to.
 // With room for them, the boxes are tiles placed by boardTiles, with a handle in each gap to drag them wider or taller
 // (any number of boxes). Too narrow, the scrolling grid of boardLayout, without handles.
-// Each box's place on the page, measured once and kept until the boxes move (laid out again, or the grid scrolled):
-// a chat dragged over the board asks for it on every dragover.
-const boxRects = new Map<HTMLElement, DOMRect>();
 function boxRect(el: HTMLElement): DOMRect {
   let r = boxRects.get(el);
   if (!r) boxRects.set(el, r = el.getBoundingClientRect());
@@ -428,12 +435,18 @@ function dragHandle(handle: HTMLElement, e: PointerEvent, cursor: 'x' | 'y', mov
     last = ev;
     if (!frame) frame = requestAnimationFrame(step);
   };
+  // Let go, cancelled, or the handle lost the pointer (taken out of the page mid-drag): whichever comes first ends it,
+  // so the boxes' pinned content is never left frozen.
+  let ended = false;
   const up = () => {
+    if (ended) return;
+    ended = true;
     cancelAnimationFrame(frame);
     step();
     handle.removeEventListener('pointermove', onMove);
     handle.removeEventListener('pointerup', up);
     handle.removeEventListener('pointercancel', up);
+    handle.removeEventListener('lostpointercapture', up);
     handle.classList.remove('active');
     root.classList.remove(cls);
     done();
@@ -441,6 +454,7 @@ function dragHandle(handle: HTMLElement, e: PointerEvent, cursor: 'x' | 'y', mov
   handle.addEventListener('pointermove', onMove);
   handle.addEventListener('pointerup', up);
   handle.addEventListener('pointercancel', up);
+  handle.addEventListener('lostpointercapture', up);
 }
 // While a handle is dragged, what is inside the boxes keeps the size it had, pinned in px: a whole chat (or a code
 // view, or a terminal) is not laid out again on every move. The box grows or shrinks around it, uncovering or cutting
@@ -616,11 +630,6 @@ function dropSideOf(e: DragEvent, el: HTMLElement): DropSide | null {
   const r = boxRect(el);
   return e.clientX < r.left + r.width / 2 ? 'left' : 'right';
 }
-// dragover comes far more often than the page is drawn, so each one only notes where the chat is (and allows the
-// drop, which has to happen in the event); the box is lit for the latest of them once a frame (paintDragOver).
-let dragOverAt: { el: HTMLElement; side: DropSide | null; x: number; y: number } | null = null;
-let dragOverFrame = 0;
-let dragOverBox: HTMLElement | null = null; // the box lit last
 boardGrid.addEventListener('dragover', e => {
   const el = (e.target as HTMLElement).closest<HTMLElement>('.board-box');
   if (!el || !boardDrag(e) || !e.dataTransfer) return;
@@ -1572,6 +1581,7 @@ $('#boardSideList').addEventListener('dragstart', e => {
   e.dataTransfer.effectAllowed = 'copy';
   showDragGhost(e, `<span class="nm">${esc(row.querySelector('.nm')?.textContent ?? '')}</span>`);
   boardGrid.classList.add('dragging');
+  boxRects.clear();
   setTimeout(openDragSpot, 0); // after dragstart: changing the page during it can cancel the drag
 });
 $('#boardSideList').addEventListener('dragend', () => endBoardDrag());
@@ -1584,6 +1594,7 @@ $('#boardSideNew').addEventListener('dragstart', e => {
   e.dataTransfer.effectAllowed = 'copy';
   showDragGhost(e, '<span class="nm">New chat</span>');
   boardGrid.classList.add('dragging');
+  boxRects.clear();
   setTimeout(openDragSpot, 0);
 });
 $('#boardSideNew').addEventListener('dragend', () => endBoardDrag());
