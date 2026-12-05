@@ -106,10 +106,12 @@ function leaveBoard(): void {
 $('#boardLogoHome').onclick = () => { goHome(); renderBoardStatus(); };
 
 /* ----- "No Folder": the board from Home without a project ----- */
-// Home's Agent Board button. With a project open, that project's board; with none, the board opens in "No Folder"
-// (main's noFolderDir), a folder kept for it, so the chats started there are filed under "No Folder" in the side bar.
+// Home's Agent Board button: the board without a project. It opens in "No Folder" (main's noFolderDir), a folder kept
+// for it, so the chats started there are filed under "No Folder" in the side bar. The last project usually comes back
+// at launch, so it is left here too; its own board is still a click away on Recent.
 async function openBoardFromHome(): Promise<void> {
-  if (rootInfo) { returnToBoard(); return; }
+  if (rootInfo?.noFolder) { returnToBoard(); return; }
+  if (rootInfo && !(await confirmDiscard())) return;
   try { await loadWorkspace(await api.fs.openNoFolder()); } catch (e) { toast(errMsg(e)); return; }
   returnToBoard();
 }
