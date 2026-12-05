@@ -1579,7 +1579,7 @@ $('#boardSideList').addEventListener('dragstart', e => {
   if (!row || !e.dataTransfer) return;
   e.dataTransfer.setData('text/breeze-chat', row.dataset.chat!);
   e.dataTransfer.effectAllowed = 'copy';
-  showDragGhost(e, `<span class="nm">${esc(row.querySelector('.nm')?.textContent ?? '')}</span>`);
+  showDragGhost(e, `<span class="nm">${esc(row.querySelector('.nm')?.textContent ?? '')}</span>`, true);
   boardGrid.classList.add('dragging');
   boxRects.clear();
   setTimeout(openDragSpot, 0); // after dragstart: changing the page during it can cancel the drag
@@ -1592,7 +1592,7 @@ $('#boardSideNew').addEventListener('dragstart', e => {
   if (!(selectedAgent()?.id ?? foundAgents()[0]?.id)) { e.preventDefault(); toast('No agents found. Install one from Settings.'); return; }
   e.dataTransfer.setData('text/breeze-chat', NEW_CHAT_DRAG);
   e.dataTransfer.effectAllowed = 'copy';
-  showDragGhost(e, '<span class="nm">New chat</span>');
+  showDragGhost(e, '<span class="nm">New chat</span>', true);
   boardGrid.classList.add('dragging');
   boxRects.clear();
   setTimeout(openDragSpot, 0);

@@ -14701,6 +14701,14 @@ html::view-transition-new(term-panel):only-child {
   visibility: visible;
 }
 
+/* A chat dragged from the board's side bar: solid, no blur. Under a picture backdrop that list is masked (its edge fade
+   and each title's fade), and the chip blurring the masked rows again on every frame it moved made the drag stutter. */
+.drag-file-ghost.flat {
+  background: color-mix(in srgb, var(--bg-3) 94%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
 .drag-file-ghost .ico {
   display: inline-flex;
   width: 16px;

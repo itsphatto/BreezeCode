@@ -296,8 +296,9 @@ $('#tree').addEventListener('dragstart', e => {
   }
 });
 // The browser's own drag image is a flat bitmap, so it can't blur what's behind it. It is swapped for an
-// empty image and a real element follows the pointer instead, with a backdrop blur. Board chips use it too (board.ts).
-function showDragGhost(e: DragEvent, html: string): void {
+// empty image and a real element follows the pointer instead, with a backdrop blur. Board chips use it too (board.ts),
+// `flat`: solid, without the blur (breeze.css .drag-file-ghost.flat says why).
+function showDragGhost(e: DragEvent, html: string, flat = false): void {
   let ghost = document.getElementById('breezeDragGhost');
   if (!ghost) {
     ghost = document.createElement('div');
@@ -306,6 +307,7 @@ function showDragGhost(e: DragEvent, html: string): void {
     document.body.appendChild(ghost);
   }
   ghost.innerHTML = html;
+  ghost.classList.toggle('flat', flat);
   e.dataTransfer?.setDragImage(emptyDragImage, 0, 0);
   // Measured once per drag: every dragover moves it, and a measure there forced a layout of the page each time.
   const r = ghost.getBoundingClientRect();
