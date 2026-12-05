@@ -1334,6 +1334,42 @@ function setBoardSide(open: boolean, morph = true): void {
   requestAnimationFrame(layoutBoard);
 }
 setBoardSide(store.get<boolean>('breeze.board.side', true), false);
+
+/* ----- The chats side bar's right edge: drag to widen it, double-click for the default ----- */
+// Kept in px between 180 and 420 (remembered); it only resizes, hiding is the bar's own button. While it moves, the
+// boxes keep their content's size and settle once on release (pinSizes), as with the handles between boxes.
+const SIDE_W_KEY = 'breeze.board.sideW';
+const SIDE_MIN_W = 180, SIDE_MAX_W = 420, SIDE_DEF_W = 240; // SIDE_DEF_W: breeze.css .board-main --board-side-w
+const boardMain = $('.board-main', $('#board'));
+function paintSideWidth(w: number): void {
+  if (w) boardMain.style.setProperty('--board-side-w', `${clamp(w, SIDE_MIN_W, SIDE_MAX_W)}px`);
+  else boardMain.style.removeProperty('--board-side-w');
+}
+paintSideWidth(store.get<number>(SIDE_W_KEY, 0));
+const sideSash = document.createElement('div');
+sideSash.className = 'board-side-sash';
+sideSash.setAttribute('role', 'separator');
+sideSash.setAttribute('aria-orientation', 'vertical');
+sideSash.setAttribute('aria-label', 'Resize the chats side bar');
+sideSash.title = 'Drag to resize · double-click to reset';
+$('#boardSide').append(sideSash);
+sideSash.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  const start = e.clientX;
+  const from = parseFloat(getComputedStyle(boardMain).getPropertyValue('--board-side-w')) || SIDE_DEF_W;
+  let w = from;
+  const unpin = pinSizes($$<HTMLElement>('.board-box-body', boardGrid));
+  boardMain.classList.add('side-resizing'); // no column easing while it follows the pointer
+  dragHandle(sideSash, e, 'x', ev => {
+    w = Math.round(clamp(from + ev.clientX - start, SIDE_MIN_W, SIDE_MAX_W));
+    paintSideWidth(w);
+  }, () => {
+    unpin();
+    boardMain.classList.remove('side-resizing');
+    store.set(SIDE_W_KEY, w);
+  });
+});
+sideSash.addEventListener('dblclick', () => { store.set(SIDE_W_KEY, 0); paintSideWidth(0); });
 function renderBoardSide(): void {
   const list = $('#boardSideList');
   if (list.querySelector('.rename-input')) return; // a chat is being renamed: redrawn once that is done

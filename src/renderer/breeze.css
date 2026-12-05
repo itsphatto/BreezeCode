@@ -21756,6 +21756,7 @@ html::view-transition-new(scm-side) {
 /* ----- The chats side bar (New chat, Search, chats by folder): a rounded panel with the shared soft edge.
    Its rows are .box-side-*; a chat can be dragged onto a box (board.ts). ----- */
 .board-side {
+  position: relative; /* its resize handle (.board-side-sash) sits on its right edge */
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -21772,6 +21773,36 @@ html::view-transition-new(scm-side) {
 
 .board-side > * {
   min-width: calc(var(--board-side-w) - 20px);
+}
+
+/* The side bar's right edge (board.ts sideSash): 6px to grab in its padding, lit blue like the box handles. */
+.board-side > .board-side-sash {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 6px;
+  min-width: 0;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.board-side-sash::after {
+  content: "";
+  position: absolute;
+  inset: 8px 2px;
+  border-radius: 2px;
+  transition: background .15s .1s;
+}
+
+.board-side-sash:hover::after,
+.board-side-sash.active::after {
+  background: var(--blue);
+}
+
+.board-main.side-resizing {
+  transition: none;
 }
 
 .board.side-closed .board-side {
