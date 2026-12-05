@@ -213,8 +213,12 @@ commands['chat.history'] = () => {
   showHistory(surface, $('#chatHistory'));
 };
 
-// Just the folder's own name ("BreezeCode"), whichever slashes its path uses.
-const folderName = (p: string | null | undefined) => (p ? baseName(p.replaceAll('\\', '/').replace(/\/+$/, '')) : '');
+// Just the folder's own name ("BreezeCode"), whichever slashes its path uses. The board's "No Folder" (main's
+// noFolderDir, in app data) is named that, not after its folder; its path is noted each time it opens (noteNoFolder).
+const NO_FOLDER_KEY = 'breeze.noFolderRoot';
+const isNoFolderPath = (p: string) => { const r = store.get<string>(NO_FOLDER_KEY, ''); return !!r && folderKey(r) === folderKey(p); };
+const noteNoFolder = (): void => { if (rootInfo?.noFolder) store.set(NO_FOLDER_KEY, rootInfo.root); };
+const folderName = (p: string | null | undefined) => (!p ? '' : isNoFolderPath(p) ? 'No Folder' : baseName(p.replaceAll('\\', '/').replace(/\/+$/, '')));
 /* A chat belongs to the project it began in. Opened from another project's group, that project is opened first, so the
    chat stays filed under it and its agent carries on in its own folder, never in whichever one happens to be open. */
 // A folder path written one way, whichever slashes and case it came with, so two spellings of one folder match.

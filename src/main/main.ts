@@ -712,14 +712,21 @@ function boxDir() {
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
-// "No Folder": the Agent Board opened from Home without a project. Its chats are filed here, a real folder the
-// agents work in, under Documents so their files can be found. It is kept off the Recent list (fs:recent, setRoot).
+// "No Folder": the Agent Board opened without a project. The agents need somewhere to work and the chats somewhere to
+// be filed, so it is a folder in Breeze's own app data, out of the person's way; the page names it "No Folder"
+// (setRoot's name). It is kept off the Recent list (fs:recent, setRoot).
+const noFolderPath = () => path.join(app.getPath('userData'), 'board-chats');
 function noFolderDir() {
-  const dir = path.join(app.getPath('documents'), 'Breeze', 'No Folder');
+  const dir = noFolderPath();
+  // It was Documents/Breeze/No Folder at first: moved here, its project id goes with it, so its chats follow (followMove).
+  const old = path.join(app.getPath('documents'), 'Breeze', 'No Folder');
+  if (fs.existsSync(old) && !fs.existsSync(dir)) {
+    try { fs.renameSync(old, dir); fs.rmdirSync(path.dirname(old)); } catch { /* in use, or Documents/Breeze has more in it */ }
+  }
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
-const isNoFolder = (dir: string) => samePath(dir, path.join(app.getPath('documents'), 'Breeze', 'No Folder'));
+const isNoFolder = (dir: string) => samePath(dir, noFolderPath());
 
 // alone: a file was opened on its own, so the page's tree shows only the open files, not this whole folder.
 async function setRoot(dir: string, alone = false) {
@@ -744,7 +751,7 @@ async function setRoot(dir: string, alone = false) {
   // A Resolve started right after waits for this (conflictPrunes), so the prune can't remove its fresh worktree.
   const prune = Promise.resolve().then(() => prconflict.pruneConflicts({ run: runGitIn, hooksDir: noHooksDir(), repoDir: dir, worktreesDir: conflictWorktrees() })).catch(() => {}).finally(() => { if (conflictPrunes.get(dir) === prune) conflictPrunes.delete(dir); });
   conflictPrunes.set(dir, prune);
-  return { root: dir, name: path.basename(dir), ...(alone ? { solo: true } : {}), ...(noFolder ? { noFolder: true } : {}), ...(movedFrom.length ? { movedFrom } : {}) };
+  return { root: dir, name: noFolder ? 'No Folder' : path.basename(dir), ...(alone ? { solo: true } : {}), ...(noFolder ? { noFolder: true } : {}), ...(movedFrom.length ? { movedFrom } : {}) };
 }
 
 // The folder was renamed or moved since it was last opened (projectmove.ts): what Breeze kept under the old paths

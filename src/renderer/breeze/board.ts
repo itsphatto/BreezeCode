@@ -64,10 +64,10 @@ function openBoard(): void {
   closeMenu();
   closeBrainPage();
   if (!rootInfo) {
-    // No folder open, but an agent is still working in the one that was: that one opens.
+    // No folder open, but an agent is still working in the one that was: that one opens. Otherwise "No Folder".
     const at = allBoardBoxes().find(b => boxAtWork(b))?.surface.folder;
     if (at) background(openRecentFolder(at).then(() => { if (rootInfo) openBoard(); }));
-    else toast('Open a folder first, so the agents know what to work on');
+    else background(openNoFolderBoard());
     return;
   }
   swapScreen('#board');
@@ -105,32 +105,59 @@ function leaveBoard(): void {
 }
 $('#boardLogoHome').onclick = () => { goHome(); renderBoardStatus(); };
 
-/* ----- "No Folder": the board from Home without a project ----- */
-// Home's Agent Board button: the board without a project. It opens in "No Folder" (main's noFolderDir), a folder kept
-// for it, so the chats started there are filed under "No Folder" in the side bar. The last project usually comes back
-// at launch, so it is left here too; its own board is still a click away on Recent.
-async function openBoardFromHome(): Promise<void> {
+/* ----- "No Folder": the board without a project ----- */
+// Home's Agent Board button, and the board button or Ctrl+Shift+B with no folder open. The board opens in "No Folder"
+// (main's noFolderDir, a folder in app data), so the chats started there are filed under "No Folder" in the side bar.
+// The last project usually comes back at launch, so Home's button leaves it too; its own board is a click away on Recent.
+async function openNoFolderBoard(): Promise<void> {
   if (rootInfo?.noFolder) { returnToBoard(); return; }
   if (rootInfo && !(await confirmDiscard())) return;
   try { await loadWorkspace(await api.fs.openNoFolder()); } catch (e) { toast(errMsg(e)); return; }
   returnToBoard();
 }
-$('#homeBoard').onclick = () => background(openBoardFromHome());
-// In "No Folder" the header offers a folder of the person's own: picked or created, it opens on its board, with a new
-// chat. The "No Folder" chats stay listed under it in the side bar.
+$('#homeBoard').onclick = () => background(openNoFolderBoard());
+// In "No Folder" there is no project to edit, so the rail keeps only the board and Settings: the explorer, search,
+// version control and the debugger are hidden.
 function paintNoFolderBar(): void {
-  $('#boardNoFolder').classList.toggle('hidden', !rootInfo?.noFolder);
+  noteNoFolder();
+  const none = !!rootInfo?.noFolder;
+  for (const b of $$<HTMLElement>('[data-rail-view], [data-rail="debugBtn"]', boardRail)) b.classList.toggle('hidden', none);
 }
-async function boardToFolder(create: boolean): Promise<void> {
+// A box's folder chip opens a menu: the recent folders, "No Folder", or one picked or created. The board moves to it
+// (the chats left behind stay listed under their folder in the side bar) and starts a new chat there if none is open.
+async function boardToFolder(get: () => Promise<RootInfo | null>): Promise<void> {
   if (!(await confirmDiscard())) return;
   let r: RootInfo | null;
-  try { r = create ? await api.fs.createFolder() : await api.fs.openFolder(); } catch (e) { toast(errMsg(e)); return; }
+  try { r = await get(); } catch (e) { toast(errMsg(e)); return; }
   if (!r) return;
   await loadWorkspace(r);
   returnToBoard();
 }
-$('#boardChooseFolder').onclick = () => background(boardToFolder(false));
-$('#boardCreateFolder').onclick = () => background(boardToFolder(true));
+async function boxFolderMenu(chip: HTMLElement): Promise<void> {
+  const recent = (await api.fs.recent().catch(() => [])).filter(x => !x.missing).slice(0, 8);
+  const cur = rootInfo?.root ?? '';
+  const items: MenuItem[] = recent.map(x => ({
+    label: x.name, checked: () => folderKey(cur) === folderKey(x.path),
+    run: () => { if (folderKey(cur) !== folderKey(x.path)) background(boardToFolder(() => api.fs.openRecent(x.path))); },
+  }));
+  items.push({ label: 'No Folder', checked: () => !!rootInfo?.noFolder, run: () => { if (!rootInfo?.noFolder) background(boardToFolder(() => api.fs.openNoFolder())); } });
+  items.push({ sep: true });
+  items.push({ label: 'Choose folder…', icon: 'folder', run: () => background(boardToFolder(() => api.fs.openFolder())) });
+  items.push({ label: 'Create folder…', icon: 'folderPlus', run: () => background(boardToFolder(() => api.fs.createFolder())) });
+  const r = chip.getBoundingClientRect();
+  popupMenu(r.left, r.top - 4, items, undefined, chip);
+  // The chip sits at the bottom of its box, so the menu opens upwards (as Home's prompt box's does).
+  const m = chip.classList.contains('open') ? $('#menuRoot .menu') : null;
+  if (m) {
+    m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
+    m.style.top = `${Math.max(8, r.top - m.offsetHeight - 4)}px`;
+    m.classList.add('up');
+  }
+}
+boardGrid.addEventListener('click', e => {
+  const chip = (e.target as HTMLElement).closest<HTMLElement>('.board-composer .cmp-folder-btn');
+  if (chip) background(boxFolderMenu(chip));
+});
 $('#boardBtn').onclick = openBoard;
 commands['view.board'] = () => openBoard();
 
@@ -848,7 +875,7 @@ function fillBox(key: string, agent: string, saved?: { historyId?: string; sessi
       <div class="prompt-field"><div class="prompt-hl" aria-hidden="true"></div><textarea rows="1" data-no-grow aria-label="Message to ${escAttr(agentNameOf(agent))} in box ${boxNumber(key)}" placeholder=" "></textarea></div>
       <div class="row cmp-row"><select class="select hidden" aria-hidden="true" tabindex="-1"><option value="build">Auto</option></select><button class="icon-btn cmp-plus" type="button" title="Add files, mentions and more" aria-label="Add files, mentions and more" aria-haspopup="menu"><svg data-i="plus" data-size="16"></svg><span class="spinner sm" aria-hidden="true"></span></button><input class="cmp-attach-pick" type="file" multiple hidden><span class="flex-1"></span><span class="prompt-models"></span><button class="icon-btn cmp-mic" type="button" title="Voice typing" aria-label="Voice typing" aria-pressed="false"><svg data-i="mic" data-size="15"></svg><span class="spinner sm" aria-hidden="true"></span></button>
         <button class="cmp-send board-send" title="Send (Enter)" aria-label="Send"><svg data-i="arrowUp" data-size="15"></svg></button></div>
-    </div><div class="cmp-meta"><span class="cmp-folder"><svg data-i="folder" data-size="13"></svg><span class="cmp-folder-name">No folder</span></span><span class="cmp-env" title="Agents run on this computer"><svg data-i="monitor" data-size="13"></svg><span>Local</span></span><span class="cmp-branch hidden"><svg data-i="gitBranch" data-size="13"></svg><span class="cmp-branch-name"></span></span><span class="flex-1"></span><span class="cmp-ctx hidden" role="meter" aria-label="Context used" aria-valuemin="0" aria-valuemax="100"><span class="cmp-ctx-bar"><i></i></span><span class="cmp-ctx-pct"></span></span></div></div>
+    </div><div class="cmp-meta"><button type="button" class="cmp-folder cmp-folder-btn" aria-haspopup="menu"><svg data-i="folder" data-size="13"></svg><span class="cmp-folder-name">No folder</span><svg data-i="chevronDown" data-size="11"></svg></button><span class="cmp-env" title="Agents run on this computer"><svg data-i="monitor" data-size="13"></svg><span>Local</span></span><span class="cmp-branch hidden"><svg data-i="gitBranch" data-size="13"></svg><span class="cmp-branch-name"></span></span><span class="flex-1"></span><span class="cmp-ctx hidden" role="meter" aria-label="Context used" aria-valuemin="0" aria-valuemax="100"><span class="cmp-ctx-bar"><i></i></span><span class="cmp-ctx-pct"></span></span></div></div>
     </div>
     <div class="board-live-sash" role="separator" aria-orientation="vertical" aria-label="Resize the code view"></div>
     <aside class="box-live board-live closed" aria-label="Side panel"><div class="box-live-head"></div><div class="box-live-body"></div>

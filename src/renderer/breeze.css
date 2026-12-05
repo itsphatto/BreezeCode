@@ -21587,30 +21587,6 @@ html::view-transition-new(scm-side) {
   gap: 12px;
 }
 
-/* "No Folder" (Home's Agent Board button, no project open): a note, and buttons that give the agents a folder. */
-.board-nofolder {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  -webkit-app-region: no-drag;
-}
-
-.board-nofolder.hidden {
-  display: none;
-}
-
-.board-nofolder-note {
-  margin-right: 4px;
-  font-size: 12px;
-  color: var(--text-3);
-}
-
-.board-nofolder .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 /* History: an outline button like Back to editor, its icon lined up with the label. */
 .board-history {
   display: inline-flex;
