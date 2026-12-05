@@ -118,7 +118,9 @@ function placeSashes(): void {
     Object.assign(sash.style, { left: `${box[0]}px`, top: `${box[1]}px`, width: `${box[2]}px`, height: `${box[3]}px` });
   }
 }
-const sashWatch = new ResizeObserver(() => placeSashes());
+// Not every frame of a panel sliding open or shut (layoutSliding, drop.ts): placed once when it ends.
+const sashWatch = new ResizeObserver(() => { if (!layoutSliding()) placeSashes(); });
+addEventListener('layoutslideend', placeSashes);
 new Set(sashCards.values()).forEach(c => sashWatch.observe(c));
 [document.body, $('#main'), $('#work')].forEach(el => sashWatch.observe(el));
 // Panels slide when they open, close or reset; settle the sashes once the slide ends.

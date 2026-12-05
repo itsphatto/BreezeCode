@@ -81,7 +81,7 @@ function openBoard(): void {
   // A hidden page loses its scroll, so coming back each chat opens on its latest message.
   for (const b of boardBoxes.values()) b.scrollPending = true;
   requestAnimationFrame(scrollRestoredChats);
-  background(api.board.open().then(refreshOwners));
+  background(api.board.open().then(o => afterScreenSwap(() => refreshOwners(o))));
 }
 // Back from Home to a project that was left on its board: the chats it had open come back (loadBoard); with none open,
 // a new chat starts with the default agent.
@@ -123,7 +123,7 @@ function paintNoFolderBar(): void {
   const none = !!rootInfo?.noFolder;
   for (const b of $$<HTMLElement>('[data-rail-view], [data-rail="debugBtn"]', boardRail)) b.classList.toggle('hidden', none);
 }
-// A box's folder chip opens a menu: the recent folders, "No Folder", or one picked or created. The board moves to it
+// A box's folder chip opens a menu: a folder picked or created. The board moves to it
 // (the chats left behind stay listed under their folder in the side bar) and starts a new chat there if none is open.
 async function boardToFolder(get: () => Promise<RootInfo | null>): Promise<void> {
   if (!(await confirmDiscard())) return;
@@ -1090,7 +1090,7 @@ let boardUsageAt = 0;
 function refreshBoardLimits(force = false): void {
   if (!force && Date.now() - boardUsageAt < 30_000) return;
   boardUsageAt = Date.now();
-  background(api.agent.usage().then(u => { agentUsage = u; if (typeof refreshComposers === 'function') refreshComposers(); }));
+  background(api.agent.usage().then(u => { agentUsage = u; afterScreenSwap(() => { if (typeof refreshComposers === 'function') refreshComposers(); }); }));
 }
 // A model or effort changed somewhere (renderAgentBar): every box's prompt chip shows it.
 function renderBoardModels(): void {
@@ -1328,8 +1328,11 @@ function loadBoardLogs(): void {
       sessions: { [l.agent]: l.session }, folder: l.cwd && rootInfo && folderKey(currentFolder(l.cwd)) === folderKey(rootInfo.root) ? rootInfo.root : l.cwd && currentFolder(l.cwd),
       log: { agent: l.agent, session: l.session },
     }));
-    if (boardPageShowing()) renderBoardSide();
-    checkBoardFolders();
+    // Read while the board swaps in: listed once it has (a redraw mid-swap re-laid out every row in its frames).
+    afterScreenSwap(() => {
+      if (boardPageShowing()) renderBoardSide();
+      checkBoardFolders();
+    });
   }));
 }
 /* A folder in the side bar that was deleted on disk is left out of it (its chats stay saved, so a drive that comes
@@ -1476,7 +1479,13 @@ function renderBoardSide(): void {
 }
 // The chats list redrawn as a morph: rows that stay slide to their new place and new ones grow in (flip); the open
 // chat's highlight grows on its row and fades off the last one, as hovering does; a folder's chevron turns.
+let sideListHtml = ''; // what the list was last drawn from: the same again (logs re-read, nothing new) is left alone
 function morphSideList(list: HTMLElement, html: string): void {
+  if (html === sideListHtml && list.childElementCount) return;
+  sideListHtml = html;
+  // The board still swapping in (laid out unseen, screen-prep in swapScreen): it just appears, without measuring
+  // every row before and after for a morph no one sees.
+  if ($('#board').classList.contains('screen-prep')) { list.innerHTML = html; return; }
   const rows = () => $$<HTMLElement>('[data-chat], [data-folder], .box-side-empty', list);
   const key = (el: HTMLElement) => el.dataset.chat ?? (el.dataset.folder !== undefined ? `folder:${el.dataset.folder}` : 'empty');
   const on = new Set($$<HTMLElement>('.box-side-chat.on', list).map(key));

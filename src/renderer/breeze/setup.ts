@@ -1536,6 +1536,22 @@ let launching = true;
 const SCREEN_KEY = 'breeze.screen'; // the screen showing, for a reload or the next launch to come back to (init.ts)
 // Each project also remembers its own page (editor or Agent board), so picking it again on Home opens that page.
 const projectScreenKey = (root: string) => `${SCREEN_KEY}:${root}`;
+// Work whose result repaints the page being swapped in (chats read from logs, usage, file owners) waits until the
+// swap has finished playing: landing mid-morph, it laid the page out again inside the animation's frames, which is
+// what made switching to the board stutter on a slow laptop. The fetches still start at once; only their painting waits.
+let swapPlaying = 0; // the swapSeq of the swap still playing, 0 when none is
+let afterSwapQueue: (() => void)[] = [];
+function afterScreenSwap(fn: () => void): void {
+  if (!swapPlaying) { fn(); return; }
+  afterSwapQueue.push(fn);
+}
+function swapSettled(seq: number): void {
+  if (seq !== swapPlaying) return; // a later swap took over: its own end runs the queue
+  swapPlaying = 0;
+  const queue = afterSwapQueue;
+  afterSwapQueue = [];
+  for (const fn of queue) { try { fn(); } catch (e) { console.error(e); } }
+}
 function swapScreen(to: string): void {
   store.set(SCREEN_KEY, to);
   if (rootInfo && (to === '#ide' || to === '#board')) store.set(projectScreenKey(rootInfo.root), to);
@@ -1568,6 +1584,8 @@ function swapScreen(to: string): void {
   if (!next.classList.contains('hidden') && !next.classList.contains('screen-out') && !next.classList.contains('screen-prep')) return; // already showing
   next.classList.remove('hidden', 'screen-out', 'screen-in', 'screen-soft-in', 'screen-soft');
   queueDiscord();
+  swapPlaying = seq;
+  setTimeout(() => swapSettled(seq), 1600); // a swap that never gets to play (a hidden window runs no animations)
   // Into or out of the debugger or the board: one window changing page, not a page reloading. A view transition
   // (.page-morph, breeze.css) holds the title and activity bars still and morphs them, and only the work area fades.
   // The new page is laid out unseen first (screen-prep) for the caller to fill in, and swapped in once the old look is
@@ -1578,7 +1596,7 @@ function swapScreen(to: string): void {
     next.classList.add('screen-prep');
     prev.classList.add('page-vt');
     root.classList.add('page-morph');
-    const done = () => { root.classList.remove('page-morph'); for (const el of screens) el.classList.remove('page-vt'); };
+    const done = () => { root.classList.remove('page-morph'); for (const el of screens) el.classList.remove('page-vt'); swapSettled(seq); };
     startMorph(() => {
       if (seq !== swapSeq) return; // switched again before it played
       prev.classList.remove('page-vt', 'screen-out', 'screen-soft');
@@ -1604,7 +1622,7 @@ function swapScreen(to: string): void {
       const cls = soft ? 'screen-soft-in' : 'screen-in';
       next.classList.add(cls);
       // Its own end only: the soft page's content has an animation of its own, whose end bubbles up here.
-      const ended = (e: AnimationEvent) => { if (e.target !== next) return; next.classList.remove(cls); next.removeEventListener('animationend', ended); };
+      const ended = (e: AnimationEvent) => { if (e.target !== next) return; next.classList.remove(cls); next.removeEventListener('animationend', ended); if (!prev) swapSettled(seq); };
       next.addEventListener('animationend', ended);
     }
     if (!prev) return;
@@ -1615,6 +1633,7 @@ function swapScreen(to: string): void {
     // vanished in a flash). The timer stays as a fallback for a fade that never gets to run.
     const done = () => {
       prev.removeEventListener('animationend', onEnd);
+      swapSettled(seq);
       if (!prev.classList.contains('screen-out')) return; // switched back to it meanwhile
       prev.classList.remove('screen-out', 'screen-soft');
       prev.classList.add('hidden');

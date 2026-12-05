@@ -4078,16 +4078,15 @@ body.preview-full #winControls {
   margin-right: 0 !important;
   border-width: 0 !important;
   opacity: 0 !important;
-  filter: blur(4px) !important;
   transform: scale(0.85) translateY(2px) !important;
   pointer-events: none !important;
   overflow: hidden !important;
+  /* No blur: a filter re-rasterizes the tab every frame of the fold, on top of the strip's own layout. */
   transition: width .27s var(--spring),
               max-width .27s var(--spring),
               padding .27s var(--spring),
               margin .27s var(--spring),
               opacity .15s ease-out,
-              filter .15s ease-out,
               transform .27s var(--spring) !important;
 }
 
@@ -4971,13 +4970,13 @@ body.preview-full #winControls {
   pointer-events: none !important;
 }
 
+/* The editor fading as its last tab closes. No blur (the name stays): blurring the whole editor every frame was the
+   costliest part of closing a tab on a slower machine. */
 .editor-blur-out {
-  filter: blur(8px) !important;
   opacity: 0 !important;
   transform: scale(0.985) translateY(3px) !important;
   pointer-events: none !important;
-  transition: filter .18s cubic-bezier(.16, 1, .3, 1),
-              opacity .18s ease-out,
+  transition: opacity .18s ease-out,
               transform .27s var(--spring) !important;
 }
 
@@ -5545,16 +5544,15 @@ body.preview-full #winControls {
   margin-right: -4px !important;
   border-width: 0 !important;
   opacity: 0 !important;
-  filter: blur(3px);
   transform: scale(0.82) translateY(2px);
   pointer-events: none !important;
+  /* No blur, as with the editor's tabs: a filter re-rasterizes the tab every frame of the fold. */
   transition: width .3s var(--spring),
               min-width .3s var(--spring),
               max-width .3s var(--spring),
               padding .3s var(--spring),
               margin .3s var(--spring),
               opacity .15s ease-out,
-              filter .15s ease-out,
               transform .3s var(--spring) !important;
 }
 
@@ -14080,6 +14078,13 @@ body.vibing .ide {
   animation: none;
 }
 
+/* Under the power saver (a laptop on battery) the work areas aren't captured as pieces of their own: each was a
+   snapshot to paint and a clipped box to resize every frame of the swap (the editor → board switch stuttered). They
+   cross-fade with the rest of the page instead; the title bar, activity bar and its marker still morph. */
+:root[data-power="saver"].page-morph .page-vt :is(#sidebar, #scmLeft, #dbgLeft, #boardSide, #work, #dbgCenter, #boardGrid, #agents, #dbgRight, #terminal, #dbgBottom) {
+  view-transition-name: none !important;
+}
+
 @keyframes screenSoftShift {
   from {
     transform: translateY(6px);
@@ -15413,13 +15418,12 @@ body.layout-animating #previewPane {
 
 .agent-tab.leaving {
   border-width: 0 !important;
-  filter: blur(4px) !important;
+  /* No blur, as with the editor's tabs: a filter re-rasterizes the tab every frame of the fold. */
   transition: width .27s var(--spring),
               max-width .27s var(--spring),
               padding .27s var(--spring),
               margin .27s var(--spring),
               opacity .15s ease-out,
-              filter .15s ease-out,
               transform .27s var(--spring) !important;
   min-width: 0 !important;
   max-width: 0 !important;

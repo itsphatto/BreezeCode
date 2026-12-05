@@ -1074,14 +1074,22 @@ function flashUndoItem(path: string): void {
   setTimeout(() => row.classList.remove('undo-target'), 800);
 }
 
+// Panels opening or closing (the terminal, side bar, agents) slide for .42s (body.layout-animating, breeze.css). The
+// class comes off once the slide is over: taken off at 350 ms it cut the transitions short, and the panels snapped
+// the last part of the way. Meanwhile the editor's room changes every frame, so the observers that redraw the minimap
+// and re-place the sashes wait (layoutSliding) and run once at the end ('layoutslideend').
+const LAYOUT_SLIDE_MS = 460;
 let layoutAnimTimer: TimeoutId | undefined;
+const layoutSliding = (): boolean => document.body.classList.contains('layout-animating');
 function applyLayoutAnimated(): void {
   clearTimeout(layoutAnimTimer);
   document.body.classList.add('layout-animating');
   applyLayout();
+  // Under the power saver the slide ends at once (1ms, breeze.css), so nothing should wait for it.
   layoutAnimTimer = setTimeout(() => {
     document.body.classList.remove('layout-animating');
-  }, 350);
+    dispatchEvent(new Event('layoutslideend'));
+  }, powerSaver() ? 30 : LAYOUT_SLIDE_MS);
 }
 
 async function undoAppAction(): Promise<boolean> {
