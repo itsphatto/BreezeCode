@@ -12,16 +12,21 @@ interface WebviewEl extends HTMLElement {
   src: string;
   canGoBack(): boolean; canGoForward(): boolean;
   goBack(): void; goForward(): void; reload(): void; stop(): void;
-  getURL(): string; loadURL(url: string): Promise<void>;
+  getURL(): string; loadURL(url: string): Promise<void>; isCurrentlyAudible(): boolean;
 }
 interface BrowserTab {
   id: number;
   hist: BrowserEntry[];  // where the tab has been, by address bar, list or link; a site's own links stay in its webview
   at: number;
   title: string;
-  web?: WebviewEl;       // made when the tab first opens a site
+  web?: WebviewEl;       // made when the tab first opens a site; dropped again after a while unseen (discardIdle)
   el: HTMLElement;       // its button in the tab strip
+  unseenAt?: number;     // since when its webview is out of sight (Date.now()); unset while it shows a site
+  lastUrl?: string;      // where its site was when the webview was dropped; loaded again when it shows
 }
+// Every webview is a whole Chromium renderer (often 50–150 MB). One out of sight this long is dropped and its site
+// loaded again when the tab shows it, as Chrome's tab discarding does.
+const DISCARD_AFTER_MS = 5 * 60_000;
 
 const PAGE_FILE = /\.html?$/i;
 // Text typed into the address bar that reads as an address rather than words to search for.
@@ -48,6 +53,7 @@ class BoxBrowser {
   private home: HTMLElement;
   private homeSearch: HTMLInputElement;
   private homeList: HTMLElement;
+  private discardTimer = setInterval(() => this.discardIdle(), 60_000);
 
   constructor(readonly root: HTMLElement, host: PreviewHost) {
     root.innerHTML = `
@@ -212,7 +218,12 @@ class BoxBrowser {
   private show(): void {
     const tab = this.active, e = this.entry();
     if (!tab || !e) return;
-    for (const t of this.tabs) t.web?.classList.toggle('hidden', !(t === tab && e.kind === 'web'));
+    if (e.kind === 'web' && !tab.web) { this.webOf(tab).src = tab.lastUrl ?? e.target; tab.lastUrl = undefined; }
+    for (const t of this.tabs) {
+      const seen = t === tab && e.kind === 'web';
+      t.web?.classList.toggle('hidden', !seen);
+      t.unseenAt = seen ? undefined : t.unseenAt ?? Date.now();
+    }
     this.pageBox.classList.toggle('hidden', e.kind !== 'page');
     this.home.classList.toggle('hidden', e.kind !== 'new');
     if (e.kind === 'page' && (!this.preview.running || this.preview.path !== e.target)) void this.preview.start(e.target);
@@ -302,7 +313,20 @@ class BoxBrowser {
     this.preview.changed(paths);
     if (paths.some(p => PAGE_FILE.test(p)) && this.entry()?.kind === 'new') void this.loadPages();
   }
+  // Drops webviews out of sight for DISCARD_AFTER_MS (BrowserTab.unseenAt); show() makes them again.
+  private discardIdle(now = Date.now()): void {
+    if (!this.root.isConnected) { clearInterval(this.discardTimer); return; } // its box went without dispose()
+    for (const t of this.tabs) {
+      if (!t.web || t.unseenAt == null || now - t.unseenAt < DISCARD_AFTER_MS) continue;
+      if (this.safe(() => t.web!.isCurrentlyAudible(), false)) continue; // still playing music or a video
+      const url = this.safe(() => t.web!.getURL(), '');
+      if (url && url !== 'about:blank') t.lastUrl = url;
+      t.web.remove();
+      t.web = undefined;
+    }
+  }
   dispose(): void {
+    clearInterval(this.discardTimer);
     this.preview.dispose();
     for (const t of this.tabs) t.web?.remove();
   }

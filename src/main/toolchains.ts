@@ -707,11 +707,12 @@ function debugPlan(absFile: string, tools: Tools, platform: string, { stdioHeade
 
   if (e === '.rs') {
     // Rust can't take a header: the wait is a small C object linked into the program, which needs GCC.
-    if (!tools.cc) return { error: 'Debugging Rust needs GCC and GDB (MinGW-w64, from MSYS2 or WinLibs) next to Rust' };
+    if (!tools.cc) return { error: platform === 'win32' ? 'Debugging Rust needs GCC and GDB (MinGW-w64, from MSYS2 or WinLibs) next to Rust' : 'Debugging Rust needs GCC and GDB next to Rust' };
     const waitObj = P.join(opts.cargoToml ? P.dirname(opts.cargoToml) : cwd, opts.cargoToml ? 'target' : 'build', 'breeze_debug.o');
     const wait = { display: `${tools.cc.name} -c breeze_debug.h`, file: tools.cc.path, args: ['-c', '-x', 'c', debugHeader, '-o', waitObj], cwd, ...(tools.cc.env ? { env: tools.cc.env } : {}) };
-    // kernel32 again after the object: the linker reads libraries once, in order, and rustc lists them before it.
-    const link = ['-C', `link-arg=${waitObj}`, '-C', 'link-arg=-lkernel32'];
+    // On Windows, kernel32 again after the object: the linker reads libraries once, in order, and rustc lists them
+    // before it. Elsewhere the object needs only libc, which every Rust program links.
+    const link = ['-C', `link-arg=${waitObj}`, ...(platform === 'win32' ? ['-C', 'link-arg=-lkernel32'] : [])];
     // GDB can't read the PDB debug info the default MSVC Rust writes (no breakpoint would ever bind), and the wait
     // object is a GCC one, so on Windows the debug build is for the GNU ABI, linked by gcc (hence the gcc env).
     const target = platform === 'win32' ? ['--target', 'x86_64-pc-windows-gnu'] : [];

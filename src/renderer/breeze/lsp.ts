@@ -163,6 +163,13 @@ function renameSymbol(): void {
   const [ws, we] = wordAt(t.b.text, t.off);
   const old = t.b.text.slice(ws, we);
   if (!old) { toast('Put the caret on a name to rename it'); return; }
+  // Asked in the title bar's search field, which opens with the old name selected.
+  const asked = openCmdAsk({
+    placeholder: `Rename ${old} to…`, value: old, icon: 'pencil',
+    row: name => (name && name !== old ? `Rename ${old} to ${name}` : null),
+    submit: name => { if (name && name !== old) void doRename(t.b, ws, name); },
+  });
+  if (asked) return;
   openModal(`<input class="input w-full" id="renIn" aria-label="New name" value="${escAttr(old)}" spellcheck="false">`, m => {
     const input = $<HTMLInputElement>('#renIn', m);
     input.focus(); input.select();
@@ -181,24 +188,33 @@ async function doRename(b: EditorBuffer, off: number, name: string): Promise<voi
   try { edits = await api.lsp.rename(b.path, p.line, p.ch, name); } catch (e) { toast(errMsg(e)); return; }
   const files = Object.keys(edits);
   if (!files.length) { toast("That can't be renamed"); return; }
+  const count = await applyFileEdits({ edits, create: [], skipped: 0 }, 'rename');
+  b.ta?.focus();
+  toast(`Renamed ${plural(count, 'place')} in ${plural(files.length, 'file')}`);
+}
+// Makes a server's edits: new files first, then open files change in the editor (one undo step each, saved by the
+// user) and the rest are written to disk. Returns how many edits were made. `what` names the job in error toasts.
+async function applyFileEdits(fe: LspFileEdits, what: string): Promise<number> {
+  for (const path of fe.create) {
+    try { await api.fs.createFile(path); } catch { /* already there: its edits still apply */ }
+  }
   let count = 0;
-  for (const path of files) {
-    count += edits[path].length;
+  for (const [path, list] of Object.entries(fe.edits)) {
     const open = buffers.get(path);
-    // Open files change in the editor (one undo step each, saved by the user); the rest are written to disk.
     if (open?.kind === 'text' && open.ta) {
       const caret = open.ta.selectionStart;
-      replaceRange(open.ta, 0, open.text.length, applyLspEdits(open.text, edits[path]), caret);
+      replaceRange(open.ta, 0, open.text.length, applyLspEdits(open.text, list), caret);
+      count += list.length;
       continue;
     }
     try {
       const r = await api.fs.readFile(path);
       if (r.text == null) continue;
-      await api.fs.writeFile(path, applyLspEdits(r.text, edits[path]));
-    } catch (e) { toast(`Couldn't rename in ${baseName(path)}: ${errMsg(e)}`); }
+      await api.fs.writeFile(path, applyLspEdits(r.text, list));
+      count += list.length;
+    } catch (e) { toast(`Couldn't ${what} in ${baseName(path)}: ${errMsg(e)}`); }
   }
-  b.ta?.focus();
-  toast(`Renamed ${plural(count, 'place')} in ${plural(files.length, 'file')}`);
+  return count;
 }
 // Applies LSP edits (line/column ranges) to a text, last first so earlier offsets stay right.
 function applyLspEdits(text: string, edits: LspEdit[]): string {
@@ -210,6 +226,61 @@ function applyLspEdits(text: string, edits: LspEdit[]): string {
   return out;
 }
 
+/* ----- Refactor (Ctrl+Shift+R) and Organize Imports (Shift+Alt+O) ----- */
+// The server's code actions for the selection (or the caret), of the kinds in `only`. Null when it couldn't ask.
+async function lspActions(b: EditorBuffer & { ta: CodeSurface }, only: string[]): Promise<LspAction[] | null> {
+  await lspFlush(b);
+  const s = lspPosOf(b.text, b.ta.selectionStart), e = lspPosOf(b.text, b.ta.selectionEnd);
+  try { return await api.lsp.codeActions(b.path, s.line, s.ch, e.line, e.ch, only); } catch (err) { toast(errMsg(err)); return null; }
+}
+async function runLspAction(b: EditorBuffer & { ta: CodeSurface }, a: LspAction, done: (count: number) => string): Promise<void> {
+  let fe: LspFileEdits;
+  try { fe = await api.lsp.applyCodeAction(a.id); } catch (e) { toast(errMsg(e)); return; }
+  if (!Object.keys(fe.edits).length && !fe.create.length) { toast(`${a.title}: nothing to change`); return; }
+  const count = await applyFileEdits(fe, a.title.toLowerCase());
+  b.ta.focus();
+  toast(done(count) + (fe.skipped ? `. Left out ${plural(fe.skipped, 'change')} outside this folder or to rename files` : ''));
+}
+// Refactorings grouped by what they do, in this order; the server's own order within each group.
+const REFACTOR_GROUPS: [string, string][] = [['refactor.extract', 'Extract'], ['refactor.inline', 'Inline'], ['refactor.move', 'Move'], ['refactor.rewrite', 'Rewrite']];
+const refactorGroup = (kind: string): number => {
+  const i = REFACTOR_GROUPS.findIndex(([k]) => kind === k || kind.startsWith(k + '.'));
+  return i < 0 ? REFACTOR_GROUPS.length : i;
+};
+// Lists what the server can do with the selection in the title bar's search field; picking one applies it.
+async function refactorMenu(): Promise<void> {
+  const t = lspTarget();
+  if (!t) return;
+  const list = await lspActions(t.b, ['refactor']);
+  if (!list) return;
+  const ready = list.filter(a => !a.disabled);
+  if (!ready.length) {
+    toast(list[0]?.disabled ? `Can't refactor here: ${list[0].disabled}` : t.b.ta.selectionStart === t.b.ta.selectionEnd
+      ? 'No refactorings here. Select some code to extract it' : 'No refactorings for this selection');
+    return;
+  }
+  const items: CmdPickItem[] = ready
+    .map((a, n) => ({ a, n, g: refactorGroup(a.kind) }))
+    .sort((x, y) => x.g - y.g || x.n - y.n)
+    .map(({ a, g }) => ({
+      label: a.title, section: REFACTOR_GROUPS[g]?.[1] ?? 'Other', icon: 'pencil',
+      run: () => void runLspAction(t.b, a, n => `${a.title}: ${plural(n, 'change')}`),
+    }));
+  if (cmdCenters().some(c => c.checkVisibility())) openCmdCenter('', { placeholder: 'Refactor: type to filter', items });
+  else popupMenu(innerWidth / 2 - 150, 80, items.map(i => ({ label: i.label, run: i.run })));
+}
+async function organizeImports(): Promise<void> {
+  const t = lspTarget();
+  if (!t) return;
+  const list = await lspActions(t.b, ['source.organizeImports']);
+  if (!list) return;
+  const a = list.find(x => !x.disabled && x.kind.startsWith('source.organizeImports')) ?? list.find(x => !x.disabled);
+  if (!a) { toast(`The language server for .${extOf(t.b.path)} files can't organize imports`); return; }
+  await runLspAction(t.b, a, () => 'Imports organized');
+}
+
 commands['go.definition'] = () => { const t = lspTarget(); if (t) void goToDefinition(t.b, t.off); };
 commands['go.references'] = () => void findReferences();
 commands['go.rename'] = renameSymbol;
+commands['go.refactor'] = () => void refactorMenu();
+commands['go.organizeImports'] = () => void organizeImports();

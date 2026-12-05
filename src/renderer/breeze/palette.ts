@@ -83,6 +83,10 @@ type CmdRow =
 interface CmdPickItem { label: string; detail?: string; section?: string; icon?: string; run: () => void }
 interface CmdPick { placeholder: string; items: CmdPickItem[] }
 let cmdPick: CmdPick | null = null;
+// A question with a typed answer (Rename Symbol's new name): the field starts with `value` selected, the row under it
+// says what Enter will do with what's typed, and Enter hands the text to `submit`. Esc cancels.
+interface CmdAsk { placeholder: string; value: string; icon?: string; row: (text: string) => string | null; submit: (text: string) => void }
+let cmdAsk: CmdAsk | null = null;
 const CMD_FILES_MAX = 8, CMD_CMDS_MAX = 5;
 let cmdOpen = false, cmdSel = 0, cmdRows: CmdRow[] = [];
 let cmdFiles: string[] | null = null;
@@ -98,8 +102,18 @@ const cmdPart = <T extends HTMLElement = HTMLElement>(cls: string): T => $<T>(`.
 function openPalette(query = ''): void { openCmdCenter('>' + query); }
 function quickOpen(): void { openCmdCenter(''); }
 
-function openCmdCenter(query = '', pick: CmdPick | null = null): void {
+// Asks in the title bar's search field. False when it isn't showing (the debug page), so the caller asks another way.
+function openCmdAsk(ask: CmdAsk): boolean {
+  if (!cmdOpen && !cmdCenters().some(c => c.checkVisibility())) return false;
+  openCmdCenter(ask.value, null, ask);
+  cmdPart<HTMLInputElement>('cmd-in').select();
+  return true;
+}
+
+function openCmdCenter(query = '', pick: CmdPick | null = null, ask: CmdAsk | null = null): void {
+  if (document.querySelector('.cmd-center.break')) return; // the break timer's panel has the bar (wellbeing.ts)
   cmdPick = pick;
+  cmdAsk = ask;
   const center = cmdOpen ? cmdCur : cmdCenters().find(c => c.checkVisibility());
   if (!center) { if (query.startsWith('>')) openPaletteModal(query.slice(1)); else quickOpenModal(); return; }
   cmdCur = center;
@@ -120,7 +134,7 @@ function openCmdCenter(query = '', pick: CmdPick | null = null): void {
       api.fs.listFiles().then(list => { if (cmdOpen) { cmdFiles = list; renderCmd(); } }, () => { cmdFiles = []; if (cmdOpen) renderCmd(); });
     }
   }
-  if (pick) input.placeholder = pick.placeholder;
+  if (pick || ask) input.placeholder = (pick ?? ask)!.placeholder;
   else if (cmdOpen) input.placeholder = rootInfo ? `Search ${rootInfo.name}  ·  type > for commands` : 'Search commands';
   input.value = query;
   input.focus();
@@ -133,6 +147,7 @@ function closeCmdCenter(refocus = true): void {
   if (!cmdOpen) return;
   cmdOpen = false;
   cmdPick = null;
+  cmdAsk = null;
   const input = cmdPart<HTMLInputElement>('cmd-in');
   cmdCur.classList.remove('open');
   input.tabIndex = -1;
@@ -165,6 +180,7 @@ function cmdRowHtml(r: CmdRow, i: number): string {
 function renderCmd(fresh = false): void {
   if (!cmdOpen) return;
   if (cmdPick) { renderCmdPick(fresh); return; }
+  if (cmdAsk) { renderCmdAsk(fresh); return; }
   const raw = cmdPart<HTMLInputElement>('cmd-in').value;
   const cmdMode = raw.startsWith('>') || !rootInfo;
   const q = (raw.startsWith('>') ? raw.slice(1) : raw).trim();
@@ -273,6 +289,23 @@ function renderCmdPick(fresh: boolean): void {
   fitCmdBody();
 }
 
+// One row: what Enter does with the typed text, or a note when it would do nothing.
+function renderCmdAsk(fresh: boolean): void {
+  const ask = cmdAsk!;
+  const text = cmdPart<HTMLInputElement>('cmd-in').value.trim();
+  const label = ask.row(text);
+  cmdRows = label ? [{ kind: 'pick', label, hits: [], pick: { label, icon: ask.icon, run: () => ask.submit(text) } }] : [];
+  cmdSel = 0;
+  const list = cmdPart('cmd-list');
+  list.innerHTML = label ? cmdRowHtml(cmdRows[0], 0) : '<div class="cmd-empty">Type the new name</div>';
+  const row = $<HTMLElement>('[data-i]', list);
+  if (row) { row.onmousedown = e => e.preventDefault(); row.onclick = () => runCmdRow(0); }
+  cmdPart('cmd-foot').innerHTML = '<span><kbd>Esc</kbd> cancel</span><span class="cmd-keys"><kbd>↵</kbd> apply</span>';
+  markCmdSel();
+  if (fresh) staggerIn($$('.cmd-row', list));
+  fitCmdBody();
+}
+
 // The open panel's height follows its content, so the list grows and shrinks on the spring as you type.
 function fitCmdBody(): void {
   const body = cmdPart('cmd-body'), inner = $('.cmd-inner', body);
@@ -295,7 +328,7 @@ function runCmdRow(i: number): void {
   if (!r) return;
   if (r.kind === 'pick') {
     const run = r.pick.run;
-    closeCmdCenter(false);
+    closeCmdCenter(!!cmdAsk); // an answer goes back to where the question came from (the editor)
     run();
     return;
   }

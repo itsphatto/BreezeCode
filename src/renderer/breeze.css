@@ -2333,6 +2333,15 @@ textarea:focus-visible {
   -webkit-app-region: no-drag;
 }
 
+/* Room for macOS's traffic lights, top left. */
+:root.mac .titlebar {
+  padding-left: 84px;
+}
+
+:root.mac .home-bar {
+  padding-right: 10px; /* no page-drawn window buttons to leave room for */
+}
+
 /* Room for the page's own window buttons, top right (three 46px buttons). */
 .own-win-controls .titlebar {
   padding-right: calc(138px + 10px);
@@ -6311,18 +6320,50 @@ body.resizing-h .term-body {
   padding: 0;
 }
 
+/* The user's message is a soft gray bubble with its time underneath, right-aligned. */
 .msg.user {
   align-items: flex-end;
 }
 
+/* Their picture and name sit above the bubble; chats saved before that have only the time. */
+.msg.user .who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+  padding-right: 4px;
+}
+
+.msg.user .who b {
+  font-weight: 600;
+  line-height: 1;
+  transform: translateY(-1px); /* the font's baseline sits low beside the picture; this centers the name on it */
+}
+
+.msg.user .who .avatar {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 0;
+  font-size: 9px;
+  object-fit: cover;
+}
+
 .msg.user .meta {
   justify-content: flex-end;
+  padding-right: 4px;
+}
+
+.msg.user .meta b {
+  display: none;
 }
 
 .msg.user .body {
-  background: var(--blue-soft);
-  border-color: rgba(0, 122, 255, .35);
-  border-radius: 12px 12px 2px 12px;
+  background: var(--bg-3);
+  border: 0;
+  border-radius: 14px;
+  padding: 12px 16px;
   width: fit-content;
   max-width: 85%;
   margin-left: auto;
@@ -7205,7 +7246,6 @@ button.t-row:focus-visible {
 
 .composer {
   padding: 10px;
-  border-top: 1px solid var(--line);
 }
 
 .composer-box {
@@ -7490,6 +7530,31 @@ textarea:not(:placeholder-shown) + .ph-rot {
 
 .cmp-row .cmp-mic[hidden] {
   display: none;
+}
+
+/* The arrow beside the mic: pick which microphone to talk into. */
+.cmp-row .cmp-mic-pick {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 16px;
+  height: 28px;
+  margin-left: -4px;
+  padding: 0;
+  border: none;
+  background: none;
+  border-radius: 6px;
+  color: var(--text-3);
+}
+
+.cmp-row .cmp-mic-pick[hidden] {
+  display: none;
+}
+
+.cmp-row .cmp-mic-pick:hover,
+.cmp-row .cmp-mic-pick.open {
+  background: rgba(var(--ink), .07);
+  color: var(--text);
 }
 
 /* Voice typing: red with a breathing ring while it listens, a spinner while Whisper writes it out. */
@@ -10202,6 +10267,14 @@ body.vibing .ide {
   color: var(--warn);
 }
 
+.tool-line.note .tl-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-all;
+  cursor: pointer;
+}
+
 /* "Read [a.ts]", "Searched for text [foo]": the verb in grey, the file or query as a chip. */
 .tool-line .tl:has(.tl-verb),
 .think-step .ts-lbl:has(.tl-verb) {
@@ -11121,6 +11194,44 @@ body.vibing .ide {
   display: flex;
 }
 
+/* The pixel pet along the bottom of Home (homepets.ts). Clicks pass through the canvas; Home's own listeners pick the
+   pet up, so the grab cursors are set on the whole page while it is hovered or carried. */
+.home-pets {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* The board's lone new chat (boardwaves.ts): a field of ASCII dots that ripples where you click, and the pet. Both sit
+   behind the box's content: the box isolates, so z-index -1 lands over its background and under everything else. */
+.board-box.waves-on,
+.home-layout {
+  isolation: isolate;
+}
+
+.ascii-waves,
+.board-pet {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+}
+
+:root.pet-grab,
+:root.pet-grab * {
+  cursor: grab !important;
+}
+
+:root.pet-dragging,
+:root.pet-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
 /* The welcome in the middle of the page. */
 .home-layout {
   position: relative;
@@ -11469,6 +11580,215 @@ body.vibing .ide {
   margin-top: .25em;
   padding-top: .35em !important;
   border-top: 1px solid var(--line);
+}
+
+/* Summary tab: every agent together. A big count with a bar a day (a piece per provider), each provider's share, the totals. */
+.agent-dash {
+  --ak-claude: #e07a52;
+  --ak-codex: #8d8d96;
+  --ak-n0: #5b6dff;
+  --ak-n1: #a466ff;
+  --ak-n2: #3fb68b;
+}
+
+.ad-summary {
+  display: grid;
+  gap: .9em;
+}
+
+.ad-summary.hidden {
+  display: none;
+}
+
+.ak-claude { background: var(--ak-claude); }
+.ak-codex { background: var(--ak-codex); }
+.ak-n0 { background: var(--ak-n0); }
+.ak-n1 { background: var(--ak-n1); }
+.ak-n2 { background: var(--ak-n2); }
+
+.ad-sum-label,
+.ad-tot-label {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 1em;
+  font-weight: 400;
+}
+
+.ad-sum-big {
+  margin-top: .15em;
+  font-family: var(--font-display);
+  font-size: 3.2em;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -.02em;
+  color: var(--text);
+}
+
+.ad-sum-big .ad-skel {
+  width: 3.4em;
+  height: .7em;
+  border-radius: 8px;
+}
+
+.ad-sum-plot {
+  display: flex;
+  height: 14em;
+  margin-top: 1.2em;
+}
+
+.ad-sum-bars {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  gap: .25em;
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.ad-sum-bars.anim .ad-sbar {
+  animation: ad-rise .7s var(--spring) both;
+  animation-delay: calc(var(--i, 0) * 25ms);
+}
+
+.ad-sbar {
+  display: flex;
+  flex: 1;
+  flex-direction: column-reverse;
+  height: 3px;
+  min-width: 0;
+  border-radius: 3px 3px 0 0;
+  overflow: hidden;
+  transition: height .675s var(--spring);
+}
+
+.ad-sbar i {
+  display: block;
+  flex: none;
+  transition: height .675s var(--spring);
+}
+
+.ad-sbar.zero {
+  background: linear-gradient(to top, rgba(var(--ink), .08) 3px, transparent 3px);
+}
+
+.ad-sbar:hover i {
+  filter: brightness(1.15);
+}
+
+.ad-sum-x {
+  display: flex;
+  gap: .25em;
+  margin-top: .55em;
+  color: var(--text-3);
+  font-size: .8em;
+}
+
+.ad-sum-x span {
+  flex: 1;
+  min-width: 0;
+  overflow: visible;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.ad-dot {
+  display: inline-block;
+  flex: none;
+  width: .7em;
+  height: .7em;
+  border-radius: 50%;
+}
+
+.ad-sum-h {
+  margin: .6em 0 -.2em .2em;
+  color: var(--text-2);
+  font-size: .95em;
+  font-weight: 500;
+}
+
+.ad-sum-provs {
+  display: grid;
+  gap: .7em;
+}
+
+.ad-sum-provs.hidden {
+  display: none;
+}
+
+.ad-prov-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+}
+
+.ad-prov-name {
+  display: inline-flex;
+  align-items: center;
+  gap: .6em;
+  color: var(--text);
+  font-size: 1.15em;
+  font-weight: 600;
+}
+
+.ad-prov-top b {
+  color: var(--text);
+  font-size: 1.15em;
+  font-weight: 500;
+}
+
+.ad-prov-bar {
+  height: 4px;
+  margin: .7em 0;
+  border-radius: 99px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.ad-prov-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width .675s var(--spring);
+}
+
+.ad-prov-sub {
+  color: var(--text-3);
+  font-size: .9em;
+}
+
+.ad-sum-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.4em 2em;
+}
+
+.ad-tot {
+  display: grid;
+  gap: .15em;
+  align-content: start;
+}
+
+.ad-tot-big {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 1.9em;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -.02em;
+}
+
+.ad-tot-big .ad-skel {
+  width: 3em;
+}
+
+.ad-tot-sub {
+  color: var(--text-3);
+  font-size: .9em;
+}
+
+@media (max-width: 900px) {
+  .ad-sum-totals { grid-template-columns: 1fr; }
 }
 
 /* Usage limits: what is left, a bar of what is used, and when it resets. */
@@ -21320,9 +21640,10 @@ html::view-transition-new(scm-side) {
 }
 
 /* A bare mark reads smaller than a tile, so it stands a little taller than the capitals beside it. */
-.board-hello-mark {
-  width: 28px;
-  height: 28px;
+.board-hello-row > .board-hello-mark {
+  width: 36px;
+  height: 36px;
+  margin-top: calc(.36em - 18px); /* half its height, as the rule above does for 28px */
 }
 
 .board-hello-mark.mm-openai {
@@ -23252,6 +23573,20 @@ body > .board-preview.full {
   }
 }
 
+/* ================= One edge for everything =================
+   Every surface wears the Agent board prompt's edge: a 10% hairline (--line) and a soft, wide shadow under it.
+   Focus darkens the line (--line-hi) and deepens the shadow a little. */
+:root {
+  --edge-shadow: 0 .25rem 1.25rem rgba(0, 0, 0, .25);
+  --edge-shadow-focus: 0 .25rem 1.25rem rgba(0, 0, 0, .32);
+}
+:root[data-theme="light"] {
+  --edge-shadow: 0 .25rem 1.25rem rgba(0, 0, 0, .035), 0 0 0 .5px rgba(0, 0, 0, .02);
+  --edge-shadow-focus: 0 .25rem 1.25rem rgba(0, 0, 0, .06), 0 0 0 .5px rgba(0, 0, 0, .03);
+}
+:is(.composer-box, .board-box, .card, .menu, .toast, .input, .select) { box-shadow: var(--edge-shadow); }
+:is(.composer-box, .input, .select):focus-within { border-color: var(--line-hi); }
+
 /* ================= Power saver =================
    <html data-power="saver"> (power.ts): on battery, on low-end hardware, or as Settings → General → Performance says.
    Everything here is scoped to that attribute, so a plugged-in machine draws exactly as before.
@@ -23301,17 +23636,90 @@ body > .board-preview.full {
   transition-duration: 1ms !important;
 }
 
+/* Help → Memory Usage (commands.ts showMemory): RAM per process, biggest first. */
+.modal-mem { width: min(560px, calc(100vw - 64px)); }
+.mem-scroll { max-height: 50vh; overflow: auto; margin: 10px 0 14px; }
+.mem-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.mem-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.mem-table td:first-child { overflow-wrap: anywhere; }
+.mem-kind { color: var(--text-2); white-space: nowrap; }
+.mem-mb { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-/* ================= One edge for everything =================
-   Every surface wears the Agent board prompt's edge: a 10% hairline (--line) and a soft, wide shadow under it.
-   Focus darkens the line (--line-hi) and deepens the shadow a little. */
-:root {
-  --edge-shadow: 0 .25rem 1.25rem rgba(0, 0, 0, .25);
-  --edge-shadow-focus: 0 .25rem 1.25rem rgba(0, 0, 0, .32);
+/* ----- Wellbeing: the break timer in the search bar, and its pop-up ----- */
+.cmd-timer {
+  position: absolute;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--blue-soft);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: opacity .2s ease, background .2s ease;
 }
-:root[data-theme="light"] {
-  --edge-shadow: 0 .25rem 1.25rem rgba(0, 0, 0, .035), 0 0 0 .5px rgba(0, 0, 0, .02);
-  --edge-shadow-focus: 0 .25rem 1.25rem rgba(0, 0, 0, .06), 0 0 0 .5px rgba(0, 0, 0, .03);
+.cmd-timer[hidden] { display: none; }
+.cmd-timer:hover { background: var(--blue-soft); color: var(--text); }
+.cmd-center.open .cmd-timer { opacity: 0; pointer-events: none; }
+.cmd-center.has-timer .cmd-label { margin-left: 56px; margin-right: 78px; }
+.cmd-timer-track { fill: none; stroke: currentColor; stroke-opacity: .25; stroke-width: 2; }
+.cmd-timer-ring { fill: none; stroke: var(--blue); stroke-width: 2; stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+
+.wb-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  background: rgba(0, 0, 0, .16);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  -webkit-app-region: no-drag;
+  animation: wb-in .35s ease both;
 }
-:is(.composer-box, .board-box, .card, .menu, .toast, .input, .select) { box-shadow: var(--edge-shadow); }
-:is(.composer-box, .input, .select):focus-within { border-color: var(--line-hi); }
+.wb-scrim.out { animation: wb-out .3s ease both; }
+@keyframes wb-in { from { opacity: 0; } }
+@keyframes wb-out { to { opacity: 0; } }
+
+/* Time's up: the bar opens like the search does, with the break panel under its head instead of results. */
+.cmd-center.break { z-index: 9001; }
+.cmd-center.break .cmd-box {
+  width: min(520px, calc(100vw - 40px));
+  border-radius: 12px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-color: var(--glass-line);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, .45), 0 2px 10px rgba(0, 0, 0, .22);
+}
+.cmd-center.break .cmd-head { height: 40px; }
+.cmd-center.break .cmd-label { pointer-events: none; }
+.cmd-break {
+  height: 0;
+  overflow: hidden;
+  transition: height .45s var(--spring);
+}
+.cmd-break-in {
+  padding: 4px 24px 22px;
+  border-top: 1px solid var(--glass-line);
+  text-align: center;
+  opacity: 0;
+  transition: opacity .25s ease;
+}
+.cmd-center.break .cmd-break-in { opacity: 1; transition-delay: .12s; }
+.wb-petbox {
+  position: relative;
+  width: 124px;
+  height: 104px;
+  margin: 0 auto 2px;
+}
+.wb-pet { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.cmd-break-in h3 { margin: 0 0 6px; font-family: var(--font-display, inherit); font-size: 18px; color: var(--text); }
+.cmd-break-in p { margin: 0 0 18px; color: var(--text-2); font-size: 13px; line-height: 1.45; }
+.wb-btns { display: flex; justify-content: center; gap: 8px; }
+.wb-btns .btn { min-width: 96px; }
+.wb-time { gap: 8px; }

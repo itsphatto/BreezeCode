@@ -465,7 +465,12 @@ async function attachFilesToAgent(files: File[], s: Surface, tab?: AgentTabState
     if (file.type.startsWith('image/') || IMAGE_FILE.test(file.name)) {
       await addPastedImage(file, s, targetTab, rel || diskPath);
     } else {
-      const filePath = rel || diskPath || file.name;
+      let filePath = rel || diskPath;
+      // A file with no place on disk (a clipboard blob): its bytes go to the temp folder so the agent has a real path.
+      if (!filePath) {
+        try { filePath = (await api.fs.stashAttachment(file.name || 'attachment', new Uint8Array(await file.arrayBuffer()))).path; }
+        catch (e) { toast(`Couldn't attach ${file.name || 'the file'}: ${errMsg(e)}`); continue; }
+      }
       await attachPathToAgent(filePath, false, s, targetTab);
     }
   }

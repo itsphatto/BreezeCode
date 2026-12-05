@@ -1,6 +1,6 @@
 //! The JSON-lines protocol: one request line in, one reply line out.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 
@@ -14,6 +14,8 @@ use crate::journal::{Entry, Journal};
 const BAD_REQUEST: &str = "Bad request";
 const NOT_OPEN: &str = "That file isn't open";
 const INTERNAL: &str = "The engine hit an internal error";
+/// A regex with no exact Rust equivalent (lookaround, backreferences, ...): the caller runs it in JS instead.
+const UNSUPPORTED_REGEX: &str = "The engine can't run that regex";
 
 /// The extra fields of one reply, after `id` and `ok`.
 type Fields = Map<String, Value>;
@@ -24,6 +26,9 @@ pub struct Engine {
     docs: HashMap<u32, Open>,
     next_id: u32,
     journal_dir: Option<PathBuf>,
+    /// Where watch events go (main.rs: stdout, shared with the replies). Without one, `watch` is refused.
+    events: Option<crate::watch::Sink>,
+    watches: crate::watch::Watches,
 }
 
 /// A number from the page, clamped to what this machine can index.
@@ -48,6 +53,29 @@ struct CountArgs { doc: u64, query: String, match_case: bool }
 #[derive(Deserialize)] #[serde(rename_all = "camelCase")]
 struct FindAllArgs { doc: u64, query: String, match_case: bool, limit: u64 }
 #[derive(Deserialize)] struct LintArgs { doc: u64, kind: String }
+/// `ignore`: folder names the walk does not enter. `max`: how many files it lists at most.
+#[derive(Deserialize)] struct WalkArgs { root: PathBuf, ignore: Vec<String>, max: u64 }
+#[derive(Deserialize)] #[serde(rename_all = "camelCase")]
+struct GrepArgs { root: PathBuf, ignore: Vec<String>, max_files: u64, query: String, match_case: bool, #[serde(default)] regex: bool, limit: u64 }
+/// `files`: the paths from `root` to search, in that order, instead of a walk.
+#[derive(Deserialize)] #[serde(rename_all = "camelCase")]
+struct GrepFilesArgs { root: PathBuf, files: Vec<String>, query: String, match_case: bool, #[serde(default)] regex: bool, limit: u64 }
+
+/// What a grep looks for: `query` as plain text, or as a JavaScript regex when `regex`.
+fn matcher(query: &str, match_case: bool, regex: bool) -> Result<crate::project::Matcher, String> {
+    use crate::project::Matcher;
+    if !regex { return Ok(Matcher::text(query, match_case)); }
+    Matcher::regex(query, match_case).ok_or_else(|| UNSUPPORTED_REGEX.to_string())
+}
+
+/// `ignore`: folder names whose changes aren't reported. `batchMs`: how long changes are gathered into one event.
+#[derive(Deserialize)] #[serde(rename_all = "camelCase")]
+struct WatchArgs { root: PathBuf, ignore: Vec<String>, #[serde(default = "watch_batch")] batch_ms: u64 }
+fn watch_batch() -> u64 { 20 }
+#[derive(Deserialize)] struct UnwatchArgs { watch: u64 }
+/// `fileIds`: each file node's text, lower case, and its id. `maxPerNode`: null for no limit.
+#[derive(Deserialize)] #[serde(rename_all = "camelCase")]
+struct LinksArgs { mems: Vec<crate::links::Mem>, file_ids: Vec<(String, String)>, max_per_node: Option<usize>, min_jaccard: f64 }
 
 /// Reads the arguments of a request. Anything missing or of the wrong type is a bad request.
 fn args<T: DeserializeOwned>(req: &Value) -> Result<T, String> {
@@ -85,7 +113,12 @@ fn open_fields(doc: &Doc, recovered: bool) -> Fields {
 }
 
 impl Engine {
-    pub fn new(journal_dir: Option<PathBuf>) -> Engine { Engine { docs: HashMap::new(), next_id: 1, journal_dir } }
+    pub fn new(journal_dir: Option<PathBuf>) -> Engine {
+        Engine { docs: HashMap::new(), next_id: 1, journal_dir, events: None, watches: crate::watch::Watches::default() }
+    }
+
+    /// The same engine, sending watch events to `sink`.
+    pub fn with_events(mut self, sink: crate::watch::Sink) -> Engine { self.events = Some(sink); self }
 
     /// A request that arrived as raw bytes: one that is not UTF-8 is a bad request.
     pub fn handle_bytes(&mut self, line: &[u8]) -> String {
@@ -207,6 +240,51 @@ impl Engine {
                 let a: DocArgs = args(req)?;
                 let (doc, _) = self.open_doc(a.doc)?;
                 Ok(with_state(doc, fields(json!({ "changed": doc.changed_on_disk() }))))
+            }
+            "walk" => {
+                // The project's files, as paths from `root` with `/` separators. No document involved.
+                let a: WalkArgs = args(req)?;
+                let ignore: HashSet<String> = a.ignore.into_iter().collect();
+                let files: Vec<String> = crate::project::walk(&a.root, &ignore, clamp(a.max)).into_iter().map(|f| f.rel).collect();
+                Ok(fields(json!({ "files": files })))
+            }
+            "grep" => {
+                // Find in Files over the same walk: `hits` is [{ path, line, col, text }] in file order, then line order.
+                // `regex` (optional): the query is a JavaScript regex; an error when the engine can't run it the JS way.
+                let a: GrepArgs = args(req)?;
+                if a.query.is_empty() { return Ok(fields(json!({ "hits": [] }))); }
+                let f = matcher(&a.query, a.match_case, a.regex)?;
+                let ignore: HashSet<String> = a.ignore.into_iter().collect();
+                let files = crate::project::walk(&a.root, &ignore, clamp(a.max_files));
+                let hits = serde_json::to_value(crate::project::grep_with(&files, &f, clamp(a.limit))).map_err(|_| INTERNAL.to_string())?;
+                Ok(fields(json!({ "hits": hits })))
+            }
+            "grepFiles" => {
+                // grep over the files named (paths from `root`), in their order, with no walk: the agent's search_files
+                // walks and filters first. The same `hits` as grep.
+                let a: GrepFilesArgs = args(req)?;
+                if a.query.is_empty() { return Ok(fields(json!({ "hits": [] }))); }
+                let f = matcher(&a.query, a.match_case, a.regex)?;
+                let files = crate::project::listed(&a.root, a.files);
+                let hits = serde_json::to_value(crate::project::grep_with(&files, &f, clamp(a.limit))).map_err(|_| INTERNAL.to_string())?;
+                Ok(fields(json!({ "hits": hits })))
+            }
+            "watch" => {
+                // Starts watching a folder: changes come as event lines, {"event":"changed","watch":n,"paths":[...]}, and
+                // {"event":"lost","watch":n,"error":"..."} once if the watch ends on its own.
+                let a: WatchArgs = args(req)?;
+                let sink = self.events.clone().ok_or_else(|| BAD_REQUEST.to_string())?;
+                let n = self.watches.start(a.root, a.ignore.into_iter().collect(), a.batch_ms, sink)?;
+                Ok(fields(json!({ "watch": n })))
+            }
+            "unwatch" => {
+                let a: UnwatchArgs = args(req)?;
+                Ok(fields(json!({ "stopped": self.watches.stop(a.watch) })))
+            }
+            "links" => {
+                // The second brain's links (links.rs), from each memory's words and files.
+                let a: LinksArgs = args(req)?;
+                Ok(fields(json!({ "links": crate::links::build_links(&a.mems, &a.file_ids, a.max_per_node, a.min_jaccard) })))
             }
             #[cfg(test)]
             "__panic" => panic!("test panic"),
@@ -333,6 +411,20 @@ mod tests {
         let r = call(&mut e, json!({"id":4,"op":"redo","doc":1}));
         assert_eq!(r["caret"], json!({"line":0,"col":3}));
     }
+    #[test] fn watch_needs_an_event_sink_and_links_answer() {
+        let t = TempDir::new();
+        let mut e = Engine::new(None);
+        assert_eq!(call(&mut e, json!({"id":1,"op":"watch","root":t.path(),"ignore":[]}))["error"], json!("Bad request"));
+        let mut e = Engine::new(None).with_events(std::sync::Arc::new(|_: &str| {}));
+        let r = call(&mut e, json!({"id":2,"op":"watch","root":t.path(),"ignore":["node_modules"]}));
+        assert_eq!(r, json!({"id":2,"ok":true,"watch":1}));
+        assert_eq!(call(&mut e, json!({"id":3,"op":"unwatch","watch":1})), json!({"id":3,"ok":true,"stopped":true}));
+        assert_eq!(call(&mut e, json!({"id":4,"op":"unwatch","watch":1})), json!({"id":4,"ok":true,"stopped":false}));
+        let r = call(&mut e, json!({"id":5,"op":"links","minJaccard":0.25,"maxPerNode":null,"fileIds":[["a.rs","f"]],
+            "mems":[{"id":"m","words":[],"files":["a.rs"]}]}));
+        assert_eq!(r, json!({"id":5,"ok":true,"links":[{"a":"f","b":"m","w":1.0}]}));
+        assert_eq!(call(&mut e, json!({"id":6,"op":"links","mems":[]}))["error"], json!("Bad request"));
+    }
     #[test] fn find_and_count_shapes() {
         let t = TempDir::new(); let f = t.file("f.txt", b"ab\nAB ab"); let mut e = Engine::new(None);
         call(&mut e, json!({"id":1,"op":"open","path":f}));
@@ -367,6 +459,36 @@ mod tests {
         call(&mut e, json!({"id":5,"op":"open","path":g}));
         let r = call(&mut e, json!({"id":6,"op":"lint","doc":2,"kind":"json"}));
         assert_eq!((r["diags"].clone(), r["skipped"].clone()), (json!([]), json!(true)));
+    }
+    #[test] fn walk_and_grep_shapes() {
+        let t = TempDir::new(); t.dir("src"); t.dir("node_modules");
+        t.file("src/a.txt", b"one\nTwo two"); t.file("node_modules/b.txt", b"two");
+        let mut e = Engine::new(None);
+        let r = call(&mut e, json!({"id":1,"op":"walk","root":t.path(),"ignore":["node_modules"],"max":10}));
+        assert_eq!(r, json!({"id":1,"ok":true,"files":["src/a.txt"]}));
+        let r = call(&mut e, json!({"id":2,"op":"grep","root":t.path(),"ignore":["node_modules"],"maxFiles":10,"query":"two","matchCase":false,"limit":500}));
+        assert_eq!(r, json!({"id":2,"ok":true,"hits":[{"path":"src/a.txt","line":1,"col":0,"text":"Two two"}]}));
+        let r = call(&mut e, json!({"id":3,"op":"grep","root":t.path(),"ignore":[],"maxFiles":10,"query":"two","matchCase":true,"limit":500}));
+        let mut paths: Vec<Value> = r["hits"].as_array().unwrap().iter().map(|h| h["path"].clone()).collect(); paths.sort_by_key(|p| p.to_string());
+        assert_eq!(paths, [json!("node_modules/b.txt"), json!("src/a.txt")]);
+        assert_eq!(call(&mut e, json!({"id":4,"op":"grep","root":t.path(),"ignore":[],"maxFiles":10,"query":7,"matchCase":true,"limit":5}))["error"], json!("Bad request"));
+        assert_eq!(call(&mut e, json!({"id":5,"op":"walk","root":t.path()}))["error"], json!("Bad request"));
+    }
+    #[test] fn grep_regex_and_grep_files_shapes() {
+        let t = TempDir::new(); t.dir("src");
+        t.file("src/a.txt", b"one\nTwo two"); t.file("b.txt", b"tw0");
+        let mut e = Engine::new(None);
+        let r = call(&mut e, json!({"id":1,"op":"grepFiles","root":t.path(),"files":["src/a.txt"],"query":r"t\w+","matchCase":false,"regex":true,"limit":500}));
+        assert_eq!(r, json!({"id":1,"ok":true,"hits":[{"path":"src/a.txt","line":1,"col":0,"text":"Two two"}]}));
+        let r = call(&mut e, json!({"id":2,"op":"grepFiles","root":t.path(),"files":["b.txt","src/a.txt"],"query":"tw","matchCase":true,"limit":500}));
+        assert_eq!(r["hits"].as_array().unwrap().iter().map(|h| h["path"].clone()).collect::<Vec<_>>(), [json!("b.txt"), json!("src/a.txt")]);
+        let r = call(&mut e, json!({"id":3,"op":"grep","root":t.path(),"ignore":[],"maxFiles":10,"query":r"tw\d","matchCase":true,"regex":true,"limit":500}));
+        assert_eq!(r["hits"], json!([{"path":"b.txt","line":0,"col":0,"text":"tw0"}]));
+        let r = call(&mut e, json!({"id":4,"op":"grepFiles","root":t.path(),"files":["b.txt"],"query":"(?<=t)w","matchCase":true,"regex":true,"limit":500}));
+        assert_eq!(r, json!({"id":4,"ok":false,"error":"The engine can't run that regex"}));
+        let r = call(&mut e, json!({"id":5,"op":"grepFiles","root":t.path(),"files":["b.txt"],"query":"","matchCase":true,"regex":true,"limit":500}));
+        assert_eq!(r["hits"], json!([]));
+        assert_eq!(call(&mut e, json!({"id":6,"op":"grepFiles","root":t.path(),"query":"x","matchCase":true,"limit":5}))["error"], json!("Bad request"));
     }
     #[test] fn text_returns_the_range() {
         let t = TempDir::new(); let f = t.file("f.txt", b"ab\r\ncd"); let mut e = Engine::new(None);

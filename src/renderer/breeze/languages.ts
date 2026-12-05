@@ -83,9 +83,15 @@ const REGEX_LITERAL = /(?<=(?:^|[=(,:;!&|?{}[+\-*%~^]|=>|\b(?:return|typeof|case
 // A template literal with its ${…} parts, so a template inside one (`${xs.map(x => `<li>${x}</li>`)}`) stays inside it:
 // ending at the inner backtick swapped code and strings for the rest of the file. Built for templates four deep; the
 // ${…} parts allow strings, regexes and one level of { } (an object, a block) besides nested templates.
+// Strings inside ${…} must be closed. QUOTED's optional closing quote let 'a', 'b' split into strings many ways, so
+// a ${ not yet closed (an agent typing one out) backtracked exponentially: seconds per redraw, a frozen window.
+const CLOSED_QUOTED = /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/;
+// For the same reason a / inside ${…} reads one way only: where a regex literal fits it is one (flags and all), and
+// anywhere else it is a plain character. Otherwise each /a/g could also be read as characters, or /a/ plus a g.
+const EXPR_REGEX = String.raw`${REGEX_LITERAL.source}(?![\w$])`;
 const template = (depth: number): string => {
   const inner = depth ? template(depth - 1) : String.raw`\`(?:\\[\s\S]|[^\`\\])*\``;
-  const expr = String.raw`\$\{(?:${REGEX_LITERAL.source}|[^{}\`'"]|${QUOTED.source}|\{(?:[^{}\`]|${inner})*\}|${inner})*\}`;
+  const expr = String.raw`\$\{(?:${EXPR_REGEX}|(?!${EXPR_REGEX})\/|[^{}\`'"/]|${CLOSED_QUOTED.source}|\{(?:[^{}\`]|${inner})*\}|${inner})*\}`;
   return String.raw`\`(?:\\[\s\S]|[^\`\\$]|\$(?!\{)|${expr})*\``;
 };
 const BACKTICKED = new RegExp(`${template(3).slice(0, -1)}\`?`);

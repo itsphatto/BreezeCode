@@ -105,7 +105,7 @@ $('#homeAskFiles').addEventListener('click', e => {
   renderHomeAskFiles();
 });
 wireComposer({
-  box: $('#homeAskBox'), meta: $('#homeAsk .cmp-meta'), skills: false,
+  box: $('#homeAskBox'), meta: $('#homeAsk .cmp-meta'),
   folder: homeAskDir,
   attach: files => { homeAskFiles.push(...files); renderHomeAskFiles(); },
 });

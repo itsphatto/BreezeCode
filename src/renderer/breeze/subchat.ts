@@ -118,7 +118,7 @@ function openSubChat(panel: HTMLElement, sub: SubChat): void {
   const el = document.createElement('div');
   el.className = 'sub-view';
   el.dataset.sub = sub.id;
-  const prompt = sub.prompt ? `<div class="msg user"><div class="meta"><b>${esc(sub.who.name)}</b> ${subClock(sub.startedAt)}</div><div class="body">${md(sub.prompt)}</div></div>` : '';
+  const prompt = sub.prompt ? `<div class="msg user"><div class="who">${brandMark('avatar mini', sub.who.tint, sub.who.letter)}<b>${esc(sub.who.name)}</b></div><div class="body">${md(sub.prompt)}</div><div class="meta">${subClock(sub.startedAt)}</div></div>` : '';
   el.innerHTML = `<div class="sub-view-head"><button class="btn btn-ghost btn-sm sub-back" type="button" title="Back to the main chat (Esc)">${svgIcon('chevronLeft', 14)}<span>Back</span></button><b class="sub-view-title">${esc(sub.title)}</b><span class="sub-view-model" title="The model this subagent runs on"></span><span class="sub-view-state"></span></div>${prompt}${sub.lines.map(l => subLineHtml(sub, l)).join('')}<div class="sub-live" role="status">${brandMark('avatar mini', sub.who.tint, sub.who.letter)}<span class="lbl"></span></div>`;
   paintSubState(el, sub);
   panel.classList.add('viewing-sub');

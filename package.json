@@ -1,7 +1,7 @@
 {
   "name": "breeze-code",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.2.1",
   "description": "Blazing Fast Muti Agent IDE",
   "author": "itsphatto",
   "license": "SEE LICENSE IN LICENSE",
@@ -67,6 +67,8 @@
       ],
       "icon": "assets/brand/Icon.png",
       "category": "public.app-category.developer-tools",
+      "identity": "-",
+      "hardenedRuntime": false,
       "artifactName": "Breeze-Code-${version}-mac-${arch}.${ext}"
     },
     "linux": {
@@ -81,6 +83,7 @@
     },
     "nsis": {
       "artifactName": "Breeze-Code-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": true,
       "include": "build/installer.nsh"
     },
     "extraResources": [

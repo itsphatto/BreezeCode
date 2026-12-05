@@ -14,6 +14,15 @@ interface LspMessage { id?: number | string | null; method?: string; params?: an
 interface LspDiagnostic { range?: Range; severity?: number; message?: unknown }
 interface LspLocation { uri?: string; range: Range; targetUri?: string; targetSelectionRange?: Range }
 interface LspTextEdit { range: Range; newText: string }
+// A workspace edit: text edits per file, and (with documentChanges) files to create, rename or delete.
+interface LspDocChange { kind?: string; uri?: string; textDocument?: { uri: string }; edits?: LspTextEdit[] }
+interface LspWorkspaceEdit { changes?: Record<string, LspTextEdit[]>; documentChanges?: LspDocChange[] }
+interface LspCommand { title?: string; command: string; arguments?: unknown[] }
+// A code action, or (from older servers) a bare command in its place.
+interface LspCodeAction { title: string; kind?: string; disabled?: { reason?: string }; isPreferred?: boolean; edit?: LspWorkspaceEdit; command?: LspCommand | string; arguments?: unknown[]; data?: unknown }
+// A workspace edit as the editor applies it: edits per file in the folder, files to create first, and how many
+// changes were left out (outside the folder, or a file renamed or deleted).
+export interface FileEdits { edits: Record<string, { start: Position; end: Position; text: string }[]>; create: string[]; skipped: number }
 interface LspCompletionItem {
   label: string; kind?: number; detail?: string; sortText?: string; filterText?: string; insertText?: string; insertTextFormat?: number;
   textEdit?: { newText: string; range?: Range; insert?: Range };
@@ -42,6 +51,7 @@ const LANGS: Record<string, [string, string]> = {
   ex: ['elixir', 'elixir'], exs: ['elixir', 'elixir'], hs: ['haskell', 'haskell'], r: ['r', 'r'], pl: ['perl', 'perl'], pm: ['perl', 'perl'],
   groovy: ['groovy', 'groovy'], gradle: ['groovy', 'groovy'],
 };
+const SERVER_IDLE_MS = 3 * 60_000; // LspManager.stopWhenUnused
 const langOf = (rel: string) => LANGS[path.extname(rel).slice(1).toLowerCase()] ?? null;
 
 // Programs to look for on the PATH, first found wins. `init` is sent as initializationOptions.
@@ -137,7 +147,9 @@ class Client {
   onNotify: (method: string, params: any) => void;
   nextId = 1;
   pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
-  caps: { textDocumentSync?: number | { change?: number }; diagnosticProvider?: unknown } = {};
+  caps: { textDocumentSync?: number | { change?: number }; diagnosticProvider?: unknown; codeActionProvider?: boolean | { resolveProvider?: boolean } } = {};
+  // While a code action's command runs, the edits the server asks us to make go here (see answer).
+  applyEdit: ((edit: LspWorkspaceEdit) => void) | null = null;
   dead = false;
   child!: ChildProcess;
   ready?: Promise<void>;
@@ -172,10 +184,14 @@ class Client {
           definition: { linkSupport: true },
           references: {},
           rename: { prepareSupport: false },
+          codeAction: {
+            codeActionLiteralSupport: { codeActionKind: { valueSet: ['refactor', 'refactor.extract', 'refactor.inline', 'refactor.move', 'refactor.rewrite', 'source', 'source.organizeImports'] } },
+            resolveSupport: { properties: ['edit'] }, dataSupport: true, disabledSupport: true, isPreferredSupport: true,
+          },
           publishDiagnostics: { versionSupport: true },
           diagnostic: { dynamicRegistration: false },
         },
-        workspace: { workspaceFolders: true, configuration: true, workspaceEdit: { documentChanges: true } },
+        workspace: { workspaceFolders: true, configuration: true, applyEdit: true, workspaceEdit: { documentChanges: true, resourceOperations: ['create'] } },
       },
     }, 60000).then((r: { capabilities?: Client['caps'] } | null) => { this.caps = r?.capabilities ?? {}; this.notify('initialized', {}); });
     return this.ready;
@@ -199,8 +215,15 @@ class Client {
     if (m.error) p.reject(new Error(m.error.message || 'Language server error')); else p.resolve(m.result);
   }
   // Settings requests get the server's `settings` by section (or none); registrations and progress bars are
-  // accepted and ignored.
+  // accepted and ignored. An edit to apply is taken only while a code action's command runs (the editor applies it
+  // once the command is done); any other time it is turned down.
   answer(m: LspMessage): void {
+    if (m.method === 'workspace/applyEdit') {
+      const sink = this.applyEdit, edit = m.params?.edit;
+      if (sink && edit) sink(edit);
+      this.send({ id: m.id, result: { applied: !!(sink && edit) } });
+      return;
+    }
     const items: { section?: string }[] = m.params?.items ?? [];
     const settings = this.spec.settings ?? {};
     this.send({ id: m.id, result: m.method === 'workspace/configuration' ? items.map(it => settings[it.section ?? ''] ?? null) : null });
@@ -234,7 +257,10 @@ class LspManager {
   stopAll(): void {
     for (const c of this.clients.values()) c.then(cl => cl?.stop(), () => undefined);
     this.clients.clear();
+    for (const t of this.idle.values()) clearTimeout(t);
+    this.idle.clear();
     this.docs.clear();
+    this.actions.clear();
   }
   client(kind: string): Promise<Client | null> {
     if (!this.clients.has(kind)) {
@@ -263,6 +289,7 @@ class LspManager {
     // Known before the server is up, so edits made meanwhile follow the open (they wait for the same server).
     const doc: Doc = { kind, lang, version: 1, text };
     this.docs.set(rel, doc);
+    clearTimeout(this.idle.get(kind)); this.idle.delete(kind);
     let c: Client | null;
     try { c = await this.client(kind); } catch (e) { this.docs.delete(rel); return { available: false, error: (e as Error).message }; }
     if (!c) { this.docs.delete(rel); return { available: false, install: installHint(kind) }; }
@@ -294,6 +321,23 @@ class LspManager {
     this.docs.delete(rel);
     const c = await this.client(doc.kind).catch(() => null);
     c?.notify('textDocument/didClose', { textDocument: { uri: this.uri(rel) } });
+    this.stopWhenUnused(doc.kind);
+  }
+  // A server with none of its files open is stopped after SERVER_IDLE_MS: language servers are often the biggest
+  // processes Breeze runs (hundreds of MB). Opening one of its files again starts it again (open → client).
+  idle = new Map<string, NodeJS.Timeout>();
+  private stopWhenUnused(kind: string): void {
+    clearTimeout(this.idle.get(kind));
+    if ([...this.docs.values()].some(d => d.kind === kind)) return;
+    const t = setTimeout(() => {
+      this.idle.delete(kind);
+      if (!this.clients.has(kind) || [...this.docs.values()].some(d => d.kind === kind)) return;
+      const c = this.clients.get(kind)!;
+      this.clients.delete(kind);
+      c.then(cl => cl?.stop(), () => undefined);
+    }, SERVER_IDLE_MS);
+    t.unref?.();
+    this.idle.set(kind, t);
   }
   /* ----- Problems: pushed by the server, or asked for after each change when it works that way ----- */
   notified(method: string, params: any): void {
@@ -374,15 +418,67 @@ class LspManager {
   }
   // The edits a rename makes, per file in the folder. Edits outside the folder are left out.
   async rename(rel: string, pos: Position, newName: string) {
-    const r = await this.ask(rel, 'textDocument/rename', { newName }, pos);
-    const out: Record<string, { start: Position; end: Position; text: string }[]> = {};
+    return this.fileEdits([await this.ask(rel, 'textDocument/rename', { newName }, pos)]).edits;
+  }
+  // Workspace edits as the editor applies them (FileEdits). Several are merged in order.
+  fileEdits(list: (LspWorkspaceEdit | null | undefined)[]): FileEdits {
+    const out: FileEdits = { edits: {}, create: [], skipped: 0 };
     const add = (uri: string, edits: LspTextEdit[]) => {
       const p = this.relOf(uri);
-      if (p) (out[p] ??= []).push(...edits.map(e => ({ start: e.range.start, end: e.range.end, text: e.newText })));
+      if (p) (out.edits[p] ??= []).push(...edits.map(e => ({ start: e.range.start, end: e.range.end, text: e.newText })));
+      else out.skipped += edits.length;
     };
-    for (const [uri, edits] of Object.entries<LspTextEdit[]>(r?.changes ?? {})) add(uri, edits);
-    for (const dc of (r?.documentChanges ?? []) as { textDocument?: { uri: string }; edits?: LspTextEdit[] }[]) if (dc.textDocument && dc.edits) add(dc.textDocument.uri, dc.edits);
+    for (const we of list) {
+      for (const [uri, edits] of Object.entries<LspTextEdit[]>(we?.changes ?? {})) add(uri, edits);
+      for (const dc of we?.documentChanges ?? []) {
+        if (dc.textDocument && dc.edits) add(dc.textDocument.uri, dc.edits);
+        else if (dc.kind === 'create' && dc.uri && this.relOf(dc.uri)) out.create.push(this.relOf(dc.uri)!);
+        else if (dc.kind) out.skipped++;
+      }
+    }
     return out;
+  }
+
+  /* ----- Code actions: refactorings and organize imports ----- */
+  // The last list asked for, by id, so the editor can pick one without sending it back.
+  actions = new Map<number, { rel: string; action: LspCodeAction }>();
+  nextAction = 1;
+  // The actions of the kinds in `only` (like 'refactor') for a range of an open file.
+  async codeActions(rel: string, range: Range, only: string[]) {
+    const doc = this.docs.get(rel);
+    if (!doc) return [];
+    const c = await this.client(doc.kind);
+    if (!c) return [];
+    if (!c.caps.codeActionProvider) throw new Error(`The language server for ${path.extname(rel) || rel} files has no refactorings`);
+    const r = await c.request<LspCodeAction[] | null>('textDocument/codeAction', {
+      textDocument: { uri: this.uri(rel) }, range, context: { diagnostics: [], only, triggerKind: 1 },
+    });
+    this.actions.clear();
+    return (r ?? []).filter(a => a?.title).map(a => {
+      const id = this.nextAction++;
+      this.actions.set(id, { rel, action: a });
+      return { id, title: a.title, kind: a.kind ?? '', disabled: a.disabled ? a.disabled.reason || 'Not available here' : null, preferred: !!a.isPreferred };
+    });
+  }
+  // What one of those actions changes. Its edit comes with it, or is asked for (resolve); a command it carries runs
+  // on the server, which sends the edits it makes back while it runs (Client.answer).
+  async applyCodeAction(id: number): Promise<FileEdits> {
+    const found = this.actions.get(id);
+    const doc = found && this.docs.get(found.rel);
+    if (!found || !doc) throw new Error('That refactoring is out of date, try again');
+    const c = await this.client(doc.kind);
+    if (!c) throw new Error('The language server stopped');
+    let a = found.action;
+    const resolvable = typeof c.caps.codeActionProvider === 'object' && c.caps.codeActionProvider.resolveProvider;
+    if (!a.edit && typeof a.command !== 'string' && resolvable) a = (await c.request<LspCodeAction | null>('codeAction/resolve', a, 30000)) ?? a;
+    const edits: LspWorkspaceEdit[] = a.edit ? [a.edit] : [];
+    const cmd: LspCommand | null = typeof a.command === 'string' ? { command: a.command, arguments: a.arguments } : a.command ?? null;
+    if (cmd) {
+      c.applyEdit = e => edits.push(e);
+      try { await c.request('workspace/executeCommand', { command: cmd.command, arguments: cmd.arguments }, 30000); }
+      finally { c.applyEdit = null; }
+    }
+    return this.fileEdits(edits);
   }
 }
 

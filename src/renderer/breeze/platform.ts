@@ -545,17 +545,15 @@ function demoApi(): BreezeApi {
     },
     live: (() => {
       let mockLiveRunning = false;
-      // The app serves each Live Share session under a random path (liveserver.ts); the demo shows the same shape.
-      const demoToken = 'demo-session-token';
       return {
         async status() {
           const index = [...files.keys()].find(path => path === 'index.html' || path.endsWith('/index.html'));
-          return { available: !!index, running: mockLiveRunning, url: `http://127.0.0.1:2026/${mockLiveRunning ? `${demoToken}/` : ''}${index?.replace(/index\.html$/, '') ?? ''}` };
+          return { available: !!index, running: mockLiveRunning, url: `http://127.0.0.1:2026/${index?.replace(/index\.html$/, '') ?? ''}` };
         },
         async start() {
           const index = [...files.keys()].find(path => path === 'index.html' || path.endsWith('/index.html'));
           if (!index) throw new Error('Live Share needs an index.html file in the project');
-          const url = `http://127.0.0.1:2026/${demoToken}/${index.replace(/index\.html$/, '')}`;
+          const url = `http://127.0.0.1:2026/${index.replace(/index\.html$/, '')}`;
           window.open(url, '_blank', 'noopener');
           mockLiveRunning = true;
           return { available: true, running: true, url };
@@ -731,6 +729,8 @@ A skill from the browser preview. In the app this shows the skill's SKILL.md.`; 
       async definition() { return []; },
       async references() { return []; },
       async rename() { return {}; },
+      async codeActions() { return []; },
+      async applyCodeAction() { return { edits: {}, create: [], skipped: 0 }; },
       onDiagnostics() { return () => { /* no language servers in the browser */ }; },
     },
     nb: {
@@ -962,6 +962,7 @@ A skill from the browser preview. In the app this shows the skill's SKILL.md.`; 
     win: {
       async reload() { location.reload(); },
       async toggleDevTools() { toast('Developer tools are available in the desktop app'); },
+      async memory() { return null; },
       async quit() { window.close(); },
       edit: demoEdit,
       async theme() { /* the browser draws its own title bar */ },
@@ -1084,6 +1085,7 @@ const LINE_ICONS: Record<string, IconNode> = {
   todo: [['path', { d: 'm3 17 2 2 4-4' }], ['path', { d: 'm3 7 2 2 4-4' }], ['path', { d: 'M13 6h8' }], ['path', { d: 'M13 12h8' }], ['path', { d: 'M13 18h8' }]],
   diamond: [['path', { d: 'M2.7 10.3a2.41 2.41 0 0 0 0 3.41l7.59 7.59a2.41 2.41 0 0 0 3.41 0l7.59-7.59a2.41 2.41 0 0 0 0-3.41l-7.59-7.59a2.41 2.41 0 0 0-3.41 0Z' }]],
   dot: [['circle', { cx: 12, cy: 12, r: 2 }]],
+  timer: [['path', { d: 'M10 2h4' }], ['path', { d: 'M12 14l3-3' }], ['circle', { cx: 12, cy: 14, r: 8 }]],
   info: [['circle', { cx: 12, cy: 12, r: 10 }], ['path', { d: 'M12 16v-4' }], ['path', { d: 'M12 8h.01' }]],
   keyboard: [['rect', { x: 2, y: 5, width: 20, height: 14, rx: 2 }], ['path', { d: 'M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h.01M12 13h.01M16 13h.01M7 16h10' }]],
   palette: [['path', { d: 'M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z' }], ['circle', { cx: 13.5, cy: 6.5, r: .5, fill: 'currentColor' }], ['circle', { cx: 17.5, cy: 10.5, r: .5, fill: 'currentColor' }], ['circle', { cx: 6.5, cy: 12.5, r: .5, fill: 'currentColor' }], ['circle', { cx: 8.5, cy: 7.5, r: .5, fill: 'currentColor' }]],
@@ -1194,6 +1196,7 @@ const isDesktop = !!window.breeze;
 const api: BreezeApi = window.breeze ?? demoApi();
 
 /* ----- Window buttons: drawn by the page on Windows and Linux, so they match it; macOS keeps its traffic lights ----- */
+if (isDesktop && api.platform === 'darwin') document.documentElement.classList.add('mac'); // room for them (breeze.css)
 if (isDesktop && api.platform !== 'darwin') {
   document.documentElement.classList.add('own-win-controls');
   $('#winControls').classList.remove('hidden');

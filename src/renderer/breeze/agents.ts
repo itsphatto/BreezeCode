@@ -675,7 +675,7 @@ function userMsg(text: string, attachments?: AgentAttachment[], tab?: AgentTabSt
   }
   const bodyText = text ? `<div>${mentionHtml(text, t.surfaceName === 'ide' || isBoardSurface(t.surfaceName)).replaceAll('\n', '<br>')}</div>` : '';
   closeSubChat(t);
-  addMsg(`<div class="msg user"><div class="meta"><b>${esc(displayName() ?? 'You')}</b> ${clockTime()}</div><div class="body">${bodyText}${imgHtml}</div></div>`, t);
+  addMsg(`<div class="msg user">${userWhoHtml()}<div class="body">${bodyText}${imgHtml}</div><div class="meta">${clockTime()}</div></div>`, t);
 }
 
 function thinkingLabel(k: AgentKey, agentId?: string | null): string {
@@ -1194,8 +1194,18 @@ function toolLabelHtml(kind: string, label: string): string {
   }
   const find = /^Searched for (.+?)( in .+)?$/.exec(label);
   if (find && kind === 'search') return `<span class="tl-verb">Searched for text</span><span class="tl-chip tl-code">${esc(find[1])}</span>${find[2] ? `<span class="tl-more">${esc(find[2].trim())}</span>` : ''}`;
+  // A note's claude.ai address (Remote Control) is a link: it opens the chat in the browser, or in the Claude app where
+  // the system hands claude.ai links to it.
+  if (kind === 'note') return esc(label).replace(/https:\/\/claude\.ai\/[^\s<"']*[^\s<"'.,;:)]/g, u => `<a class="tl-link" href="#" data-open-url="${u}">${u}</a>`);
   return esc(label);
 }
+document.addEventListener('click', e => {
+  const link = (e.target as HTMLElement).closest<HTMLElement>('a[data-open-url]');
+  const url = link?.dataset.openUrl ?? '';
+  if (!link || !/^https:\/\/claude\.ai\//.test(url)) return;
+  e.preventDefault();
+  background(api.sys.openExternal(url));
+});
 function toolLine(kind: string, label: string, tab?: AgentTabState): void {
   sfx.play('tool');
   const thinking = (tab || getActiveTab(msgSurface)).panel.querySelector<HTMLElement>('.thinking');

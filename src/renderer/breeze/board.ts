@@ -82,6 +82,22 @@ function openBoard(): void {
   requestAnimationFrame(scrollRestoredChats);
   background(api.board.open().then(refreshOwners));
 }
+// Back from Home to a project that was left on its board: the chats it had open come back (loadBoard); with none open,
+// a new chat starts with the default agent.
+function returnToBoard(): void {
+  appState.onboarded = true;
+  saveApp();
+  openBoard();
+  if (!rootInfo || boardBoxes.size) return;
+  const agent = foundAgents().find(a => a.id === appState.agent)?.id ?? foundAgents()[0]?.id;
+  const key = firstFreeKey();
+  if (!agent || !key) return;
+  fillBox(key, agent);
+  renderBoard();
+  saveBoard();
+  renderBoardSide();
+  boardBoxes.get(key)?.surface.prompt.focus();
+}
 function leaveBoard(): void {
   showIde();
   renderBoardStatus();
@@ -569,11 +585,13 @@ boardGrid.addEventListener('dragover', e => {
   const side = dropSideOf(e, el);
   const entering = !el.classList.contains('drop-on');
   if (side) el.dataset.dropSide = side; else delete el.dataset.dropSide;
-  // Over the middle it glows as a file drag does (drop.ts); a side drop keeps the panel, which shows the half.
+  // Over the middle it glows as a file drag does (drop.ts). A side drop shows no blue half: the board already opens
+  // the spot it lands in (the "Drop here" box). The side still decides where it opens (drop below), so drop-on stays off.
   const glow = !side && !powerSaver();
   el.classList.toggle('drop-glow', glow);
   boardDragGlow(glow ? el : null, e.clientX, e.clientY);
-  if (entering) { void el.offsetWidth; el.classList.add('drop-on'); }
+  if (side) el.classList.remove('drop-on');
+  else if (entering) { void el.offsetWidth; el.classList.add('drop-on'); }
 });
 // The ghost chip (explorer.ts) follows the pointer anywhere on the page while a chat is dragged.
 document.addEventListener('dragover', e => { if (boardGrid.classList.contains('dragging')) moveDragGhost(e.clientX, e.clientY); }, true);
@@ -1197,7 +1215,7 @@ async function logChatHtml(e: ChatEntry): Promise<string> {
   const name = esc(agentNameOf(e.log.agent));
   const time = (at: number) => (at ? new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
   return msgs.map(m => (m.role === 'user'
-    ? `<div class="msg user"><div class="meta"><b>${esc(displayName() ?? 'You')}</b> ${time(m.at)}</div><div class="body"><div>${emphasis(esc(m.text)).replaceAll('\n', '<br>')}</div></div></div>`
+    ? `<div class="msg user">${userWhoHtml()}<div class="body"><div>${emphasis(esc(m.text)).replaceAll('\n', '<br>')}</div></div><div class="meta">${time(m.at)}</div></div>`
     : `<div class="msg"><div class="meta">${brandMark('avatar mini', st.tint, st.letter)}<b>${name}</b> ${time(m.at)}</div><div class="body">${md(m.text)}</div></div>`)).join('');
 }
 // The list an entry is kept in: this folder's, or Space's.
@@ -1397,6 +1415,15 @@ $('#boardSideList').addEventListener('contextmenu', ev => {
     { label: 'Delete chat', run: () => deleteBoardChat(id) },
   ]);
 });
+// A drag opens the empty spot at once, not with morphBoard: its view transition photographs every box (whole chats)
+// and lays the pictures over the page for half a second, so the ghost under the pointer slid beneath them and the drag
+// stalled, worst on the first drag of a session. The drop and a cancelled drag still morph (endBoardDrag, the drop).
+function openDragSpot(): void {
+  closeBrainPage();
+  if (boardDragging || boardBoxes.size >= BOARD_MAX) return;
+  boardDragging = true;
+  renderBoard();
+}
 // Dragging a chat opens a spot on the board; dropped there or on another chat, it opens in a box of its own beside the others.
 $('#boardSideList').addEventListener('dragstart', e => {
   const row = (e.target as HTMLElement).closest<HTMLElement>('[data-chat]');
@@ -1405,7 +1432,7 @@ $('#boardSideList').addEventListener('dragstart', e => {
   e.dataTransfer.effectAllowed = 'copy';
   showDragGhost(e, `<span class="nm">${esc(row.querySelector('.nm')?.textContent ?? '')}</span>`);
   boardGrid.classList.add('dragging');
-  setTimeout(() => { closeBrainPage(); if (!boardDragging && boardBoxes.size < BOARD_MAX) { boardDragging = true; morphBoard(renderBoard); } }, 0);
+  setTimeout(openDragSpot, 0); // after dragstart: changing the page during it can cancel the drag
 });
 $('#boardSideList').addEventListener('dragend', () => endBoardDrag());
 // New chat can be dragged too: dropped on a chat it opens a fresh one beside it (split view), on the open spot or a
@@ -1417,7 +1444,7 @@ $('#boardSideNew').addEventListener('dragstart', e => {
   e.dataTransfer.effectAllowed = 'copy';
   showDragGhost(e, '<span class="nm">New chat</span>');
   boardGrid.classList.add('dragging');
-  setTimeout(() => { closeBrainPage(); if (!boardDragging && boardBoxes.size < BOARD_MAX) { boardDragging = true; morphBoard(renderBoard); } }, 0);
+  setTimeout(openDragSpot, 0);
 });
 $('#boardSideNew').addEventListener('dragend', () => endBoardDrag());
 

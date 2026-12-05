@@ -102,6 +102,18 @@ export function extractMemories(summary: string): { kind: Kind; text: string }[]
 const STOP = new Set('the and for are but not you all any can had her was one our out has his how its may new now old see two way who did get let put say she too use this that with have from they will been were what when your which their there about would these other into more some than them then only also just like very much such most made over after while where every could should because before through being here those many each does done used using file files code line lines added changed make makes made need needs want wants still work works'.split(' '));
 const wordsOf = (text: string) => new Set((text.toLowerCase().replace(/\S+\.(?:\w{1,6})\b/g, ' ').match(/[\p{L}\p{N}_]{3,}/gu) ?? []).filter(w => !STOP.has(w) && !/^\d+$/.test(w)));
 
+// What the engine's links op (engine/src/links.rs) needs to work out the same links as buildLinks: each memory's
+// words and files, and the file nodes by their text. Reading them is quick; comparing every memory with every other
+// is what the engine takes over.
+export function linkInput(nodes: BrainNode[]): { mems: { id: string; words: string[]; files: string[] }[]; fileIds: [string, string][] } {
+  return {
+    mems: nodes.filter(n => n.kind !== 'file').map(n => ({ id: n.id, words: [...wordsOf(n.text)], files: [...new Set(filesIn(n.text).map(f => f.toLowerCase()))] })),
+    fileIds: [...new Map(nodes.filter(n => n.kind === 'file').map(n => [n.text.toLowerCase(), n.id]))],
+  };
+}
+// Works out the links from `linkInput(nodes)` somewhere else (the engine); rejects when it can't, and buildLinks does it.
+export type Linker = (input: ReturnType<typeof linkInput>, maxPerNode: number, minJaccard: number) => Promise<BrainLink[]>;
+
 export function buildLinks(nodes: BrainNode[], maxPerNode = MAX_LINKS, minJaccard = MIN_JACCARD): BrainLink[] {
   const fileId = new Map(nodes.filter(n => n.kind === 'file').map(n => [n.text.toLowerCase(), n.id]));
   const mems = nodes.filter(n => n.kind !== 'file');
@@ -287,6 +299,28 @@ export function brainMarkdown(g: Graph): string {
 }
 
 /* ----- The store ----- */
+// The memories that best match `query` (shared words, a named file, the whole phrase), each with its strongest links.
+function searchGraph(g: Graph, query: string, limit: number): SearchHit[] {
+  const q = String(query ?? '').trim().toLowerCase();
+  if (!q) return [];
+  const qw = wordsOf(q), qf = filesIn(q).map(f => f.toLowerCase());
+  const scored = g.nodes.map(n => {
+    const t = n.text.toLowerCase();
+    let s = 0;
+    for (const w of wordsOf(t)) if (qw.has(w)) s += 3;
+    for (const f of qf) if (t.includes(f)) s += 5;
+    if (q.length >= 4 && t.includes(q)) s += 4;
+    return { n, s: s ? s + Math.min(n.hits, 5) * 0.3 : 0 };
+  }).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, Math.max(1, Math.min(limit, 30)));
+  const byId = new Map(g.nodes.map(n => [n.id, n]));
+  const hitIds = new Set(scored.map(x => x.n.id));
+  return scored.map(({ n }) => ({
+    node: n,
+    linked: g.links.filter(l => l.a === n.id || l.b === n.id).sort((a, b) => b.w - a.w)
+      .map(l => byId.get(l.a === n.id ? l.b : l.a)!).filter(m => m && !hitIds.has(m.id)).slice(0, 3),
+  }));
+}
+
 export class BrainStore {
   #file: string | null;
   #platform: string;
@@ -297,11 +331,14 @@ export class BrainStore {
   // write; 0 writes at once. flush() writes what is still waiting (main.ts calls it before quitting).
   #writeDelay: number;
   #pending = new Map<string, ReturnType<typeof setTimeout>>();
+  // linker: where graphAsync and searchAsync work out the links (main.ts: the Rust engine); buildLinks when it fails.
+  #linker: Linker | null;
 
-  constructor(file: string | null, platform: string = process.platform, { writeDelay = 0 }: { writeDelay?: number } = {}) {
+  constructor(file: string | null, platform: string = process.platform, { writeDelay = 0, linker = null }: { writeDelay?: number; linker?: Linker | null } = {}) {
     this.#file = file;
     this.#platform = platform;
     this.#writeDelay = writeDelay;
+    this.#linker = linker;
     if (!file) return;
     try {
       const j = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -474,9 +511,24 @@ export class BrainStore {
   count(folder: string): number {
     return (this.#folders[this.#scope(folder)] ?? []).length;
   }
+  // The same as graph(), with the links worked out by the linker, off this thread.
+  async graphAsync(folder: string): Promise<Graph> {
+    const scope = this.#scope(folder);
+    const nodes = (this.#folders[scope] ?? []).map(n => ({ ...n }));
+    let links: BrainLink[];
+    try {
+      if (!this.#linker || !nodes.length) throw new Error('no linker');
+      links = await this.#linker(linkInput(nodes), MAX_LINKS, MIN_JACCARD);
+    } catch {
+      links = buildLinks(nodes);
+    }
+    return this.#withEdges(scope, nodes, links);
+  }
   #graphOf(scope: string): Graph {
     const nodes = (this.#folders[scope] ?? []).map(n => ({ ...n }));
-    const links = buildLinks(nodes);
+    return this.#withEdges(scope, nodes, buildLinks(nodes));
+  }
+  #withEdges(scope: string, nodes: BrainNode[], links: BrainLink[]): Graph {
     // Links agents made (second_brain_remember), on top of the ones found from files and words.
     const ids = new Set(nodes.map(n => n.id)), have = new Set(links.map(l => `${l.a}|${l.b}`));
     for (const [a, b] of this.#edges[scope] ?? []) {
@@ -488,25 +540,12 @@ export class BrainStore {
   }
   // The memories that best match `query` (shared words, a named file, the whole phrase), each with its strongest links.
   search(folder: string, query: string, limit = 8): SearchHit[] {
-    const g = this.graph(folder);
-    const q = String(query ?? '').trim().toLowerCase();
-    if (!q) return [];
-    const qw = wordsOf(q), qf = filesIn(q).map(f => f.toLowerCase());
-    const scored = g.nodes.map(n => {
-      const t = n.text.toLowerCase();
-      let s = 0;
-      for (const w of wordsOf(t)) if (qw.has(w)) s += 3;
-      for (const f of qf) if (t.includes(f)) s += 5;
-      if (q.length >= 4 && t.includes(q)) s += 4;
-      return { n, s: s ? s + Math.min(n.hits, 5) * 0.3 : 0 };
-    }).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, Math.max(1, Math.min(limit, 30)));
-    const byId = new Map(g.nodes.map(n => [n.id, n]));
-    const hitIds = new Set(scored.map(x => x.n.id));
-    return scored.map(({ n }) => ({
-      node: n,
-      linked: g.links.filter(l => l.a === n.id || l.b === n.id).sort((a, b) => b.w - a.w)
-        .map(l => byId.get(l.a === n.id ? l.b : l.a)!).filter(m => m && !hitIds.has(m.id)).slice(0, 3),
-    }));
+    return searchGraph(this.graph(folder), query, limit);
+  }
+  // The same as search(), with the links worked out by the linker (graphAsync).
+  async searchAsync(folder: string, query: string, limit = 8): Promise<SearchHit[]> {
+    if (!String(query ?? '').trim()) return [];
+    return searchGraph(await this.graphAsync(folder), query, limit);
   }
   // An agent's own memory (second_brain_remember), linked to the memories it names. Throws why it can't be kept.
   remember(folder: string, text: string, kind: unknown, related: unknown, agent: string, now = Date.now(), chats?: string[]): BrainNode {

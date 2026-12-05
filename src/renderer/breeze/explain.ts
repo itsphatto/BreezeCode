@@ -126,8 +126,14 @@ $('#editor .code').addEventListener('contextmenu', e => {
   const explain: MenuItem = { label: 'Explain with Agents', icon: svgIcon('sparkles', 14), enabled: () => b.ta.selectionStart !== b.ta.selectionEnd, run: () => explainSelection(x, y) };
   // The field on top opens ready to type; Enter asks the active agent about the selection (or the caret's line).
   const ask = (q: string): MenuItem => ({ label: `Ask: ${q}`, icon: svgIcon('send', 14), run: () => explainSelection(x, y, q) });
+  // Refactoring, from the file's language server (lsp.ts).
+  const lsp = () => lspOn.has(b.path);
   popupMenu(x, y, [
     { label: 'Ask AI about this code…', searchFirst: true, search: q => (q ? [ask(q), explain] : [explain]) },
     explain,
+    { sep: true },
+    { label: 'Rename Symbol', key: 'F2', enabled: lsp, run: renameSymbol },
+    { label: 'Refactor…', key: keyOf('go.refactor'), enabled: lsp, run: () => void refactorMenu() },
+    { label: 'Organize Imports', key: keyOf('go.organizeImports'), enabled: lsp, run: () => void organizeImports() },
   ]);
 });

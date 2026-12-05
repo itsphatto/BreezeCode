@@ -196,11 +196,22 @@ const commands: Record<string, () => unknown> = {
   'mode.ide': () => enterIde(),
   'mode.box': () => openBoard(), // old bindings and saved settings land on the Agent Board
   'help.about': showAbout,
+  'help.memory': showMemory,
 };
 function showAbout(): void {
   const where = isDesktop ? 'Desktop app' : 'Browser preview';
   const engine = /Electron\/[\d.]+|Chrome\/[\d.]+/.exec(navigator.userAgent)?.[0] ?? '';
   openModal(`<h3>Breeze Code</h3><p class="sub">Smooth as a breeze.</p><p class="sub fs-12">${where} · ${esc(engine)}</p><div class="row end"><button class="btn btn-primary" data-close>OK</button></div>`);
+}
+// Help → Memory Usage: RAM per process, biggest first (memreport.ts in main builds the list).
+async function showMemory(): Promise<void> {
+  if (!isDesktop) { toast('Memory usage is shown in the desktop app'); return; }
+  toast('Measuring memory…');
+  const r = await api.win.memory();
+  if (!r) return;
+  const row = (x: MemRow) => `<tr><td>${esc(x.label)}</td><td class="mem-kind">${x.group === 'child' ? 'Started by Breeze' : 'Electron'}</td><td class="mem-mb">${x.mb} MB</td></tr>`;
+  const note = r.childrenKnown ? '' : '<p class="sub fs-12">Could not read the system process list, so agents and tools Breeze started are missing.</p>';
+  openModal(`<div class="modal-mem"><h3>Memory Usage</h3><p class="sub">${r.totalMb} MB in total</p>${note}<div class="mem-scroll"><table class="mem-table"><tbody>${r.rows.map(row).join('')}</tbody></table></div><div class="row end"><button class="btn btn-primary" data-close>OK</button></div></div>`);
 }
 function run(act: string): void {
   const fn = commands[act];
@@ -412,6 +423,8 @@ const MENUS: Menu[] = [
       { label: 'Find References', act: 'go.references', key: 'Shift+F12', enabled: hasFile },
       // F2 renames the file in the explorer and the symbol in the editor (editorKeys).
       { label: 'Rename Symbol', act: 'go.rename', key: 'F2', native: true, enabled: hasFile },
+      { label: 'Refactor…', act: 'go.refactor', key: 'Ctrl+Shift+R', enabled: hasFile },
+      { label: 'Organize Imports', act: 'go.organizeImports', key: 'Shift+Alt+O', enabled: hasFile },
       { sep: true },
       { label: 'Toggle Mark', act: 'mark.toggle', key: 'Ctrl+Alt+K', enabled: hasFile },
       { label: 'Next Mark', act: 'mark.next', key: 'Ctrl+Alt+L' },
@@ -462,6 +475,7 @@ const MENUS: Menu[] = [
       { label: 'Keyboard Shortcuts', act: 'help.keys' },
       { label: 'Show All Commands', act: 'view.paletteF1', key: 'F1' },
       { label: 'Run Setup Again', act: 'help.setup' },
+      { label: 'Memory Usage', act: 'help.memory' },
       { label: 'Vibe Mode Feeds', act: 'vibe.feeds' },
       { label: 'Sound Effects', act: 'sound.toggle', checked: () => sfx.on },
       { sep: true },
@@ -554,7 +568,7 @@ function comboOf(e: KeyboardEvent): string {
 }
 // Commands that only make sense while typing in the code editor.
 const EDITOR_ONLY = new Set(['edit.comment', 'sel.line', 'sel.dup', 'sel.up', 'sel.down', 'sel.addNext', 'sel.allOccurrences', 'sel.cursorAbove',
-  'sel.cursorBelow', 'go.definition', 'go.references', 'debug.toggleBreakpoint']);
+  'sel.cursorBelow', 'go.definition', 'go.references', 'go.rename', 'go.refactor', 'go.organizeImports', 'debug.toggleBreakpoint']);
 
 // The Keyboard shortcuts pop-up: every menu item that has a key, plus a few gestures, with a search box.
 // It lives here rather than with Settings because `commands` above holds it by name while this file loads.

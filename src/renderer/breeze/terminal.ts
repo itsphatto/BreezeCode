@@ -47,11 +47,16 @@ const term = {
   set refs(v: ErrorRef[]) { if (activeTermSession) activeTermSession.refs = v; },
 };
 
+// PowerShell's look ("PS C:\dir>") for a Windows folder; a shell's ("/dir $") on Linux and macOS, as termwin.ts shows.
 function createPromptHtml(cwd: string): string {
+  const title = escAttr(cwd || '~');
+  if (api.platform !== 'win32' && !/^[a-zA-Z]:/.test(cwd)) {
+    return `<span class="ps-path" title="${title}">${esc(cwd || '~')}</span> <span class="ps-arrow">$</span>`;
+  }
   let path = cwd || '~';
   path = path.replaceAll('/', '\\');
   path = path.replace(/^([a-zA-Z]):/, (_, d) => d.toUpperCase() + ':');
-  return `<span class="ps-prefix">PS</span> <span class="ps-path" title="${escAttr(cwd || '~')}">${esc(path)}</span><span class="ps-arrow">&gt;</span>`;
+  return `<span class="ps-prefix">PS</span> <span class="ps-path" title="${title}">${esc(path)}</span><span class="ps-arrow">&gt;</span>`;
 }
 
 function renderPs(): void {
@@ -627,10 +632,31 @@ function formatCommandSyntax(cmd: string): string {
 
 const cleanOut = (text: string) => text.replaceAll(ANSI, '').replaceAll(/\r(?!\n)/g, '');
 
+// Terminal scrollback: the oldest output goes once a pane holds this many chunks or this much text. One chunk can be
+// thousands of lines (a build log), so the chunk count alone let a pane grow to hundreds of MB.
+const TERM_MAX_NODES = 3000, TERM_MAX_CHARS = 1_000_000;
+const termNodeChars = new WeakMap<Node, number>(), termPaneChars = new WeakMap<Node, number>();
+function termKeep(pane: HTMLElement, el: HTMLElement): void {
+  const n = el.textContent?.length ?? 0;
+  termNodeChars.set(el, n);
+  // A cleared pane (innerHTML = '') starts its count over; a redrawn line leaves through termDrop.
+  let total = pane.childNodes.length === 1 ? n : (termPaneChars.get(pane) ?? 0) + n;
+  while (pane.firstChild && pane.firstChild !== el && (pane.childNodes.length > TERM_MAX_NODES || total > TERM_MAX_CHARS)) {
+    total -= termNodeChars.get(pane.firstChild) ?? 0;
+    pane.firstChild.remove();
+  }
+  termPaneChars.set(pane, total);
+}
+// Takes a chunk back out (the unfinished line, redrawn on every chunk) and off its pane's count.
+function termDrop(el: HTMLElement): void {
+  const pane = el.parentNode;
+  if (pane) termPaneChars.set(pane, Math.max(0, (termPaneChars.get(pane) ?? 0) - (termNodeChars.get(el) ?? 0)));
+  el.remove();
+}
 function termAppend(el: HTMLElement, session: TermSession = activeTermSession): void {
   const pane = session?.paneEl || termOut;
   pane.appendChild(el);
-  while (pane.childNodes.length > 3000) pane.firstChild?.remove();
+  termKeep(pane, el);
   if (session === activeTermSession) scheduleTermScroll();
 }
 
@@ -699,7 +725,7 @@ function termWrite(text: string, cls = '', session: TermSession = activeTermSess
 function runOutput(chunk: string, session: TermSession = activeTermSession): void {
   const target = session || activeTermSession;
   const full = (target?.pending?.text ?? '') + chunk;
-  target?.pending?.el.remove();
+  if (target?.pending) termDrop(target.pending.el);
   if (target) target.pending = null;
   const nl = full.lastIndexOf('\n');
   if (nl >= 0) termLinked(full.slice(0, nl + 1), target);
@@ -930,7 +956,7 @@ api.term.onExit((id, code) => {
   else if (code && !killed && appState.superErrorAlert) superErrorAlert();
   if (session.pending) {
     const rest = session.pending.text;
-    session.pending.el.remove();
+    termDrop(session.pending.el);
     session.pending = null;
     termLinked(rest, session);
   }
@@ -1015,7 +1041,7 @@ class BoxTerminal {
   }
   private append(el: HTMLElement): void {
     this.out.appendChild(el);
-    while (this.out.childNodes.length > 3000) this.out.firstChild?.remove();
+    termKeep(this.out, el);
     cancelAnimationFrame(this.scrollRaf);
     this.scrollRaf = requestAnimationFrame(() => { const b = $('.board-term-body', this.root); b.scrollTop = b.scrollHeight; });
   }
@@ -1047,7 +1073,7 @@ class BoxTerminal {
   }
   output(chunk: string): void {
     const full = (this.pending?.text ?? '') + chunk;
-    this.pending?.el.remove();
+    if (this.pending) termDrop(this.pending.el);
     this.pending = null;
     const nl = full.lastIndexOf('\n');
     if (nl >= 0) this.linked(full.slice(0, nl + 1));
@@ -1055,7 +1081,7 @@ class BoxTerminal {
     if (rest) this.pending = { el: this.write(rest), text: rest };
   }
   exited(code: number | null): void {
-    if (this.pending) { const rest = this.pending.text; this.pending.el.remove(); this.pending = null; this.linked(rest); }
+    if (this.pending) { const rest = this.pending.text; termDrop(this.pending.el); this.pending = null; this.linked(rest); }
     if (code) {
       const div = document.createElement('div');
       div.className = 'term-exit-err';

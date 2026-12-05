@@ -19,4 +19,16 @@
   DeleteRegKey SHCTX "Software\Classes\*\shell\BreezeCode"
   DeleteRegKey SHCTX "Software\Classes\Directory\shell\BreezeCode"
   DeleteRegKey SHCTX "Software\Classes\Directory\Background\shell\BreezeCode"
+
+  ; A real uninstall also removes Breeze's own files outside %APPDATA% (which deleteAppDataOnUninstall clears):
+  ; the downloaded-update cache and the attachment stash. An auto-update runs this uninstaller with --updated,
+  ; so it is skipped then. Never the user's projects, Documents\Breeze Space or ~/.ssh: only Breeze's folders.
+  ${ifNot} ${isUpdated}
+    SetShellVarContext current
+    RMDir /r "$LOCALAPPDATA\breeze-code-updater"
+    RMDir /r "$TEMP\breeze-attachments"
+    ${if} $installMode == "all"
+      SetShellVarContext all
+    ${endif}
+  ${endif}
 !macroend

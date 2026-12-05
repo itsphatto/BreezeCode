@@ -1,6 +1,7 @@
 // The text engine: one Rust sidecar (runtime/breeze-engine) that holds large documents so the page doesn't.
 // Requests and replies are JSON lines; every reply names its request's id. The process starts on the first
 // request and starts again on the next one after it dies. Emits 'down' once each time it exits on its own.
+// A watch (watch()) sends event lines, with `event` and no `id`; each is emitted as 'event' too.
 import { EventEmitter } from 'node:events';
 import * as childProcess from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
@@ -12,6 +13,12 @@ import * as fs from 'node:fs';
 const { spawn } = childProcess;
 
 const NOT_BUILT = "The Breeze engine isn't built. Run npm run build:engine";
+
+interface GrepHit { path: string; line: number; col: number; text: string }
+// A watch's changes come in batches of paths from its root ('/' between parts); lost() is called once if it ends on its
+// own (the folder went, or the engine stopped).
+interface WatchHandlers { changed: (paths: string[]) => void; lost: (err: Error) => void }
+interface BrainLink { a: string; b: string; w: number }
 
 interface Session { pending: Map<number, { resolve: (reply: any) => void; reject: (err: Error) => void }>; parts: string[] }
 
@@ -25,6 +32,7 @@ class Engine extends EventEmitter {
 
   args: string[];
   notBuilt: string;
+  watches = new Map<number, WatchHandlers>();   // by the number the engine gave each watch
 
   // `args` and `notBuilt` let another sidecar (Breeze Agent's hands, hands.ts) speak the same JSON lines.
   constructor({ exe, journalDir, args, notBuilt }: { exe: string; journalDir: string; args?: string[]; notBuilt?: string }) {
@@ -33,6 +41,12 @@ class Engine extends EventEmitter {
     this.journalDir = journalDir;
     this.args = args ?? ['--journal-dir', journalDir];
     this.notBuilt = notBuilt ?? NOT_BUILT;
+    // An engine that stops has lost every watch.
+    this.on('down', () => {
+      const lost = [...this.watches.values()];
+      this.watches.clear();
+      for (const h of lost) h.lost(new Error('The engine stopped'));
+    });
   }
 
   get running() { return this.child !== null; }
@@ -102,6 +116,7 @@ class Engine extends EventEmitter {
   reply(s: Session, line: string): void {
     let reply: { id?: number; ok?: boolean; error?: string; [key: string]: unknown } | null;
     try { reply = JSON.parse(line); } catch { return; }
+    if (reply && reply.id === undefined && typeof reply.event === 'string') { this.event(reply); return; }
     const p = reply && reply.id !== undefined ? s.pending.get(reply.id) : undefined;
     if (!p || !reply) return;
     s.pending.delete(reply.id!);
@@ -113,8 +128,61 @@ class Engine extends EventEmitter {
     }
   }
 
+  // The files under `root` as `/` paths from it: folders named in `ignore` aren't entered, and the list stops at `max`.
+  async walk(root: string, ignore: string[], max: number): Promise<string[]> {
+    const { files } = await this.request('walk', { root, ignore, max });
+    if (!Array.isArray(files)) throw new Error('The engine sent a bad reply');
+    return files;
+  }
+
+  // Find in Files over the same walk: the first `limit` lines holding `query`, in file order then line order.
+  // `col` counts UTF-16 units of the line as searched (lowercased without matchCase); `text` is the line cut to 300 units.
+  async grep(root: string, ignore: string[], maxFiles: number, query: string, matchCase: boolean, limit: number): Promise<GrepHit[]> {
+    const { hits } = await this.request('grep', { root, ignore, maxFiles, query, matchCase, limit });
+    if (!Array.isArray(hits)) throw new Error('The engine sent a bad reply');
+    return hits;
+  }
+
+  // The same search over `files` (paths from `root`, searched in that order) instead of a walk. With `regex` the query is
+  // a JavaScript regex, run as `new RegExp(query, matchCase ? '' : 'i')` would; one the engine can't run with that meaning
+  // (lookaround, backreferences, ...) is an error, so the caller can run it in JS.
+  async grepFiles(root: string, files: string[], query: string, matchCase: boolean, regex: boolean, limit: number): Promise<GrepHit[]> {
+    const { hits } = await this.request('grepFiles', { root, files, query, matchCase, regex, limit });
+    if (!Array.isArray(hits)) throw new Error('The engine sent a bad reply');
+    return hits;
+  }
+
+  // An event line: a watch's changes, or its end.
+  event(e: { event?: unknown; watch?: unknown; paths?: unknown; error?: unknown }): void {
+    this.emit('event', e);
+    const h = typeof e.watch === 'number' ? this.watches.get(e.watch) : undefined;
+    if (!h) return;
+    if (e.event === 'changed' && Array.isArray(e.paths)) h.changed(e.paths.filter((p): p is string => typeof p === 'string'));
+    else if (e.event === 'lost') { this.watches.delete(e.watch as number); h.lost(new Error(String(e.error ?? 'The watch stopped'))); }
+  }
+
+  // Watches `root` and everything in it; changes inside folders named in `ignore` aren't reported. Resolves once the watch
+  // runs, with a function that ends it.
+  async watch(root: string, ignore: string[], h: WatchHandlers): Promise<() => void> {
+    const { watch } = await this.request('watch', { root, ignore });
+    if (typeof watch !== 'number') throw new Error('The engine sent a bad reply');
+    this.watches.set(watch, h);
+    return () => {
+      if (!this.watches.delete(watch)) return;
+      if (this.running) this.request('unwatch', { watch }).catch(() => {});
+    };
+  }
+
+  // The second brain's links from each memory's words and files (secondbrain.ts linkInput); maxPerNode Infinity for no limit.
+  async links(mems: { id: string; words: string[]; files: string[] }[], fileIds: [string, string][], maxPerNode: number, minJaccard: number): Promise<BrainLink[]> {
+    const { links } = await this.request('links', { mems, fileIds, maxPerNode: Number.isFinite(maxPerNode) ? maxPerNode : null, minJaccard });
+    if (!Array.isArray(links)) throw new Error('The engine sent a bad reply');
+    return links;
+  }
+
   stop(): void {
     const child = this.child, s = this.session;
+    this.watches.clear(); // they end with the process; whoever stops it knows
     if (!child) return;
     this.child = null;
     this.session = null;
@@ -125,3 +193,4 @@ class Engine extends EventEmitter {
 }
 
 export { Engine, NOT_BUILT };
+export type { GrepHit, WatchHandlers, BrainLink };

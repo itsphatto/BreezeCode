@@ -63,10 +63,27 @@ wireMentions(SURFACES.ide, () => (appState.detect?.agents ?? []).filter(a => a.f
 // A user skill is "/name"; a plugin's is "/plugin:skill", as Claude Code names them. Loaded on the first "/" and
 // again whenever the Skills view refreshes (setSlashSkills).
 interface SlashSkill { cmd: string; desc: string; }
+// What a slash menu can type into: a chat surface's prompt or Home's.
+interface SlashTarget { prompt: HTMLTextAreaElement; }
+// Claude Code's own commands, as its `system/init` lists them for a headless run (stream-json): they run through
+// Breeze like any prompt. Shown only where the agent is Claude.
+const CLAUDE_COMMANDS: SlashSkill[] = [
+  ['advisor', 'Ask a stronger model to review the work'], ['autocompact', 'Set when the chat compacts itself'],
+  ['clear', 'Start a fresh conversation'], ['compact', 'Summarize the conversation to free up context'], ['config', 'Change a setting: /config key=value'],
+  ['context', 'See what is filling the context window'], ['effort', 'Set how hard the model thinks'], ['fast', 'Turn fast mode on or off'],
+  ['goal', 'Set a goal for the agent to keep working toward'], ['import', 'Import settings or memory from elsewhere'], ['init', 'Create a CLAUDE.md for this project'],
+  ['insights', 'A report on how you use Claude Code'], ['mcp', 'Show the status of the MCP servers'], ['model', 'Switch the model'],
+  ['output-style', 'Change the output style'], ['recap', 'Recap what has happened so far'], ['rename', 'Rename this conversation'],
+  ['reload-plugins', 'Reload the plugins'], ['reload-skills', 'Reload the skills'], ['security-review', 'Review the pending changes for security problems'],
+  ['usage', 'Show plan usage and limits'], ['code-review', 'Review the current diff or a pull request'], ['simplify', 'Clean up the changed code'],
+  ['loop', 'Run a prompt again and again on an interval'], ['schedule', 'Create or manage scheduled agents'], ['doctor', 'Check the Claude Code install'], ['batch', 'Run a change across many files in parallel'], ['debug', 'Find why something is failing'],
+  ['verify', 'Check that a change really works'], ['run', 'Launch the app to see a change working'], ['dataviz', 'Make a chart or dashboard'],
+  ['claude-api', 'Help with the Claude API and SDKs'], ['update-config', 'Change Claude Code settings and hooks'], ['fewer-permission-prompts', 'Allow common read-only commands'],
+].map(([cmd, desc]) => ({ cmd, desc }));
 const SLASH_AT_CARET = /(^|\s)\/([\w:.-]*)$/;
 let slashSkills: SlashSkill[] | null = null;
 let slashLoading: Promise<void> | null = null;
-let slashList: { items: MenuItem[]; key: string; s: Surface } | null = null;
+let slashList: { items: MenuItem[]; key: string; s: SlashTarget } | null = null;
 function setSlashSkills(d: SkillList): void {
   const own = d.skills.map(k => ({ cmd: k.name, desc: k.description }));
   const plug = d.plugins.filter(p => p.enabled).flatMap(p => p.skills.map(k => ({ cmd: `${p.name}:${k.name}`, desc: k.description })));
@@ -83,11 +100,14 @@ function closeSlash(): void {
   if (open) closeMenu();
 }
 // "/cave" finds "/caveman:caveman" (the start of the name, or of the part after the colon).
-function slashMatches(word: string): SlashSkill[] {
+function slashMatches(word: string, claude: boolean): SlashSkill[] {
   const w = word.toLowerCase();
-  return (slashSkills ?? []).filter(k => { const c = k.cmd.toLowerCase(); return c.startsWith(w) || (c.split(':')[1] ?? '').startsWith(w); }).slice(0, 8);
+  const own = new Set((slashSkills ?? []).map(k => k.cmd));
+  // Built-ins first, so "/c" lists /compact before a skill that happens to start the same; a skill of the same name wins.
+  const all = claude ? [...CLAUDE_COMMANDS.filter(k => !own.has(k.cmd)), ...(slashSkills ?? [])] : (slashSkills ?? []);
+  return all.filter(k => { const c = k.cmd.toLowerCase(); return c.startsWith(w) || (c.split(':')[1] ?? '').startsWith(w); }).slice(0, 8);
 }
-function pickSlash(s: Surface, k: SlashSkill): void {
+function pickSlash(s: SlashTarget, k: SlashSkill): void {
   const ta = s.prompt;
   const caret = ta.selectionStart ?? ta.value.length;
   const m = SLASH_AT_CARET.exec(ta.value.slice(0, caret));
@@ -96,13 +116,18 @@ function pickSlash(s: Surface, k: SlashSkill): void {
   ta.focus();
   ta.dispatchEvent(new Event('input', { bubbles: true }));
 }
-function updateSlashMenu(s: Surface): void {
+// The agent a prompt sends to (its composer knows).
+function slashAgent(s: SlashTarget): string | null | undefined {
+  const c = composers.find(x => x.box.contains(s.prompt));
+  return c ? composerAgent(c) : selectedAgent()?.id ?? appState.agent;
+}
+function updateSlashMenu(s: SlashTarget): void {
   const ta = s.prompt;
   const m = SLASH_AT_CARET.exec(ta.value.slice(0, ta.selectionStart ?? 0));
   // Only while typing there: a draft brought back on start-up (restoreDraft) fires `input` too, in a prompt nobody is in.
   if (!m || document.activeElement !== ta) { closeSlash(); return; }
   if (!slashSkills) { void loadSlashSkills().then(() => { if (document.activeElement === ta) updateSlashMenu(s); }); return; }
-  const matches = slashMatches(m[2]);
+  const matches = slashMatches(m[2], slashAgent(s) === 'claude');
   if (!matches.length) { closeSlash(); return; }
   const key = matches.map(k => k.cmd).join(',');
   if (slashOpen() && slashList?.key === key && slashList.s === s) return; // the same skills are already listed
@@ -119,7 +144,7 @@ function updateSlashMenu(s: Surface): void {
   kbIdx = -1;
   moveKbSelection(true);
 }
-function wireSlash(s: Surface): void {
+function wireSlash(s: SlashTarget): void {
   // Registered before the send handler, so Enter picks a skill instead of sending.
   s.prompt.addEventListener('keydown', e => {
     if (!slashOpen() || slashList?.s !== s || e.isComposing) return;
@@ -133,9 +158,10 @@ function wireSlash(s: Surface): void {
   s.prompt.addEventListener('blur', closeSlash);
 }
 for (const s of Object.values(SURFACES)) wireSlash(s);
+wireSlash({ prompt: $<HTMLTextAreaElement>('#homeAskInput') });
 // Where each "/skill" Breeze knows sits in `text` (at the start or after a space), as [start, end) pairs.
 function slashRanges(text: string): [number, number][] {
-  const known = new Set((slashSkills ?? []).map(k => k.cmd.toLowerCase()));
+  const known = new Set([...CLAUDE_COMMANDS, ...(slashSkills ?? [])].map(k => k.cmd.toLowerCase()));
   const out: [number, number][] = [];
   if (!known.size) return out;
   for (const m of text.matchAll(/(^|\s)\/([\w:.-]+)/g)) {
@@ -542,35 +568,29 @@ for (const s of Object.values(SURFACES)) {
   }
 }
 
-// Copy-paste image into agent tab (IDE aside/composer)
-document.addEventListener('paste', async (e: ClipboardEvent) => {
-  const items = e.clipboardData?.items;
-  const filesList = e.clipboardData?.files;
-  const imgItem = items ? [...items].find(it => it.type.startsWith('image/')) : null;
-  const imgFile = !imgItem && filesList?.length ? [...filesList].find(x => x.type.startsWith('image/') || IMAGE_FILE.test(x.name)) : null;
-
-  if (!imgItem && !imgFile) return;
-
-  const target = e.target as HTMLElement | null;
-  const activeEl = document.activeElement;
-  // An Agent board box's prompt: the image goes to that box.
-  const boardEl = (target?.closest?.('.board-composer') ?? activeEl?.closest?.('.board-composer'))?.closest<HTMLElement>('.board-box.filled');
-  const boardS = boardEl?.dataset.box ? SURFACES[`board:${boardEl.dataset.box}`] : undefined;
-  if (boardS) {
-    const f = imgItem ? imgItem.getAsFile() : imgFile;
-    if (!f) return;
-    e.preventDefault();
-    await addPastedImage(f, boardS);
-    return;
+// Ctrl+V of a picture, video or any file lands in a prompt box, whether or not one has focus: the one the paste happened
+// in, else whichever composer is on screen (Home's, the Agents panel's, a board box's). A paste with text in a field is
+// left to the field (Excel and Word put a picture and text on the clipboard together).
+document.addEventListener('paste', (e: ClipboardEvent) => {
+  const dt = e.clipboardData;
+  if (!dt) return;
+  const files = [...dt.files];
+  if (!files.length) for (const it of dt.items) if (it.kind === 'file') { const f = it.getAsFile(); if (f) files.push(f); }
+  if (!files.length) return;
+  const at = (e.target as HTMLElement | null) ?? document.activeElement as HTMLElement | null;
+  if (at?.closest?.('#tree, .xterm')) return; // the file tree pastes its own files; a terminal pastes text
+  const inField = !!at?.closest?.('input, textarea, [contenteditable="true"]');
+  const own = composers.find(c => !!at?.closest?.('.composer-box') && c.box.contains(at));
+  if (!own && inField && dt.getData('text/plain')) return;
+  const shown = (c: Composer) => !!c.box.offsetParent;
+  let c = own ?? composers.find(shown);
+  if (!c) { // nothing on screen: open the Agents panel in the IDE, else Home's box
+    if (!$('#ide').classList.contains('hidden')) { if (!layout.agentsOpen) commands['view.toggleAgents'](); c = composers.find(x => x.surface === SURFACES.ide); }
+    else { showHomeView('session'); c = composers.find(shown); }
   }
-  if (activeEl?.classList.contains('ta') && !target?.closest('#agents, .composer')) return;
-
-  const targetSurface = SURFACES.ide;
-  const file = imgItem ? imgItem.getAsFile() : (imgFile || null);
-  if (!file) return;
-
+  if (!c) return;
   e.preventDefault();
-  await addPastedImage(file, targetSurface);
+  c.attach(files);
 });
 
 // Click thumbnail or chat image to view full size modal, or click chat chip to open file / reveal folder

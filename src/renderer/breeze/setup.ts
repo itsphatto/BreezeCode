@@ -981,10 +981,15 @@ function rollText(el: HTMLElement, from: string): void {
     a.onfinish = a.oncancel = () => { if (--left === 0 && el.dataset.to === to) { if (el.querySelector('.ad-roll')) el.textContent = to; delete el.dataset.to; } };
   });
 }
+// The Summary tab: every agent together, the page's first and its default.
+const DASH_ALL = 'all';
 function renderAgentDash(): void {
   const agents = dashAgents();
-  if (!dashAgent || !agents.some(a => a.id === dashAgent)) dashAgent = agents[0]?.id ?? null;
-  const cur = agents.find(a => a.id === dashAgent) ?? null;
+  if (!dashAgent || (dashAgent !== DASH_ALL && !agents.some(a => a.id === dashAgent))) dashAgent = DASH_ALL;
+  const summary = dashAgent === DASH_ALL;
+  const cur = summary ? null : agents.find(a => a.id === dashAgent) ?? null;
+  $('.ad-cards').classList.toggle('hidden', summary);
+  $('#adSummary').classList.toggle('hidden', !summary);
   const shot = shootDash();
   // Every agent's usage card drawn once, unseen (no paint between), so the row stays the tallest one's height whichever
   // is picked. In em: it grows with the page's font size.
@@ -1015,11 +1020,72 @@ function renderAgentDash(): void {
   }
   // Tabs: one per agent.
   swapHtml($('#adTabs'), agents.length
-    ? agents.map(a => `<button class="ad-tab${a.id === dashAgent ? ' on' : ''}" role="tab" aria-selected="${a.id === dashAgent}" data-dash-agent="${escAttr(a.id)}">${brandMark('ad-mark', a.id, a.name[0])}<span>${esc(a.name)}</span>${a.id === appState.agent ? '<small>Default</small>' : ''}</button>`).join('')
+    ? `<button class="ad-tab ad-tab-all${summary ? ' on' : ''}" role="tab" aria-selected="${summary}" data-dash-agent="${DASH_ALL}"><span>Summary</span></button>` + agents.map(a => `<button class="ad-tab${a.id === dashAgent ? ' on' : ''}" role="tab" aria-selected="${a.id === dashAgent}" data-dash-agent="${escAttr(a.id)}">${brandMark('ad-mark', a.id, a.name[0])}<span>${esc(a.name)}</span>${a.id === appState.agent ? '<small>Default</small>' : ''}</button>`).join('')
     : '<p class="ad-empty">No agents on this computer yet. Install one in Settings → Agents.</p>');
-  renderDashUsage(cur);
-  renderDashChart(cur);
+  if (summary) renderDashSummary(agents);
+  else { renderDashUsage(cur); renderDashChart(cur); }
   playDash(shot);
+}
+/* ----- Summary: all agents' tokens together, then each agent's share, then the totals ----- */
+const sumCount = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 2 });
+const sumTokens = (n: number) => sumCount.format(n);
+// A provider's colour: Claude's orange, Codex's grey, the rest from a short palette.
+const sumClass = (id: string, i: number) => (id === 'claude' || id === 'codex' ? `ak-${id}` : `ak-n${i % 3}`);
+function renderDashSummary(agents: DetectedAgent[]): void {
+  const days = dashAllDays();
+  const loading = !dashHistory;
+  const per = agents.map((a, i) => {
+    const h = dashHistory?.agents[a.id];
+    const sum = (k: keyof TokenDay) => days.reduce((n, d) => n + (h?.days[d]?.[k] ?? 0), 0);
+    return { a, cls: sumClass(a.id, i), total: days.reduce((n, d) => n + dayTotal(h?.days[d]), 0), cost: h?.priced ? sum('cost') : 0, priced: !!h?.priced,
+      input: sum('input'), cacheWrite: sum('cacheWrite'), cacheRead: sum('cacheRead'), output: sum('output') };
+  }).filter(p => p.total > 0).sort((x, y) => y.total - x.total);
+  const all = per.reduce((n, p) => n + p.total, 0);
+  const cost = per.reduce((n, p) => n + p.cost, 0), priced = per.some(p => p.priced);
+  const dayTotals = days.map(d => per.reduce((n, p) => n + dayTotal(dashHistory?.agents[p.a.id]?.days[d]), 0));
+  const peak = Math.max(...dayTotals, 0);
+  const cached = per.reduce((n, p) => n + p.cacheRead, 0), output = per.reduce((n, p) => n + p.output, 0);
+  const pct = (n: number) => (all ? `${(n / all * 100).toFixed(1)}%` : '0%');
+
+  $('#sumBig').innerHTML = loading ? DASH_SKEL : esc(sumTokens(all));
+  $('#sumSub').textContent = loading ? '' : `Across ${days.length} days`;
+
+  // One bar a day, a piece for each provider (the heights are set from script below: the CSP blocks style attributes).
+  const bars = $('#sumBars');
+  bars.setAttribute('aria-label', `${sumTokens(all)} tokens over the last ${days.length} days`);
+  const first = !bars.children.length;
+  swapHtml(bars, days.map((d, i) => {
+    const title = `${dashDayLabel(d)}: ${sumTokens(dayTotals[i])}` + per.filter(p => dayTotal(dashHistory?.agents[p.a.id]?.days[d]) > 0).map(p => `\n${p.a.name}: ${sumTokens(dayTotal(dashHistory?.agents[p.a.id]?.days[d]))}`).join('');
+    const segs = per.map(p => `<i class="${p.cls}" data-h="${dayTotals[i] ? dayTotal(dashHistory?.agents[p.a.id]?.days[d]) / dayTotals[i] * 100 : 0}"></i>`).join('');
+    return `<div class="ad-sbar${dayTotals[i] ? '' : ' zero'}" data-day="${d}" data-h="${peak ? dayTotals[i] / peak * 100 : 0}" title="${escAttr(title)}">${segs}</div>`;
+  }).join(''));
+  $$<HTMLElement>('.ad-sbar', bars).forEach((col, i) => {
+    col.style.height = col.dataset.h && Number(col.dataset.h) > 0 ? `${col.dataset.h}%` : '';
+    col.style.setProperty('--i', String(i));
+    $$<HTMLElement>('i', col).forEach(seg => { seg.style.height = `${seg.dataset.h}%`; });
+  });
+  if (first && per.length && dashOnScreen()) replayAnim([bars]);
+  // Days named under the bars counting back from the last: every seventh.
+  swapHtml($('#sumX'), days.map((d, i) => `<span>${(days.length - 1 - i) % 7 === 0 ? esc(dashDayLabel(d)) : ''}</span>`).join(''));
+  swapHtml($('#sumLegend'), loading ? DASH_SKEL : per.length
+    ? per.map(p => `<span><i class="ad-dot ${p.cls}"></i>${esc(p.a.name)}</span>`).join('')
+    : `<span class="ad-leg-none">No agent has used any tokens in the last ${days.length} days.</span>`);
+
+  // Providers: each one's share of the tokens, as a bar and in words.
+  swapHtml($('#sumProviders'), per.map(p => `<div class="ad-card ad-prov">
+      <div class="ad-prov-top"><span class="ad-prov-name"><i class="ad-dot ${p.cls}"></i>${esc(p.a.name)}</span><b>${esc(sumTokens(p.total))}</b></div>
+      <div class="ad-prov-bar"><i class="${p.cls}" data-w="${all ? p.total / all * 100 : 0}"></i></div>
+      <div class="ad-prov-sub">${esc(pct(p.total))} of tokens${p.priced ? ` · ${esc(usd2.format(p.cost))}` : ''}</div>
+    </div>`).join(''));
+  $$<HTMLElement>('#sumProviders [data-w]').forEach(i => { i.style.width = `${Math.max(Number(i.dataset.w), 1)}%`; });
+  $('#sumProviders').classList.toggle('hidden', !per.length);
+
+  const cell = (label: string, big: string, sub: string) => `<div class="ad-tot"><span class="ad-tot-label">${esc(label)}</span><b class="ad-tot-big">${loading ? DASH_SKEL : esc(big)}</b><span class="ad-tot-sub">${loading ? '' : esc(sub)}</span></div>`;
+  swapHtml($('#sumTotals'), cell('Processed tokens', sumTokens(all), `${sumTokens(all / Math.max(days.length, 1))} per day`)
+    + cell('API-equivalent cost', priced ? usd2.format(cost) : '—', `Peak day: ${sumTokens(peak)} tokens`)
+    + cell('Cached input', sumTokens(cached), `${pct(cached)} of all tokens`)
+    + cell('Output', sumTokens(output), 'Written by the models'));
+  $('#sumTotals').title = priced ? COST_NOTE : '';
 }
 // The usage card: this month's tokens, how the last week compares with the week before, and a few facts.
 function renderDashUsage(a: DetectedAgent | null, limitsEl = $('#adLimits')): void {
@@ -1293,8 +1359,10 @@ function renderRecentList(): void {
   recentListHtml = html;
   el.innerHTML = html;
 }
+// Opening a project from Home goes back to the page it was left on: the Agent board if it was there, else the editor.
 function leaveHome(): void {
-  enterIde();
+  if (rootInfo && store.get<string>(projectScreenKey(rootInfo.root), '') === '#board') returnToBoard();
+  else enterIde();
 }
 function goHome(): void {
   closeMenu();
@@ -1466,8 +1534,11 @@ const holdStartup = <T>(p: Promise<T>): Promise<T> => { startupWaits?.push(p.cat
 // checks) waits for it: on Windows each process start freezes the main process, which drives that fade.
 let launching = true;
 const SCREEN_KEY = 'breeze.screen'; // the screen showing, for a reload or the next launch to come back to (init.ts)
+// Each project also remembers its own page (editor or Agent board), so picking it again on Home opens that page.
+const projectScreenKey = (root: string) => `${SCREEN_KEY}:${root}`;
 function swapScreen(to: string): void {
   store.set(SCREEN_KEY, to);
+  if (rootInfo && (to === '#ide' || to === '#board')) store.set(projectScreenKey(rootInfo.root), to);
   const next = $(to);
   const screens = ['#onboard', '#ide', '#debug', '#board'].map(id => $(id));
   $('#debugBtn').classList.toggle('on', to === '#debug'); // the activity bar's Debug stays lit while its page shows

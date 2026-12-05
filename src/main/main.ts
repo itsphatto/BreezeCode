@@ -1,6 +1,6 @@
 // Electron main process for Breeze IDE: window, file system, search, terminal, git, agents, sign-in and Vibe Mode.
 import { app, BrowserWindow, Menu, Notification, Tray, WebContentsView, clipboard, desktopCapturer, dialog, ipcMain, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, screen, session, shell } from 'electron';
-import { spawn, execFile, exec } from 'node:child_process';
+import { spawn, execFile, execFileSync, exec } from 'node:child_process';
 import * as crypto from 'node:crypto';
 import * as http from 'node:http';
 import * as fs from 'node:fs';
@@ -29,7 +29,7 @@ import { Kernels } from './kernel';
 import * as skillsLib from './skills';
 import * as mcpLib from './mcp';
 import { PREVIEW_SCHEME, PREVIEW_PRIVILEGES, createPreviewHandler } from './previewServer';
-import { createLiveHandler, newLiveToken } from './liveserver';
+import { createLiveHandler } from './liveserver';
 import { inspectRepo, isTrusted, gateGitArgs, gitReadOnly, trustEntries } from './gittrust';
 import type { RepoRisk } from './gittrust';
 import { normalizeQuestion, normalizePlan, QuestionDesk, NO_ANSWER, NO_APPROVAL } from './askuser';
@@ -40,6 +40,7 @@ import { MemoryStore } from './agentmemory';
 import { noteOpened, movedPath, moveRecent, copyClaudeSessions, moveLlmSessions } from './projectmove';
 import { BrainStore, claudeCompactSummary, codexCompactions, droppedReplies, summaryKey, summaryChunks, summarizePrompt, SUMMARY_MAX_CHUNKS, BRAIN_TOOL_DEFS, BRAIN_DIR, formatSearch } from './secondbrain';
 import type { ChatText } from './secondbrain';
+import { memoryReport } from './memreport';
 import { detectIntent } from './agentintent';
 import { Dictation } from './dictate';
 import { IMAGE_EXT, IMAGE_MAX_BYTES, imagePathsIn, imageRefusal, imageMime } from './agentimages';
@@ -96,7 +97,7 @@ const MAX_SEARCH_RESULTS = 500;
 let win: BrowserWindow | null = null;
 let root: string | null = null;          // absolute path of the open project folder
 let solo = false;                        // root is only the folder of a file opened on its own (setRoot)
-let watcher: fs.FSWatcher | null = null;
+let watcher: { close(): void } | null = null;
 let liveServer: http.Server | null = null;
 let liveRoot: string | null = null;      // project root used by the local share server
 const liveClients = new Set<http.ServerResponse>();
@@ -126,18 +127,24 @@ function configureAutoUpdater() {
   if (!autoUpdater) return;
 
   const updater: AppUpdater = autoUpdater;
+  // The Mac build isn't signed with an Apple certificate, so macOS won't install an update over it: Breeze only
+  // says there is one, and the button opens the releases page.
+  const manual = process.platform === 'darwin';
   updater.autoDownload = false;
-  updater.autoInstallOnAppQuit = true;
+  updater.autoInstallOnAppQuit = !manual;
 
-  // The download runs in the background: its progress shows on the taskbar button, and if it fails
-  // (network, or a release whose latest.yml doesn't match its installer) the user is told instead of left waiting.
+  // The download runs in the background: its progress shows on the taskbar button. If a download the user
+  // started fails (network, or a release whose latest.yml doesn't match its installer) they are told instead of
+  // left waiting; the automatic one on launch fails quietly and leaves the Update button for a retry.
   let downloading = false;
+  let userStarted = false;
   updater.on('error', async (error: Error) => {
     // An unavailable release or network issue must not prevent the IDE opening.
     console.error('[updater] Update error:', error?.message || error);
     if (!downloading) return;
     downloading = false;
     win?.setProgressBar(-1);
+    if (!userStarted) return;
     const { response } = await dialog.showMessageBox(win!, {
       type: 'error',
       title: 'Update failed',
@@ -156,26 +163,35 @@ function configureAutoUpdater() {
     setUpdateState({ ...updateState, state: 'downloading', percent });
   });
 
-  // No dialog on launch: the titlebar shows an Update button (update:state) and the user starts it from there.
-  updater.on('update-available', info => setUpdateState({ state: 'available', version: info.version }));
-  // A finished download waits for the user: the button turns into "Restart now?" and installs on click
-  // (or on the next quit, via autoInstallOnAppQuit).
+  // Every launch checks, and a found update downloads on its own (no dialog): the titlebar button shows
+  // "Updating… n%". A failed automatic download falls back to the plain Update button.
+  updater.on('update-available', info => {
+    setUpdateState({ state: 'available', version: info.version });
+    if (!manual) startDownload(false);
+  });
+  // A finished download installs silently the next time Breeze closes (autoInstallOnAppQuit), so the next
+  // launch is the new version. The button turns into "Restart now?" for anyone who wants it straight away;
+  // Breeze never restarts on its own, so open work isn't lost mid-edit.
   updater.on('update-downloaded', info => {
     downloading = false;
     win?.setProgressBar(-1);
     setUpdateState({ state: 'ready', version: info.version });
   });
 
-  startUpdateDownload = () => {
-    if (updateState.state !== 'available') return;
+  const startDownload = (byUser: boolean) => {
+    if (updateState.state !== 'available' || downloading) return;
+    userStarted = byUser;
     downloading = true;
     win?.setProgressBar(2); // indeterminate until the first progress event
     setUpdateState({ ...updateState, state: 'downloading', percent: 0 });
     updater.downloadUpdate().catch(error => {
       logError('update download')(error);
+      downloading = false;
+      win?.setProgressBar(-1);
       setUpdateState({ ...updateState, state: 'available' });
     });
   };
+  startUpdateDownload = () => manual ? openInBrowser('https://github.com/itsphatto/BreezeCode/releases/latest') : startDownload(true);
   // Silent (/S): the in-app button is the whole update, so no NSIS "Installing, please wait" window appears;
   // the installer swaps the files in the background and relaunches Breeze into the new version.
   installUpdate = () => {
@@ -287,11 +303,23 @@ app.whenReady().then(() => {
 const statePath = () => path.join(app.getPath('userData'), 'breeze-state.json');
 // What breeze-state.json keeps between runs. Other keys (window and sign-in settings) live beside these.
 interface AppState { lastRoot: string | null; recent: string[]; recentAt?: Record<string, number | null>; [key: string]: any }
+// Read from disk once, then kept in memory: it was read and parsed on each of dozens of calls. Only this process writes
+// it (saveState updates the copy too). Callers get their own copy, so changing what they got never changes the cache.
+let stateCache: AppState | null = null;
 function loadState(): AppState {
-  try { return JSON.parse(fs.readFileSync(statePath(), 'utf8')); } catch { return { lastRoot: null, recent: [] }; }
+  if (!stateCache) {
+    let read: unknown = null;
+    try { read = JSON.parse(fs.readFileSync(statePath(), 'utf8')); } catch (e) {
+      // A file locked for a moment (a virus scan) isn't cached as empty: it's read again next time.
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT' && !(e instanceof SyntaxError)) return { lastRoot: null, recent: [] };
+    }
+    stateCache = read && typeof read === 'object' ? (read as AppState) : { lastRoot: null, recent: [] };
+  }
+  return structuredClone(stateCache);
 }
 function saveState(patch: Record<string, unknown>) {
   const s = { ...loadState(), ...patch };
+  stateCache = structuredClone(s);
   try { fs.writeFileSync(statePath(), JSON.stringify(s, null, 2)); } catch { /* best effort */ }
   return s;
 }
@@ -304,6 +332,9 @@ const power = new PowerService({ mode: loadState().powerMode, cpus: os.cpus().le
 // anyway, except under the power saver, where the system's choice stands. The switch can only be set before the app
 // is ready and the battery can only be read after, so a battery run is known from how the last run ended.
 if (!power.state().saver && loadState().powerSaverLast !== true) app.commandLine.appendSwitch('force-prefers-no-reduced-motion');
+// RAM: Chromium keeps a spare renderer process warm for the next page (tens of MB, always), and the back-forward
+// cache keeps whole pages alive after navigating away. Breeze opens few pages, so neither pays for itself.
+app.commandLine.appendSwitch('disable-features', 'SpareRendererForSitePerProcess,BackForwardCache');
 function applyPower(s: PowerState): void {
   if (loadState().powerSaverLast !== s.saver) saveState({ powerSaverLast: s.saver });
   if (win && !win.isDestroyed()) win.webContents.send('power:changed', s);
@@ -454,6 +485,7 @@ function createWindow() {
     icon: APP_ICON,
     backgroundColor: '#1d1d1f',
     titleBarStyle: 'hidden', // the page draws its own window buttons (platform.ts); macOS keeps its traffic lights
+    trafficLightPosition: { x: 14, y: 15 }, // macOS: centred in the 45px title bar
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -540,10 +572,74 @@ function createWindow() {
     lastCrash = Date.now();
     win?.webContents.reload();
   });
+  watchHangs(win);
   // Terminal windows belong to this one: they close with it.
   // With the agentic-tasks tray up, closing hides the window: schedules and triggers keep running.
   win.on('close', e => { hideToTray(e); });
   win.on('closed', () => { win = null; vibeView = null; splash?.destroy(); stopWatching(); stopLiveServer(); killAllTerms(); for (const t of termWins.values()) t.win.close(); });
+}
+
+// A frozen page (long-running JavaScript) writes what it was doing to hang.log in the user data folder: when it
+// froze, the JavaScript call stack at that moment, and the renderer's memory. After 10 seconds it asks whether to
+// wait or reload; a reload crashes the stuck renderer, and render-process-gone above brings the page back, with
+// chats still running in main reattaching to it.
+const HANG_LOG = () => path.join(app.getPath('userData'), 'hang.log');
+const hangLog = (line: string) => fs.appendFile(HANG_LOG(), `${new Date().toISOString()} ${line}\n`, () => {});
+function watchHangs(w: BrowserWindow): void {
+  let since = 0;
+  let asked: ReturnType<typeof setTimeout> | null = null;
+  w.webContents.on('unresponsive', async () => {
+    if (since) return;
+    since = Date.now();
+    const pid = w.webContents.getOSProcessId();
+    const mem = app.getAppMetrics().find(m => m.pid === pid)?.memory;
+    hangLog(`UNRESPONSIVE pid=${pid} workingSetMB=${mem ? Math.round(mem.workingSetSize / 1024) : '?'} url=${w.webContents.getURL()}`);
+    // Resolves only once JavaScript is running in the frame; a timeout keeps a stuck promise from holding anything.
+    const stack = await Promise.race([
+      w.webContents.mainFrame.collectJavaScriptCallStack().catch(e => `stack error: ${e?.message ?? e}`),
+      new Promise<string>(r => setTimeout(() => r('stack: timed out'), 5000)),
+    ]);
+    hangLog(`STACK\n${stack ?? 'stack: unavailable (no Document-Policy include-js-call-stacks-in-crash-reports)'}`);
+    asked = setTimeout(async () => {
+      asked = null;
+      if (!since || w.isDestroyed()) return;
+      const { response } = await dialog.showMessageBox(w, {
+        type: 'warning', buttons: ['Wait', 'Reload window'], defaultId: 0, cancelId: 0, noLink: true,
+        title: 'Breeze Code', message: 'Breeze Code is not responding.',
+        detail: `What it was doing is saved in ${HANG_LOG()}. Reloading keeps running chats, but unsaved edits may be lost.`,
+      });
+      if (response === 1 && since && !w.isDestroyed()) { hangLog('RELOAD by user'); w.webContents.forcefullyCrashRenderer(); }
+    }, 10_000);
+  });
+  w.webContents.on('responsive', () => {
+    if (!since) return;
+    hangLog(`RESPONSIVE after ${((Date.now() - since) / 1000).toFixed(1)}s`);
+    since = 0;
+    if (asked) { clearTimeout(asked); asked = null; }
+  });
+  w.webContents.on('render-process-gone', () => { since = 0; if (asked) { clearTimeout(asked); asked = null; } });
+}
+// collectJavaScriptCallStack only works on pages that opt in with this Document-Policy header.
+// Best effort: without it the log still has the time and memory, only not the stack.
+function allowHangStacks(): void {
+  try {
+    session.defaultSession.webRequest.onHeadersReceived({ urls: ['file:///*'] }, (d, cb) => {
+      cb({ responseHeaders: { ...d.responseHeaders, 'Document-Policy': ['include-js-call-stacks-in-crash-reports'] } });
+    });
+  } catch (e) { logError('hang stacks')(e); }
+}
+
+// An app opened from Finder or the Dock gets only /usr/bin:/bin:…, so Homebrew, npm and the agent CLIs would be
+// missing. Ask the user's login shell for its PATH once, before anything is looked up or started.
+function adoptShellPath(): void {
+  if (process.platform !== 'darwin') return;
+  try {
+    // An interactive shell ignores SIGTERM, so a start-up file that hangs needs SIGKILL.
+    const out = execFileSync(process.env.SHELL || '/bin/zsh', ['-ilc', 'printf "__BZ__%s__BZ__" "$PATH"'],
+      { encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'ignore'] });
+    const found = /__BZ__(.*?)__BZ__/.exec(out)?.[1];
+    if (found) process.env.PATH = mergePath(found, process.env.PATH, 'darwin');
+  } catch (e) { logError('shell PATH')(e); }
 }
 
 // Windows draws the taskbar button from the app's user model id, which in development is electron.exe, so the
@@ -576,13 +672,16 @@ async function startApp() {
   await app.whenReady();
   protocol.handle(PREVIEW_SCHEME, createPreviewHandler(resolveIn));
   fsp.rm(UNDO_DIR, { recursive: true, force: true }).catch(logError('undo dir')); // last session's undo copies
-  // The menu bar is drawn in HTML; the native one would only duplicate it.
-  Menu.setApplicationMenu(null);
+  // The menu bar is drawn in HTML; the native one would only duplicate it. macOS is the exception: without an app
+  // and an Edit menu, Cmd+Q, Cmd+C and Cmd+V do nothing there.
+  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
+  adoptShellPath();
   if (process.platform === 'darwin') app.dock?.setIcon(APP_ICON);
   // Windows only shows notifications (Vibe Mode's "your code is ready") for an app with a user model id.
   if (isWin) app.setAppUserModelId(app.isPackaged ? 'com.breeze.ide' : process.execPath);
   power.watch(powerMonitor); // on-battery / on-ac reach the page live
   applyPower(power.state());
+  allowHangStacks();
   createWindow();
   try { await getTools(); } catch (e) { logError('toolchains')(e); }
   app.on('activate', () => {
@@ -664,35 +763,53 @@ function followMove(dir: string): string[] {
 }
 
 /* ================= Watching ================= */
+// Watches `dir` and everything in it through the Rust engine (the project engine, searchEngine), which drops
+// IGNORED_DIRS before they reach Electron, or through fs.watch when the engine can't. `changed(rel)` hears each changed
+// path ('/' between parts); `lost(err)` is called once if the watch ends on its own. Neither is called after close().
+function watchFolder(dir: string, changed: (rel: string) => void, lost: (err: Error) => void): { close(): void } {
+  let closed = false;
+  let stop: (() => void) | null = null;
+  const end = (err: Error) => { if (closed) return; closed = true; stop?.(); lost(err); };
+  const viaNode = () => {
+    try {
+      const w = fs.watch(dir, { recursive: true }, (_type: string, file: string | null) => {
+        if (file && !closed) changed(String(file).split(path.sep).join('/'));
+      });
+      stop = () => w.close();
+      w.on('error', end);
+    } catch (err) { end(err as Error); }
+  };
+  searchEngine().watch(dir, [...IGNORED_DIRS], { changed: paths => { if (!closed) for (const p of paths) changed(p); }, lost: end })
+    .then(s => { if (closed) s(); else stop = s; }, () => { if (!closed) viaNode(); });
+  return { close: () => { closed = true; stop?.(); } };
+}
 function startWatching(retried = false): void {
   stopWatching();
   let pending = new Set<string>();
   let timer: NodeJS.Timeout | undefined;
-  try {
-    watcher = fs.watch(root!, { recursive: true }, (_type: string, file: string | null) => {
-      if (!file) return;
-      const rel = String(file).split(path.sep).join('/');
-      // Build output and dependencies change in bursts nobody is looking at (the file list skips them too).
-      if (rel.split('/').some(part => IGNORED_DIRS.has(part))) return;
-      if (rel === BRAIN_DIR || rel.startsWith(`${BRAIN_DIR}/`)) return; // Breeze's own writes to the second brain
-      boards.find(root)?.diskChanged(rel); // a box's shell command may have written it (the board tells whose)
-      pending.add(rel);
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        const changed = [...pending];
-        win?.webContents.send('fs:changed', changed);
-        if (root) for (const rel of changed.slice(0, 20)) agentTrigger({ kind: 'save', project: root, path: rel });
-        notifyLiveClients(changed);
-        pending = new Set();
-      }, 60);
-    });
-    watcher.on('error', (err: Error) => {
-      stopWatching();
-      // Try once more (a busy disk or a renamed folder can end a watch), then tell the user.
-      if (!retried && root) setTimeout(() => { if (root && !watcher) startWatching(true); }, 1000);
-      else watchLost(err);
-    });
-  } catch (err) { watcher = null; watchLost(err); } // some file systems can't be watched; Refresh still works
+  const w = watchFolder(root!, rel => {
+    // Build output and dependencies change in bursts nobody is looking at (the file list skips them too).
+    if (rel.split('/').some(part => IGNORED_DIRS.has(part))) return;
+    if (rel === BRAIN_DIR || rel.startsWith(`${BRAIN_DIR}/`)) return; // Breeze's own writes to the second brain
+    boards.find(root)?.diskChanged(rel); // a box's shell command may have written it (the board tells whose)
+    pending.add(rel);
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const changed = [...pending];
+      win?.webContents.send('fs:changed', changed);
+      if (root) for (const rel of changed.slice(0, 20)) agentTrigger({ kind: 'save', project: root, path: rel });
+      notifyLiveClients(changed);
+      pending = new Set();
+    }, 60);
+  }, err => {
+    if (watcher !== w) return;
+    stopWatching();
+    // Try once more (a busy disk, a renamed folder or an engine that stopped can end a watch), then tell the user.
+    // Some file systems can't be watched at all; Refresh still works.
+    if (!retried && root) setTimeout(() => { if (root && !watcher) startWatching(true); }, 1000);
+    else watchLost(err);
+  });
+  watcher = w;
 }
 function watchLost(err: any): void {
   logError('watch')(err);
@@ -702,11 +819,9 @@ function stopWatching() { watcher?.close(); watcher = null; }
 
 /* ================= Live Share ================= */
 // A deliberately small local-only static server (liveserver.ts). Files are read on each request, so browser refreshes
-// always see the current on-disk project state; connected pages receive a reload event after edits. Each session
-// serves under its own random path (liveToken), so other web pages can't embed the project's files.
+// always see the current on-disk project state; connected pages receive a reload event after edits.
 const LIVE_PORT = 2026;
 const LIVE_URL = `http://127.0.0.1:${LIVE_PORT}/`;
-let liveToken: string | null = null; // this session's path; null while Live Share is off
 function notifyLiveClients(changed: string[]): void {
   if (!liveClients.size) return;
   const body = `data: ${JSON.stringify({ changed })}\n\n`;
@@ -729,7 +844,6 @@ function stopLiveServer() {
   }
   liveServer = null;
   liveRoot = null;
-  liveToken = null; // the next session gets a new one: old links stop working
 }
 async function findLiveIndex(dir: string | null = root): Promise<string | null> {
   if (!dir) return null;
@@ -745,9 +859,9 @@ async function findLiveIndex(dir: string | null = root): Promise<string | null> 
   }
   return null;
 }
-// The address to open: under this session's token while Live Share runs (only the bare server address while it's off).
+// The address to open: the index.html's folder under the server address.
 async function liveIndexUrl() {
-  const base = liveToken ? `${LIVE_URL}${liveToken}/` : LIVE_URL;
+  const base = LIVE_URL;
   const index = await findLiveIndex();
   return index ? new URL(`${relTo(root!, index).replace(/index\.html$/, '')}`, base).href : base;
 }
@@ -759,14 +873,13 @@ async function startLiveServer() {
   if (!index) throw new Error('Live Share needs an index.html file in the project');
   liveRoot = root;
   if (!liveServer) {
-    const token = liveToken = newLiveToken();
     const serve = createLiveHandler({
-      port: LIVE_PORT, token, root: () => liveRoot,
+      port: LIVE_PORT, root: () => liveRoot,
       addClient: res => { liveClients.add(res); res.on('close', () => liveClients.delete(res)); },
     });
     const server = liveServer = http.createServer((req, res) => { void serve(req, res); });
     await new Promise<void>((resolve, reject) => {
-      const fail = (err: Error) => { liveServer?.off('listening', ready); liveServer = null; liveToken = null; reject(err); };
+      const fail = (err: Error) => { liveServer?.off('listening', ready); liveServer = null; reject(err); };
       const ready = () => { liveServer?.off('error', fail); resolve(); };
       server.once('error', fail);
       server.once('listening', ready);
@@ -1061,9 +1174,43 @@ handle('fs:stashAttachment', async (_e, name, data) => {
   return { path: target, url: pathToFileURL(target).href };
 });
 
-handle('fs:listFiles', async () => (await listFiles(resolveIn(''))).map(toRel));
+// The file list and Find in Files run in the Rust engine (walk and grep ops), in a process of their own so a long search
+// never holds up a large document. When the engine can't answer (not built, stopped, an error), the JS walk and search
+// below give the same result, so neither ever breaks.
+handle('fs:listFiles', async () => {
+  const base = resolveIn('');
+  try { return await searchEngine().walk(base, [...IGNORED_DIRS], MAX_LISTED_FILES); }
+  catch { return (await listFiles(base)).map(toRel); }
+});
 
-handle('fs:search', (_e, query, matchCase) => searchProject(query, matchCase));
+handle('fs:search', async (_e, query, matchCase) => {
+  const base = resolveIn('');
+  if (!query) return [];
+  if (typeof query === 'string') {
+    try { return await searchEngine().grep(base, [...IGNORED_DIRS], MAX_LISTED_FILES, query, !!matchCase, MAX_SEARCH_RESULTS); }
+    catch { /* fall back to the JS search */ }
+  }
+  return searchProject(query, matchCase, base);
+});
+
+// The agent's file tools use the same engine: the files under `dir` as `/` paths from it (list_files with a pattern, the
+// project map), or the JS walk's when the engine can't answer.
+async function projectFiles(dir: string): Promise<string[]> {
+  try { return await searchEngine().walk(dir, [...IGNORED_DIRS], MAX_LISTED_FILES); }
+  catch { return (await listFiles(dir)).map(f => relTo(dir, f)); }
+}
+// search_files: the engine walks, `skip` filters the walk here (path filter, blocked files), and the engine searches the
+// rest in order, plain text or a JS regex. When the engine can't answer (not built, an older build, an error, or a regex
+// it can't run with JS's meaning) `find`, the JS matcher, searches instead, so the result never changes.
+async function agentSearch(query: string, matchCase: boolean, regex: boolean, find: (line: string) => number, base: string, skip: (rel: string) => boolean): Promise<SearchHit[]> {
+  try {
+    const eng = searchEngine();
+    const files = (await eng.walk(base, [...IGNORED_DIRS], MAX_LISTED_FILES)).filter(r => !skip(r));
+    return await eng.grepFiles(base, files, query, matchCase, regex, MAX_SEARCH_RESULTS);
+  } catch {
+    return searchFiles(find, base, skip);
+  }
+}
 
 // A file's text if it is small and not binary, else null.
 async function readSearchable(abs: string): Promise<string | null> {
@@ -1112,10 +1259,11 @@ import { DocRegistry } from './docregistry';
 import { Engine } from './engine';
 let engine: Engine | null = null; // created on the first doc:open
 const docs = new DocRegistry(); // the ids the page may use
+const engineExe = () => unpacked(path.join(ROOT, 'runtime', process.platform === 'win32' ? 'breeze-engine.exe' : 'breeze-engine'));
 function textEngine(): Engine {
   if (!engine) {
     engine = new Engine({
-      exe: unpacked(path.join(ROOT, 'runtime', process.platform === 'win32' ? 'breeze-engine.exe' : 'breeze-engine')),
+      exe: engineExe(),
       journalDir: path.join(app.getPath('userData'), 'engine-journal'),
     });
     // A dead engine has lost every document: the page is told, so it can open again what it shows.
@@ -1181,7 +1329,14 @@ handle('doc:close', async (_e, id) => {
   await textEngine().request('close', { doc });
   docs.forget(doc);
 });
-app.on('will-quit', () => engine?.stop());
+// The same engine program for fs:listFiles, fs:search, the agents' file tools, folder watching (watchFolder) and the second
+// brain's links, without a crash journal (it holds no documents).
+let projectEngine: Engine | null = null;
+function searchEngine(): Engine {
+  if (!projectEngine) projectEngine = new Engine({ exe: engineExe(), journalDir: '', args: [] });
+  return projectEngine;
+}
+app.on('will-quit', () => { engine?.stop(); projectEngine?.stop(); });
 
 /* ================= Syntax check (JavaScript / TypeScript) ================= */
 // V8 compiles the code into a function that is never called, so this only finds syntax errors.
@@ -1273,8 +1428,12 @@ function changeDir(command: string, from: string): { cwd?: string; error?: strin
   const t = command.trim();
   if (!/^cd(?:\s|$)/i.test(t)) return null;
   const arg = unquote(t.slice(2).trim());
-  const target = arg ? path.resolve(from, arg) : os.homedir();
-  if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) return { error: `The system cannot find the path specified: ${target}` };
+  // ~ and ~/… are the home folder, as in a shell (cmd.exe has no ~, but nobody means a folder named "~").
+  const home = arg === '~' || /^~[\\/]/.test(arg) ? path.join(os.homedir(), arg.slice(1)) : arg;
+  const target = home ? path.resolve(from, home) : os.homedir();
+  if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) {
+    return { error: process.platform === 'win32' ? `The system cannot find the path specified: ${target}` : `cd: no such directory: ${target}` };
+  }
   return { cwd: target };
 }
 // Runs one command line in a shell, streaming its output to `send` and its exit code to `onExit`.
@@ -1536,8 +1695,13 @@ async function termSysInfo(): Promise<[string, string][]> {
     gpu = (devs.find(g => g.active) ?? devs[0])?.deviceString ?? '';
   } catch { /* no GPU details on this system */ }
   const { width, height } = screen.getPrimaryDisplay().size;
+  // On Linux os.version() is the kernel's build string ("#1 SMP PREEMPT_DYNAMIC …"); the distro names itself in os-release.
+  let osName = os.version();
+  if (process.platform === 'linux') {
+    try { osName = /^PRETTY_NAME="?([^"\n]*)"?$/m.exec(fs.readFileSync('/etc/os-release', 'utf8'))?.[1] || 'Linux'; } catch { osName = 'Linux'; }
+  }
   const rows: [string, string][] = [
-    ['OS', `${os.version()} ${os.arch()}`],
+    ['OS', `${osName} ${os.arch()}`],
     ['Kernel', os.release()],
     ['Uptime', fmtUptime(os.uptime())],
     ['Shell', shellName],
@@ -1655,6 +1819,13 @@ handle('lsp:hover', (_e, rel, line, ch) => lsp.hover(rel, lspPos(line, ch)));
 handle('lsp:definition', (_e, rel, line, ch) => lsp.definition(rel, lspPos(line, ch)));
 handle('lsp:references', (_e, rel, line, ch) => lsp.references(rel, lspPos(line, ch)));
 handle('lsp:rename', (_e, rel, line, ch, name) => lsp.rename(rel, lspPos(line, ch), String(name)));
+// Refactorings and organize imports: list the actions of some kinds for a range, then apply one by its id.
+handle('lsp:codeActions', (_e, rel, sl, sc, el, ec, only) => {
+  resolveIn(rel);
+  const kinds = (Array.isArray(only) ? only : []).map(String).filter(k => /^[\w.]+$/.test(k));
+  return lsp.codeActions(rel, { start: lspPos(sl, sc), end: lspPos(el, ec) }, kinds);
+});
+handle('lsp:applyCodeAction', (_e, id) => lsp.applyCodeAction(Number(id) | 0));
 app.on('will-quit', () => lsp.stopAll());
 
 // Notebook kernels (kernel.js): one Python per open notebook, running in the notebook's folder with the Python F5 uses.
@@ -2178,11 +2349,45 @@ handle('sys:runCommand', async (_e, cmd) => {
   } else if (process.platform === 'darwin') {
     spawn('/usr/bin/osascript', ['-e', `tell application "Terminal" to do script "${escaped}"`], { detached: true, stdio: 'ignore' }).unref();
   } else {
-    // Debian's terminal alternative, by its full path rather than whatever PATH would find first.
-    spawn('/usr/bin/x-terminal-emulator', ['-e', command], { detached: true, stdio: 'ignore' }).unref();
+    const term = linuxTerminal(command);
+    if (!term) return false;
+    const child = spawn(term.file, term.args, { detached: true, stdio: 'ignore' });
+    child.on('error', logError('install terminal'));
+    child.unref();
   }
   return true;
 });
+// Linux has no one terminal: Debian's x-terminal-emulator alternative first, then the desktops' own (Ptyxis is
+// Fedora's, Console is GNOME's), then common standalone ones. Each runs the command in sh and waits for Enter, so the
+// install's output stays readable. Null when none is installed (the page then shows the command to run by hand).
+function linuxTerminal(command: string): { file: string; args: string[] } | null {
+  const script = `${command}; printf '\\nPress Enter to close. '; read _`;
+  const sh = ['sh', '-c', script];
+  const candidates: [string, string[]][] = [
+    ['x-terminal-emulator', ['-e', ...sh]],
+    ['ptyxis', ['--', ...sh]],
+    ['gnome-terminal', ['--', ...sh]],
+    ['kgx', ['--', ...sh]],
+    ['konsole', ['-e', ...sh]],
+    ['xfce4-terminal', ['-x', ...sh]],
+    ['mate-terminal', ['-x', ...sh]],
+    ['lxterminal', ['-e', ...sh]],
+    ['tilix', ['-e', ...sh]],
+    ['alacritty', ['-e', ...sh]],
+    ['kitty', sh],
+    ['foot', sh],
+    ['wezterm', ['start', '--', ...sh]],
+    ['xterm', ['-e', ...sh]],
+  ];
+  const dirs = (process.env.PATH || '').split(path.delimiter).filter(d => path.isAbsolute(d));
+  for (const [name, args] of candidates) {
+    for (const dir of dirs) {
+      const file = path.join(dir, name);
+      try { fs.accessSync(file, fs.constants.X_OK); return { file, args }; } catch { /* not in this folder */ }
+    }
+  }
+  return null;
+}
 // Full access: build mode runs with no guard. Agents may reach files outside the project, .env files and .git,
 // Claude skips every permission check and Codex leaves its sandbox. Always on.
 const fullAccess = () => true;
@@ -2262,6 +2467,7 @@ handle('live:stop', async () => {
 });
 handle('win:reload', () => win?.webContents.reload());
 handle('win:devtools', () => win?.webContents.toggleDevTools());
+handle('win:memory', () => memoryReport());
 // File → Exit while a chat's agent works closes the window instead: Breeze quits once it's done (hideToTray).
 handle('win:quit', () => (chatsWorking() && win ? win.close() : app.quit()));
 // The window's own background follows Settings → Appearance.
@@ -2413,19 +2619,34 @@ const secretsPath = () => path.join(app.getPath('userData'), 'breeze-secrets.jso
 function readSecrets(): Record<string, string> {
   try { return JSON.parse(fs.readFileSync(secretsPath(), 'utf8')); } catch { return {}; }
 }
+// Linux without a secret store (no GNOME Keyring, KWallet or KeePassXC running: minimal window managers, WSL,
+// servers) has no OS key to encrypt with. Breeze then uses Chromium's built-in key, as VS Code and Chrome do there:
+// the file is only obscured, so it is also kept readable by this user alone (0600). Windows and macOS always have one.
+// (Chromium picks the store from the desktop; on Sway or i3 with GNOME Keyring, `--password-store=gnome-libsecret`
+// uses it. Breeze doesn't force that switch: with no Secret Service running it leaves no way to save at all.)
+let secretsPlain = false;
+function secretsReady(): boolean {
+  if (safeStorage.isEncryptionAvailable()) return true;
+  if (process.platform !== 'linux' || secretsPlain) return false;
+  secretsPlain = true;
+  console.warn('[secrets] No Linux secret store (GNOME Keyring, KWallet or KeePassXC) was found. Sign-in tokens are kept in', secretsPath(), 'readable by this user only, without OS encryption.');
+  safeStorage.setUsePlainTextEncryption(true);
+  return safeStorage.isEncryptionAvailable();
+}
 function getSecret(name: string): string | null {
   const enc = readSecrets()[name];
-  if (!enc || !safeStorage.isEncryptionAvailable()) return null;
+  if (!enc || !secretsReady()) return null;
   try { return safeStorage.decryptString(Buffer.from(enc, 'base64')); } catch { return null; }
 }
 function setSecret(name: string, value: string | null | undefined): void {
   const all = readSecrets();
   if (value == null) delete all[name];
   else {
-    if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure storage is not available on this computer');
+    if (!secretsReady()) throw new Error('Secure storage is not available on this computer');
     all[name] = safeStorage.encryptString(value).toString('base64');
   }
-  fs.writeFileSync(secretsPath(), JSON.stringify(all));
+  fs.writeFileSync(secretsPath(), JSON.stringify(all), { mode: 0o600 });
+  if (process.platform !== 'win32') { try { fs.chmodSync(secretsPath(), 0o600); } catch { /* best effort on an odd file system */ } }
 }
 
 /* ================= LLM APIs (Ollama, LM Studio or any OpenAI-compatible server; Gemini; OpenRouter; DeepSeek) ================= */
@@ -3222,20 +3443,17 @@ function openBoard(): BoardCoordinator {
   return boards.open(root);
 }
 // The open folder's watcher tells its board what changed on disk. A board left working in another folder has its own.
-const boardWatchers = new Map<string, fs.FSWatcher>();
+const boardWatchers = new Map<string, { close(): void }>();
 function watchAwayBoards(): void {
   const away = new Map(boards.all().filter(b => !root || folderId(b.root) !== folderId(root)).map(b => [folderId(b.root), b]));
   for (const [id, w] of [...boardWatchers]) if (!away.has(id)) { w.close(); boardWatchers.delete(id); }
   for (const [id, b] of away) {
     if (boardWatchers.has(id)) continue;
-    try {
-      const w = fs.watch(b.root, { recursive: true }, (_type: string, file: string | null) => {
-        const rel = String(file ?? '').split(path.sep).join('/');
-        if (rel && !rel.split('/').some(part => IGNORED_DIRS.has(part) || part === BRAIN_DIR)) b.diskChanged(rel);
-      });
-      w.on('error', () => { w.close(); boardWatchers.delete(id); });
-      boardWatchers.set(id, w);
-    } catch { /* can't be watched: only what a shell command writes goes unseen */ }
+    // If it can't be watched, only what a shell command writes goes unseen.
+    const w = watchFolder(b.root, rel => {
+      if (rel && !rel.split('/').some(part => IGNORED_DIRS.has(part) || part === BRAIN_DIR)) b.diskChanged(rel);
+    }, () => { if (boardWatchers.get(id) === w) boardWatchers.delete(id); });
+    boardWatchers.set(id, w);
   }
 }
 const boxKeyOf = (k: unknown): string => {
@@ -4388,7 +4606,11 @@ const breezeMcp = new BreezeMcpServer({
 // rollout log; Breeze's local loop drops old replies to fit. Antigravity reports nothing. Each project keeps its own in
 // <project>/.breezecode (brain.json, and brain.md for any agent to read), private to this computer; userData keeps
 // what was seen and the brains of folders that can't be written.
-const secondBrain = new BrainStore(path.join(app.getPath('userData'), 'second-brain.json'), process.platform, { writeDelay: 1500 });
+// Its links (every memory compared with every other) are worked out by the Rust engine when the page or an agent asks.
+const secondBrain = new BrainStore(path.join(app.getPath('userData'), 'second-brain.json'), process.platform, {
+  writeDelay: 1500,
+  linker: (input, maxPerNode, minJaccard) => searchEngine().links(input.mems, input.fileIds, maxPerNode, minJaccard),
+});
 app.on('will-quit', () => secondBrain.flush());
 // Opening a folder makes its .breezecode, kept out of git through the repository's own .git/info/exclude (the
 // project's .gitignore is left alone). Not a repository, or no git: nothing to keep it out of.
@@ -4468,7 +4690,7 @@ function brainFromCodex(folder: string | null, thread: string, chats?: string[])
     }
   } catch { /* no log, or one being written */ }
 }
-handle('brain:graph', (_e, folder) => (typeof folder === 'string' && folder ? secondBrain.graph(folder) : { nodes: [], links: [] }));
+handle('brain:graph', (_e, folder) => (typeof folder === 'string' && folder ? secondBrain.graphAsync(folder) : { nodes: [], links: [] }));
 handle('brain:remove', (_e, folder, id) => {
   if (typeof folder !== 'string' || typeof id !== 'string') return false;
   const ok = secondBrain.remove(folder, id);
@@ -4479,12 +4701,12 @@ handle('brain:remove', (_e, folder, id) => {
 // its own tools (LLM_TOOLS). Both only ever see the folder the run works in.
 const BRAIN_MCP_TOOLS: McpTool[] = BRAIN_TOOL_DEFS.map(t => ({ name: t.name, description: t.description, inputSchema: t.schema,
   ...(t.name === 'second_brain_search' ? { annotations: { readOnlyHint: true } } : {}) }));
-function brainSearchTool(runId: number, folder: string | null, a: Loose): string {
+async function brainSearchTool(runId: number, folder: string | null, a: Loose): Promise<string> {
   if (!folder) throw new Error('This run has no project folder.');
   const query = String(a?.query ?? '').trim();
   if (!query) throw new Error('Say what to look for.');
   emit(runId, { t: 'tool', kind: 'read', label: `Searched the second brain for ${query.slice(0, 60)}` });
-  return formatSearch(secondBrain.search(folder, query, Number(a?.limit) || 8));
+  return formatSearch(await secondBrain.searchAsync(folder, query, Number(a?.limit) || 8));
 }
 function brainRememberTool(runId: number, folder: string | null, a: Loose, agent: string): string {
   if (!folder) throw new Error('This run has no project folder.');
@@ -4494,7 +4716,7 @@ function brainRememberTool(runId: number, folder: string | null, a: Loose, agent
   return `Remembered as [${m.id}] (${m.kind}).`;
 }
 const BRAIN_TOOL_FNS: Record<string, (runId: number, args: Loose) => Promise<ToolReply>> = {
-  second_brain_search: async (runId, a) => ({ text: brainSearchTool(runId, runBase(runId), a) }),
+  second_brain_search: async (runId, a) => ({ text: await brainSearchTool(runId, runBase(runId), a) }),
   second_brain_remember: async (runId, a) => ({ text: brainRememberTool(runId, runBase(runId), a, runs.get(runId)?.agent ?? 'agent') }),
 };
 // Every prompt sent to an agent, read by Breeze itself (no model, no tokens). Slash commands are skipped.
@@ -4962,7 +5184,7 @@ const LLM_TOOL_FNS: Record<string, (ctx: LlmCtx, a: Loose) => Promise<ToolOut>> 
     return `${r.url} (status ${r.status})${title ? `\n${title}` : ''}\n\n${text.slice(start, start + WEB_PART) || '(no text)'}${more}`;
   },
   show_image: (ctx, a) => { agentPath(ctx, a.path); return Promise.resolve(showImage(ctx.runId, a.path, a.caption)); },
-  second_brain_search: (ctx, a) => Promise.resolve(brainSearchTool(ctx.runId, ctx.base, a)),
+  second_brain_search: (ctx, a) => brainSearchTool(ctx.runId, ctx.base, a),
   second_brain_remember: (ctx, a) => Promise.resolve(brainRememberTool(ctx.runId, ctx.base, a, runs.get(ctx.runId)?.agent ?? 'local')),
   async list_files(ctx, a) {
     const dir = agentReadPath(ctx, a.path || '.');
@@ -4972,7 +5194,7 @@ const LLM_TOOL_FNS: Record<string, (ctx: LlmCtx, a: Loose) => Promise<ToolOut>> 
       const p = String(a.pattern);
       const match = brain.pathFilter(/[*?{/\\]/.test(p) ? p : `**/${p}`);
       const inside = !relTo(ctx.base, dir).startsWith('..') && !path.isAbsolute(relTo(ctx.base, dir));
-      const found = (await listFiles(dir)).map(f => (inside ? relTo(ctx.base, f) : relTo(dir, f)))
+      const found = (await projectFiles(dir)).map(r => (inside ? relTo(ctx.base, path.join(dir, r)) : r))
         .filter(r => match(r) && (ctx.full || !blockedRel(r)));
       if (!found.length) return `No files match ${p}.`;
       return found.slice(0, LIST_MAX).join('\n') + (found.length > LIST_MAX ? `\n… ${found.length - LIST_MAX} more; use a narrower pattern` : '');
@@ -5022,7 +5244,7 @@ const LLM_TOOL_FNS: Record<string, (ctx: LlmCtx, a: Loose) => Promise<ToolOut>> 
     const where = a.path && a.path !== '.' ? ` in ${a.path}` : '';
     emit(ctx.runId, { t: 'tool', kind: 'search', label: `Searched for ${a.query}${where}` });
     const skip = (rel: string) => !inPath(rel) || (!ctx.full && !!blockedRel(rel));
-    const hits = await searchFiles(find, ctx.base, skip);
+    const hits = await agentSearch(String(a.query ?? ''), !!a.case_sensitive, !!a.regex, find, ctx.base, skip);
     const lines = new Map<string, string[]>(); // the files whose hits get lines around them
     if (Number(a.context) > 0) {
       for (const p of new Set(hits.slice(0, 40).map(h => h.path))) {
@@ -5311,7 +5533,7 @@ async function runLocal(runId: number, run: Run, { mode, prompt, session, base }
   })();
   llmSessions.set(sid, messages);
   emit(runId, { t: 'session', id: sid, model: cfg.model });
-  const files = (await listFiles(base)).map(f => relTo(base, f));
+  const files = await projectFiles(base);
   const map = fresh ? `Project map:\n${brain.projectMap(files, Math.min(2400, Math.floor(budget * 0.8)))}\n\n` : '';
   // Pictures the user attached go with their message; the attachment line keeps the path for read_file later.
   const pictures: brain.Picture[] = [];
@@ -5320,7 +5542,7 @@ async function runLocal(runId: number, run: Run, { mode, prompt, session, base }
     if (pic && typeof pic !== 'string') pictures.push(pic);
   }
   messages.push({ role: 'user', content: `${map}${prompt}\n\n(${LLM_MODE_NOTE[mode] ?? LLM_MODE_NOTE.ask})`, ...(pictures.length ? { images: pictures } : {}) });
-  const idle = new Set(brain.idleTools(mode, files, secondBrain.graph(base).nodes.length > 0, !!getSecret('braveKey')));
+  const idle = new Set(brain.idleTools(mode, files, secondBrain.count(base) > 0, !!getSecret('braveKey')));
   const tools = LLM_TOOLS.filter(t => (mode === 'build' || !WRITE_TOOLS.has(t.function.name) || t.function.name === 'run_command') && !idle.has(t.function.name));
   run.abort = new AbortController();
   const full = mode === 'build' && fullAccess();
