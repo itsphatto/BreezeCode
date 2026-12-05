@@ -9,12 +9,13 @@
 Ask for a change in plain words. Claude Code, Codex, GitHub Copilot, Antigravity, OpenCode, Gemini, DeepSeek, OpenRouter or a local model makes it,<br>
 and you see every file it reads, every edit and every command while it works.
 
-[**Download for Windows** (Linux untested)](https://github.com/itsphatto/BreezeCode/releases/latest) &nbsp;·&nbsp; [Website](https://breezecode.site) &nbsp;·&nbsp; [FAQ](https://breezecode.site/FAQ.html) &nbsp;·&nbsp; [Report a bug](https://github.com/itsphatto/BreezeCode/issues)
+[**Download for Windows** (macOS and Linux untested)](https://github.com/itsphatto/BreezeCode/releases/latest) &nbsp;·&nbsp; [Website](https://breezecode.site) &nbsp;·&nbsp; [FAQ](https://breezecode.site/FAQ.html) &nbsp;·&nbsp; [Report a bug](https://github.com/itsphatto/BreezeCode/issues)
 
 <br>
 
-![Version](https://img.shields.io/badge/version-1.2.0-007AFF?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-1.2.1-007AFF?style=for-the-badge)
 ![Windows](https://img.shields.io/badge/Windows_10_%26_11-x64-1d1d1f?style=for-the-badge&logo=windows&logoColor=f5f5f7)
+![macOS](https://img.shields.io/badge/macOS-Apple_Silicon_(untested)-1d1d1f?style=for-the-badge&logo=apple&logoColor=f5f5f7)
 ![Linux](https://img.shields.io/badge/Linux-x64_(untested)-1d1d1f?style=for-the-badge&logo=linux&logoColor=f5f5f7)
 ![Price](https://img.shields.io/badge/price-free-1d1d1f?style=for-the-badge)
 ![License](https://img.shields.io/badge/license-source--available-1d1d1f?style=for-the-badge)
@@ -39,8 +40,8 @@ and you see every file it reads, every edit and every command while it works.
 - **An editor first.** Tabs, split editors, a terminal, Git, a debugger, live preview and language servers. All of it works with no agent connected.
 - **Agents you already have.** Breeze finds Claude Code, Codex, GitHub Copilot, Antigravity, OpenCode and DeepSeek CLI on your PC and uses their own sign-in. Or paste an API key for Gemini, OpenRouter or DeepSeek, or point it at a local model.
 - **Free.** No plans or credits. You only pay for an agent if you pick a paid one, and a local model needs no internet at all.
-- **Local.** Your files stay on your PC. API keys and sign-in tokens are encrypted with the system keychain (Windows DPAPI, or the Linux secret store). Updates ask before they download.
-- **Windows, plus untested Linux builds.** Every release ships a Windows installer, and a Linux `.AppImage` and `.deb` for x64 that are untested. There is no macOS version.
+- **Local.** Your files stay on your PC. API keys and sign-in tokens are encrypted with the system keychain (Windows DPAPI, the macOS Keychain, or the Linux secret store). Updates download on their own and install when Breeze closes (on a Mac you download them yourself).
+- **Windows, plus untested macOS and Linux builds.** Every release ships a Windows installer, a macOS `.dmg` for Apple Silicon (M1 or later), and a Linux `.AppImage` and `.deb` for x64. The macOS and Linux builds are untested on real machines. The Mac app isn't notarized by Apple: if macOS blocks it, drag it to Applications and run `xattr -dr com.apple.quarantine "/Applications/Breeze Code.app"` once.
 
 ## Agents
 
@@ -244,6 +245,7 @@ npm start
 | `npm test` | Compile, syntax-check the main process and run the tests |
 | `npm run test:engine` | Run the engine's Rust tests |
 | `npm run dist` | Build the Windows installer into `dist/` |
+| `npm run dist:mac` | Build the macOS `.dmg` and `.zip` (run on a Mac, untested) |
 | `npm run dist:linux` | Build the Linux `.AppImage` and `.deb` (run on Linux, untested) |
 | `npm run bench` | Time start-up and measure memory against other editors installed on this machine (see [Benchmarks](#benchmarks)) |
 
@@ -281,10 +283,10 @@ npm run dist
 
 This writes `breeze.config.json` from your `.env` (`scripts/write-config.js`), builds the engine, then builds `dist/Breeze-Code-Setup-<version>.exe` with electron-builder. `npm run dist:linux` does the same for Linux (untested). It has to run on that system, because the Rust engine is compiled for the machine it's built on.
 
-Pushing a `v*` tag runs [`.github/workflows/release.yml`](.github/workflows/release.yml), which builds the Linux (untested) builds on GitHub's runners and attaches them to the release. Linux builds need `libxdo-dev libxkbcommon-dev libxcb1-dev libx11-dev libxtst-dev` for the `hands/` helper; the workflow installs them.
+Pushing a `v*` tag runs [`.github/workflows/release.yml`](.github/workflows/release.yml), which builds the Linux and macOS (Apple Silicon) builds on GitHub's runners and attaches them to the release. Linux builds need `libxdo-dev libxkbcommon-dev libxcb1-dev libx11-dev libxtst-dev` for the `hands/` helper; the workflow installs them.
 
 > [!WARNING]
-> The builds are unsigned unless you set the `CSC_LINK` signing secrets, so Windows SmartScreen may warn on other machines. Anything bundled into an installer can be extracted by whoever has it, so only put public client ids (and Google's desktop-app secret, which isn't confidential) in `.env` when building.
+> The builds are unsigned unless you set the `CSC_LINK` signing secrets, so Windows SmartScreen may warn on other machines. The macOS build is signed ad hoc and not notarized, so macOS blocks it until the user allows it. Anything bundled into an installer can be extracted by whoever has it, so only put public client ids (and Google's desktop-app secret, which isn't confidential) in `.env` when building.
 
 ## Project layout
 
