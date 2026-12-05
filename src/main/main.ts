@@ -765,24 +765,30 @@ function followMove(dir: string): string[] {
 // The Agent Board's side bar lists chats by folder. For each folder it names, this says whether it is still there:
 // one that was renamed (same parent, its .breezecode/project.json id found next door) is followed like one opened
 // at its new path, so its chats, second brain and sessions move; one that can't be found is reported as gone.
-handle('folders:check', (_e, list) => {
+const folderScans = new Map<string, string | null>(); // old path -> where it was found next door (null: nowhere), for this session
+const stillThere = (p: string) => fsp.stat(p).then(() => true, () => false);
+handle('folders:check', async (_e, list) => {
   const paths = (Array.isArray(list) ? list : []).filter((p): p is string => typeof p === 'string' && p.length > 0 && path.isAbsolute(p)).slice(0, 200);
   const projects: Record<string, string> = (() => { const p = loadState().projects; return p && typeof p === 'object' ? p : {}; })();
   const moved: [string, string][] = [], gone: string[] = [];
   for (const old of paths) {
-    if (fs.existsSync(old)) continue;
-    const id = Object.keys(projects).find(k => typeof projects[k] === 'string' && scopeOf(projects[k]) === scopeOf(old));
-    let to: string | null = null;
-    if (id) {
-      try {
-        for (const e of fs.readdirSync(path.dirname(old), { withFileTypes: true }).slice(0, 2000)) {
-          const dir = path.join(path.dirname(old), e.name);
-          if (e.isDirectory() && readMarker(dir)?.id === id) { to = dir; break; }
-        }
-      } catch { /* the parent is gone too */ }
+    if (await stillThere(old)) { folderScans.delete(old); continue; }
+    let to = folderScans.get(old) ?? null;
+    if (to && !(await stillThere(to))) to = null;
+    if (!to && !folderScans.has(old)) {
+      const id = Object.keys(projects).find(k => typeof projects[k] === 'string' && scopeOf(projects[k]) === scopeOf(old));
+      if (id) {
+        try {
+          for (const e of (await fsp.readdir(path.dirname(old), { withFileTypes: true })).slice(0, 2000)) {
+            const dir = path.join(path.dirname(old), e.name);
+            if (e.isDirectory() && readMarker(dir)?.id === id) { to = dir; break; }
+          }
+        } catch { /* the parent is gone too */ }
+      }
+      if (!to) folderScans.set(old, null); // not looked for again until Breeze restarts
     }
     if (to) {
-      try { followMove(to); moved.push([old, to]); continue; } catch (err) { logError('following a renamed folder')(err); }
+      try { followMove(to); moved.push([old, to]); folderScans.delete(old); continue; } catch (err) { logError('following a renamed folder')(err); }
     }
     gone.push(old);
   }

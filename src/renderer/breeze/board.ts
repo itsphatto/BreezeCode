@@ -1261,7 +1261,7 @@ function renderBoardSide(): void {
   const list = $('#boardSideList');
   if (list.querySelector('.rename-input')) return; // a chat is being renamed: redrawn once that is done
   const q = boardSideQuery.toLowerCase();
-  const entries = boardSideEntries().filter(e => (!e.folder || !goneFolders.has(folderKey(e.folder)) || !!boxWithChat(e.id)) && (!q || `${e.title}\n${folderName(e.folder)}`.toLowerCase().includes(q)));
+  const entries = boardSideEntries().filter(e => (!e.folder || !goneFolders.has(folderKey(e.folder)) || folderKey(e.folder) === (rootInfo ? folderKey(rootInfo.root) : '') || !!boxWithChat(e.id)) && (!q || `${e.title}\n${folderName(e.folder)}`.toLowerCase().includes(q)));
   // This folder first, then the rest in the order of their newest chat; each newest first.
   const pins = pinnedChats();
   const groups = new Map<string, ChatEntry[]>([[PINNED_GROUP, []]]);
