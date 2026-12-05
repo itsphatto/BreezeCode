@@ -1331,6 +1331,7 @@ function setBoardSide(open: boolean, morph = true): void {
   $('#board').classList.toggle('side-closed', !open);
   if (morph) morphShow($('#boardSideShow'), !open); else $('#boardSideShow').classList.toggle('hidden', open);
   $('#boardSide').inert = !open;
+  if (morph) pinWhileColumnsEase();
   requestAnimationFrame(layoutBoard);
 }
 setBoardSide(store.get<boolean>('breeze.board.side', true), false);
@@ -1352,24 +1353,53 @@ sideSash.setAttribute('role', 'separator');
 sideSash.setAttribute('aria-orientation', 'vertical');
 sideSash.setAttribute('aria-label', 'Resize the chats side bar');
 sideSash.title = 'Drag to resize · double-click to reset';
-$('#boardSide').append(sideSash);
+const sideBadge = document.createElement('span'); // the width, shown while the edge is dragged
+sideBadge.className = 'board-side-w';
+sideBadge.setAttribute('aria-hidden', 'true');
+$('#boardSide').append(sideSash, sideBadge);
+// The columns ease to a new width (.board-main's transition, on a double-click or the bar hidden or shown): the boxes
+// keep their content's size until they land, or every chat is laid out again on each frame of it. A second ease
+// before the first lands lets go of the first.
+let columnsEaseEnd: (() => void) | null = null;
+function pinWhileColumnsEase(): void {
+  columnsEaseEnd?.();
+  const unpin = pinSizes($<HTMLElement>('.board-box-body', boardGrid));
+  const onEnd = (e: TransitionEvent) => { if (e.target === boardMain && e.propertyName === 'grid-template-columns') end(); };
+  const end = () => {
+    if (columnsEaseEnd !== end) return;
+    columnsEaseEnd = null;
+    boardMain.removeEventListener('transitionend', onEnd);
+    clearTimeout(timer);
+    unpin();
+  };
+  columnsEaseEnd = end;
+  boardMain.addEventListener('transitionend', onEnd);
+  const timer = setTimeout(end, 450); // no ease at all (already that width, or reduced motion): let go anyway
+}
 sideSash.addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
   const start = e.clientX;
   const from = parseFloat(getComputedStyle(boardMain).getPropertyValue('--board-side-w')) || SIDE_DEF_W;
   let w = from;
+  sideBadge.textContent = `${Math.round(from)} px`;
+  columnsEaseEnd?.();
   const unpin = pinSizes($$<HTMLElement>('.board-box-body', boardGrid));
   boardMain.classList.add('side-resizing'); // no column easing while it follows the pointer
   dragHandle(sideSash, e, 'x', ev => {
     w = Math.round(clamp(from + ev.clientX - start, SIDE_MIN_W, SIDE_MAX_W));
     paintSideWidth(w);
+    sideBadge.textContent = `${w} px`;
   }, () => {
     unpin();
     boardMain.classList.remove('side-resizing');
     store.set(SIDE_W_KEY, w);
   });
 });
-sideSash.addEventListener('dblclick', () => { store.set(SIDE_W_KEY, 0); paintSideWidth(0); });
+sideSash.addEventListener('dblclick', () => {
+  pinWhileColumnsEase();
+  store.set(SIDE_W_KEY, 0);
+  paintSideWidth(0);
+});
 function renderBoardSide(): void {
   const list = $('#boardSideList');
   if (list.querySelector('.rename-input')) return; // a chat is being renamed: redrawn once that is done

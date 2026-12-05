@@ -21805,6 +21805,29 @@ html::view-transition-new(scm-side) {
   transition: none;
 }
 
+/* The width while the edge is dragged, beside it. */
+.board-side > .board-side-w {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  z-index: 2;
+  min-width: 0;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--blue);
+  color: #fff;
+  font: 600 11px var(--font-ui);
+  white-space: nowrap;
+  transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .15s;
+}
+
+.board-main.side-resizing .board-side-w {
+  opacity: 1;
+}
+
 .board.side-closed .board-side {
   padding-inline: 0;
   margin-right: 0;
