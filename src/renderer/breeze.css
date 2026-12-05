@@ -6337,6 +6337,8 @@ body.resizing-h .term-body {
 
 .msg.user .who b {
   font-weight: 600;
+  line-height: 1;
+  transform: translateY(-1px); /* the font's baseline sits low beside the picture; this centers the name on it */
 }
 
 .msg.user .who .avatar {
@@ -7528,6 +7530,31 @@ textarea:not(:placeholder-shown) + .ph-rot {
 
 .cmp-row .cmp-mic[hidden] {
   display: none;
+}
+
+/* The arrow beside the mic: pick which microphone to talk into. */
+.cmp-row .cmp-mic-pick {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 16px;
+  height: 28px;
+  margin-left: -4px;
+  padding: 0;
+  border: none;
+  background: none;
+  border-radius: 6px;
+  color: var(--text-3);
+}
+
+.cmp-row .cmp-mic-pick[hidden] {
+  display: none;
+}
+
+.cmp-row .cmp-mic-pick:hover,
+.cmp-row .cmp-mic-pick.open {
+  background: rgba(var(--ink), .07);
+  color: var(--text);
 }
 
 /* Voice typing: red with a breathing ring while it listens, a spinner while Whisper writes it out. */
@@ -21613,9 +21640,10 @@ html::view-transition-new(scm-side) {
 }
 
 /* A bare mark reads smaller than a tile, so it stands a little taller than the capitals beside it. */
-.board-hello-mark {
-  width: 28px;
-  height: 28px;
+.board-hello-row > .board-hello-mark {
+  width: 36px;
+  height: 36px;
+  margin-top: calc(.36em - 18px); /* half its height, as the rule above does for 28px */
 }
 
 .board-hello-mark.mm-openai {

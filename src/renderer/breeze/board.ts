@@ -82,6 +82,22 @@ function openBoard(): void {
   requestAnimationFrame(scrollRestoredChats);
   background(api.board.open().then(refreshOwners));
 }
+// Back from Home to a project that was left on its board: the chats it had open come back (loadBoard); with none open,
+// a new chat starts with the default agent.
+function returnToBoard(): void {
+  appState.onboarded = true;
+  saveApp();
+  openBoard();
+  if (!rootInfo || boardBoxes.size) return;
+  const agent = foundAgents().find(a => a.id === appState.agent)?.id ?? foundAgents()[0]?.id;
+  const key = firstFreeKey();
+  if (!agent || !key) return;
+  fillBox(key, agent);
+  renderBoard();
+  saveBoard();
+  renderBoardSide();
+  boardBoxes.get(key)?.surface.prompt.focus();
+}
 function leaveBoard(): void {
   showIde();
   renderBoardStatus();
@@ -569,11 +585,13 @@ boardGrid.addEventListener('dragover', e => {
   const side = dropSideOf(e, el);
   const entering = !el.classList.contains('drop-on');
   if (side) el.dataset.dropSide = side; else delete el.dataset.dropSide;
-  // Over the middle it glows as a file drag does (drop.ts); a side drop keeps the panel, which shows the half.
+  // Over the middle it glows as a file drag does (drop.ts). A side drop shows no blue half: the board already opens
+  // the spot it lands in (the "Drop here" box). The side still decides where it opens (drop below), so drop-on stays off.
   const glow = !side && !powerSaver();
   el.classList.toggle('drop-glow', glow);
   boardDragGlow(glow ? el : null, e.clientX, e.clientY);
-  if (entering) { void el.offsetWidth; el.classList.add('drop-on'); }
+  if (side) el.classList.remove('drop-on');
+  else if (entering) { void el.offsetWidth; el.classList.add('drop-on'); }
 });
 // The ghost chip (explorer.ts) follows the pointer anywhere on the page while a chat is dragged.
 document.addEventListener('dragover', e => { if (boardGrid.classList.contains('dragging')) moveDragGhost(e.clientX, e.clientY); }, true);

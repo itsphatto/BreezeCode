@@ -105,7 +105,11 @@ function wireComposer(c: Composer): void {
   const mic = $<HTMLButtonElement>('.cmp-mic', c.box);
   // Voice typing is local Whisper; where it can't run (the browser build, non-Windows) the system's dictation still works.
   mic.hidden = true;
-  api.dictate.status().then(s => { mic.hidden = !s.supported; }).catch(() => { /* stays hidden */ });
+  // A small arrow beside the mic lists the microphones to talk into.
+  mic.insertAdjacentHTML('afterend', `<button class="cmp-mic-pick" type="button" title="Choose a microphone" aria-label="Choose a microphone" aria-haspopup="menu" hidden>${svgIcon('chevronDown', 12)}</button>`);
+  const micPick = $<HTMLButtonElement>('.cmp-mic-pick', c.box);
+  micPick.onclick = () => void pickMicrophone(micPick);
+  api.dictate.status().then(s => { mic.hidden = !s.supported; micPick.hidden = !s.supported; }).catch(() => { /* stays hidden */ });
   mic.onclick = () => void toggleVoice(mic, ta);
   // One made after start-up (a board box) paints at once; the first ones wait for git.js and settings.js to run.
   if (composersReady) paintComposer(c);
@@ -151,8 +155,37 @@ function installVoice(mic: HTMLButtonElement): Promise<void> {
   return voiceInstalling;
 }
 
+// The microphone the person chose (the arrow beside the mic); empty is the system's default.
+const MIC_KEY = 'breeze.micId';
+async function pickMicrophone(btn: HTMLButtonElement): Promise<void> {
+  if (menuWasOpen(btn)) { closeMenu(); return; }
+  let devices: MediaDeviceInfo[] = [];
+  try {
+    const list = async () => (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
+    devices = await list();
+    // Names stay blank until the page has been let into a microphone once.
+    if (devices.length && !devices.some(d => d.label)) {
+      (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop());
+      devices = await list();
+    }
+  } catch (e) { toast(voiceError(e)); return; }
+  if (!devices.length) { toast('No microphone found.'); return; }
+  const chosen = store.get<string>(MIC_KEY, '');
+  const set = (id: string) => store.set(MIC_KEY, id);
+  const known = devices.some(d => d.deviceId === chosen);
+  composerMenu(btn, [
+    { label: 'System default', checked: () => !known, run: () => set('') },
+    { sep: true },
+    ...devices.map((d, i) => ({ label: d.label || `Microphone ${i + 1}`, checked: () => d.deviceId === chosen, run: () => set(d.deviceId) })),
+  ]);
+}
+
 async function startVoice(mic: HTMLButtonElement, ta: HTMLTextAreaElement): Promise<VoiceTake> {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const audio: MediaTrackConstraints = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  const wanted = store.get<string>(MIC_KEY, '');
+  // A microphone that was unplugged since it was chosen falls back to the default.
+  const stream = await (wanted ? navigator.mediaDevices.getUserMedia({ audio: { ...audio, deviceId: { exact: wanted } } }).catch(() => null) : Promise.resolve(null))
+    ?? await navigator.mediaDevices.getUserMedia({ audio });
   // The context resamples the mic to 16 kHz, the rate Whisper wants.
   const ctx = new AudioContext({ sampleRate: VOICE_RATE });
   const src = ctx.createMediaStreamSource(stream);

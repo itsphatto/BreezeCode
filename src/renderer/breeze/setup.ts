@@ -1359,8 +1359,10 @@ function renderRecentList(): void {
   recentListHtml = html;
   el.innerHTML = html;
 }
+// Opening a project from Home goes back to the page it was left on: the Agent board if it was there, else the editor.
 function leaveHome(): void {
-  enterIde();
+  if (rootInfo && store.get<string>(projectScreenKey(rootInfo.root), '') === '#board') returnToBoard();
+  else enterIde();
 }
 function goHome(): void {
   closeMenu();
@@ -1532,8 +1534,11 @@ const holdStartup = <T>(p: Promise<T>): Promise<T> => { startupWaits?.push(p.cat
 // checks) waits for it: on Windows each process start freezes the main process, which drives that fade.
 let launching = true;
 const SCREEN_KEY = 'breeze.screen'; // the screen showing, for a reload or the next launch to come back to (init.ts)
+// Each project also remembers its own page (editor or Agent board), so picking it again on Home opens that page.
+const projectScreenKey = (root: string) => `${SCREEN_KEY}:${root}`;
 function swapScreen(to: string): void {
   store.set(SCREEN_KEY, to);
+  if (rootInfo && (to === '#ide' || to === '#board')) store.set(projectScreenKey(rootInfo.root), to);
   const next = $(to);
   const screens = ['#onboard', '#ide', '#debug', '#board'].map(id => $(id));
   $('#debugBtn').classList.toggle('on', to === '#debug'); // the activity bar's Debug stays lit while its page shows
