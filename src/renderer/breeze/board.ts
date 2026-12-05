@@ -133,17 +133,10 @@ async function boardToFolder(get: () => Promise<RootInfo | null>): Promise<void>
   await loadWorkspace(r);
   returnToBoard();
 }
-async function boxFolderMenu(chip: HTMLElement): Promise<void> {
-  const recent = (await api.fs.recent().catch(() => [])).filter(x => !x.missing).slice(0, 8);
-  const cur = rootInfo?.root ?? '';
-  const items: MenuItem[] = recent.map(x => ({
-    label: x.name, checked: () => folderKey(cur) === folderKey(x.path),
-    run: () => { if (folderKey(cur) !== folderKey(x.path)) background(boardToFolder(() => api.fs.openRecent(x.path))); },
-  }));
-  items.push({ label: 'No Folder', checked: () => !!rootInfo?.noFolder, run: () => { if (!rootInfo?.noFolder) background(boardToFolder(() => api.fs.openNoFolder())); } });
-  items.push({ sep: true });
-  items.push({ label: 'Choose folder…', icon: 'folder', run: () => background(boardToFolder(() => api.fs.openFolder())) });
-  items.push({ label: 'Create folder…', icon: 'folderPlus', run: () => background(boardToFolder(() => api.fs.createFolder())) });
+function boxFolderMenu(chip: HTMLElement): void {
+  const items: MenuItem[] = [];
+  items.push({ label: 'Choose folder…', icon: svgIcon('folder', 14), run: () => background(boardToFolder(() => api.fs.openFolder())) });
+  items.push({ label: 'Create folder…', icon: svgIcon('folderPlus', 14), run: () => background(boardToFolder(() => api.fs.createFolder())) });
   const r = chip.getBoundingClientRect();
   popupMenu(r.left, r.top - 4, items, undefined, chip);
   // The chip sits at the bottom of its box, so the menu opens upwards (as Home's prompt box's does).
@@ -156,7 +149,7 @@ async function boxFolderMenu(chip: HTMLElement): Promise<void> {
 }
 boardGrid.addEventListener('click', e => {
   const chip = (e.target as HTMLElement).closest<HTMLElement>('.board-composer .cmp-folder-btn');
-  if (chip) background(boxFolderMenu(chip));
+  if (chip) boxFolderMenu(chip);
 });
 $('#boardBtn').onclick = openBoard;
 commands['view.board'] = () => openBoard();
