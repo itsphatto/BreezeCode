@@ -22135,6 +22135,11 @@ html::view-transition-new(scm-side) {
   transition: none;
 }
 
+/* The chat keeps its width while the handle moves (board.ts pinSizes): the column cuts it off rather than spilling. */
+.board-box.live-resizing .board-box-main {
+  overflow: hidden;
+}
+
 /* Over the panel's left edge: 6px to grab, lit blue like the IDE's sashes. */
 .board-live-sash {
   position: relative;

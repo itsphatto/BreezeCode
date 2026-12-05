@@ -138,6 +138,7 @@ const firstFreeKey = () => (boardBoxes.size < BOARD_MAX ? allBoxKeys().find(k =>
 let boardDragging = false;
 function endBoardDrag(): void {
   boardGrid.classList.remove('dragging');
+  stopDragOver();
   hideDragGhost();
   boardDragGlow(null);
   for (const o of boardGrid.querySelectorAll<HTMLElement>('.drop-on')) o.classList.remove('drop-on'); // a cancelled drag
@@ -334,7 +335,17 @@ function boardWatchRunEnded(key: string): void { if (boardWatch?.key === key) bo
 // Grid lines for each box; on a page too narrow for them side by side, two to a row with rows to scroll to.
 // With room for them, the boxes are tiles placed by boardTiles, with a handle in each gap to drag them wider or taller
 // (any number of boxes). Too narrow, the scrolling grid of boardLayout, without handles.
+// Each box's place on the page, measured once and kept until the boxes move (laid out again, or the grid scrolled):
+// a chat dragged over the board asks for it on every dragover.
+const boxRects = new Map<HTMLElement, DOMRect>();
+function boxRect(el: HTMLElement): DOMRect {
+  let r = boxRects.get(el);
+  if (!r) boxRects.set(el, r = el.getBoundingClientRect());
+  return r;
+}
+boardGrid.addEventListener('scroll', () => boxRects.clear(), { passive: true });
 function layoutBoard(): void {
+  boxRects.clear();
   const els = Array.from(boardGrid.children) as HTMLElement[];
   const lay = boardLayout(els.length, boardGrid.clientWidth);
   const tiles = !lay.scroll && boardGrid.clientWidth > 0;
@@ -398,24 +409,47 @@ function paintBoardSashes(list: TileSash[]): void {
     Object.assign(el.style, { left: `${s.rect.x}px`, top: `${s.rect.y}px`, width: `${s.rect.w}px`, height: `${s.rect.h}px` });
   });
 }
-// Drags `handle` until the pointer is let go; `move` gets each pointer position.
+// Drags `handle` until the pointer is let go; `move` gets the pointer's latest position once a frame (a fast mouse
+// reports more often than the page is drawn, and each move lays boxes out again), and its last one before `done`.
 function dragHandle(handle: HTMLElement, e: PointerEvent, cursor: 'x' | 'y', move: (ev: PointerEvent) => void, done: () => void): void {
   e.preventDefault();
   handle.setPointerCapture(e.pointerId);
   handle.classList.add('active');
   const root = document.documentElement, cls = `board-resizing-${cursor}`;
   root.classList.add(cls);
+  let last: PointerEvent | null = null, frame = 0;
+  const step = () => {
+    frame = 0;
+    const ev = last;
+    last = null;
+    if (ev) move(ev);
+  };
+  const onMove = (ev: PointerEvent) => {
+    last = ev;
+    if (!frame) frame = requestAnimationFrame(step);
+  };
   const up = () => {
-    handle.removeEventListener('pointermove', move);
+    cancelAnimationFrame(frame);
+    step();
+    handle.removeEventListener('pointermove', onMove);
     handle.removeEventListener('pointerup', up);
     handle.removeEventListener('pointercancel', up);
     handle.classList.remove('active');
     root.classList.remove(cls);
     done();
   };
-  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointermove', onMove);
   handle.addEventListener('pointerup', up);
   handle.addEventListener('pointercancel', up);
+}
+// While a handle is dragged, what is inside the boxes keeps the size it had, pinned in px: a whole chat (or a code
+// view, or a terminal) is not laid out again on every move. The box grows or shrinks around it, uncovering or cutting
+// off its edge, and the content settles to the new size once, when the handle is let go (the returned function).
+function pinSizes(els: HTMLElement[]): () => void {
+  const sized = els.map(el => ({ el, r: el.getBoundingClientRect(), was: { flex: el.style.flex, width: el.style.width, height: el.style.height } }))
+    .filter(p => p.r.width > 0 && p.r.height > 0); // all read first, then all written: one layout, not one per element
+  for (const { el, r } of sized) Object.assign(el.style, { flex: 'none', width: `${r.width}px`, height: `${r.height}px` });
+  return () => { for (const { el, was } of sized) Object.assign(el.style, was); };
 }
 const sashAt = (e: Event) => {
   const el = (e.target as HTMLElement).closest<HTMLElement>('.board-sash');
@@ -427,10 +461,14 @@ boardSashLayer.addEventListener('pointerdown', e => {
   if (!hit || e.button !== 0) return;
   const { el, s } = hit, across = s.dir === 'row';
   const start = across ? e.clientX : e.clientY, from = boardSplits[s.key];
+  const unpin = pinSizes($$<HTMLElement>('.board-box-body', boardGrid));
   dragHandle(el, e, across ? 'x' : 'y', ev => {
     boardSplits[s.key] = dragShares(from, s.count, s.index, (across ? ev.clientX : ev.clientY) - start, s.span, across ? BOX_MIN_W : BOX_MIN_H);
     layoutBoard();
-  }, () => store.set(SPLITS_KEY, boardSplits));
+  }, () => {
+    unpin();
+    store.set(SPLITS_KEY, boardSplits);
+  });
 });
 boardSashLayer.addEventListener('dblclick', e => {
   const hit = sashAt(e);
@@ -454,13 +492,17 @@ function wireLiveSash(box: BoardBox): void {
   sash.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
     box.el.classList.add('live-resizing'); // no width easing while it follows the pointer
+    // Only the panel inside the body moves, so the body is measured once; the chat and the panel's view keep their
+    // sizes until the handle is let go (pinSizes).
+    const r = body.getBoundingClientRect();
+    const unpin = pinSizes([...$$<HTMLElement>('.board-box-main > *', box.el), ...$$<HTMLElement>('.board-live > *', box.el)]);
     dragHandle(sash, e, 'x', ev => {
-      const r = body.getBoundingClientRect();
       if (r.width <= 0) return;
       const px = Math.min(Math.max(r.right - ev.clientX, LIVE_MIN_W), Math.max(LIVE_MIN_W, r.width - CHAT_MIN_W));
       box.liveFrac = px / r.width;
       paintLiveWidth(box);
     }, () => {
+      unpin();
       box.el.classList.remove('live-resizing');
       if (box.liveFrac) store.set(LIVE_FRAC_KEY, box.liveFrac);
       saveBoard();
@@ -571,36 +613,62 @@ type DropSide = 'left' | 'right';
 function dropSideOf(e: DragEvent, el: HTMLElement): DropSide | null {
   const box = boardBoxes.get(el.dataset.box!);
   if (!box || boxBlank(box) || !e.dataTransfer?.types.includes('text/breeze-chat')) return null;
-  const r = el.getBoundingClientRect();
+  const r = boxRect(el);
   return e.clientX < r.left + r.width / 2 ? 'left' : 'right';
 }
+// dragover comes far more often than the page is drawn, so each one only notes where the chat is (and allows the
+// drop, which has to happen in the event); the box is lit for the latest of them once a frame (paintDragOver).
+let dragOverAt: { el: HTMLElement; side: DropSide | null; x: number; y: number } | null = null;
+let dragOverFrame = 0;
+let dragOverBox: HTMLElement | null = null; // the box lit last
 boardGrid.addEventListener('dragover', e => {
   const el = (e.target as HTMLElement).closest<HTMLElement>('.board-box');
   if (!el || !boardDrag(e) || !e.dataTransfer) return;
   e.preventDefault();
   e.dataTransfer.dropEffect = 'copy';
+  dragOverAt = { el, side: dropSideOf(e, el), x: e.clientX, y: e.clientY }; // the drag's types are only readable now
+  if (!dragOverFrame) dragOverFrame = requestAnimationFrame(paintDragOver);
+});
+function paintDragOver(): void {
+  dragOverFrame = 0;
+  const at = dragOverAt;
+  dragOverAt = null;
+  if (!at || !at.el.isConnected) return;
+  const { el, side } = at;
   // The panel (breeze.css .board-box::after) fades out where it was, so the side is left on a box it leaves. A box it
   // comes into takes its side first, then lights: it fades in on that half, and only slides while it is on screen.
-  for (const o of boardGrid.querySelectorAll<HTMLElement>('.drop-on')) if (o !== el) o.classList.remove('drop-on');
-  const side = dropSideOf(e, el);
+  if (dragOverBox && dragOverBox !== el) dragOverBox.classList.remove('drop-on');
+  dragOverBox = el;
   const entering = !el.classList.contains('drop-on');
-  if (side) el.dataset.dropSide = side; else delete el.dataset.dropSide;
+  if (side) { if (el.dataset.dropSide !== side) el.dataset.dropSide = side; } else if (el.dataset.dropSide) delete el.dataset.dropSide;
   // Over the middle it glows as a file drag does (drop.ts). A side drop shows no blue half: the board already opens
   // the spot it lands in (the "Drop here" box). The side still decides where it opens (drop below), so drop-on stays off.
   const glow = !side && !powerSaver();
-  el.classList.toggle('drop-glow', glow);
-  boardDragGlow(glow ? el : null, e.clientX, e.clientY);
+  if (el.classList.contains('drop-glow') !== glow) el.classList.toggle('drop-glow', glow);
+  boardDragGlow(glow ? el : null, at.x, at.y);
   if (side) el.classList.remove('drop-on');
   else if (entering) { void el.offsetWidth; el.classList.add('drop-on'); }
-});
+}
+// A drag that left the board, was dropped or ended: a frame still waiting must not light a box again.
+function stopDragOver(): void {
+  cancelAnimationFrame(dragOverFrame);
+  dragOverFrame = 0;
+  dragOverAt = null;
+  dragOverBox = null;
+}
 // The ghost chip (explorer.ts) follows the pointer anywhere on the page while a chat is dragged.
 document.addEventListener('dragover', e => { if (boardGrid.classList.contains('dragging')) moveDragGhost(e.clientX, e.clientY); }, true);
 boardGrid.addEventListener('dragleave', e => {
   const el = (e.target as HTMLElement).closest<HTMLElement>('.board-box');
-  if (el && !el.contains(e.relatedTarget as Node)) { el.classList.remove('drop-on'); boardDragGlow(null); }
+  if (el && !el.contains(e.relatedTarget as Node)) {
+    if (dragOverAt?.el === el) stopDragOver();
+    el.classList.remove('drop-on');
+    boardDragGlow(null);
+  }
 });
 boardGrid.addEventListener('drop', e => {
   if (!boardDragging && !boardDrag(e)) return; // files: drop.ts attaches them to the box
+  stopDragOver();
   const el = (e.target as HTMLElement).closest<HTMLElement>('.board-box');
   const chat = e.dataTransfer?.getData('text/breeze-chat');
   boardGrid.classList.remove('dragging');
