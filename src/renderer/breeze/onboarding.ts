@@ -32,6 +32,8 @@ let step = Math.min(appState.step, STEP.home);
 let user: User | null = appState.user;
 // Who to greet: the name they gave us wins over the one their account came with.
 const displayName = () => appState.name || user?.name || null;
+// The line above a user's message: their picture and name.
+const userWhoHtml = () => `<div class="who">${avatarHtml(user, '')}<b>${esc(displayName() ?? 'You')}</b></div>`;
 const nameInput = $<HTMLInputElement>('#obName'), nameNext = $<HTMLButtonElement>('#obNameNext');
 const termsBox = $<HTMLInputElement>('#obTerms'), accountNext = $<HTMLButtonElement>('#obAccountNext');
 $$<HTMLImageElement>('.ob-icon').forEach(i => { i.src = appIcon(); });

@@ -1197,7 +1197,7 @@ async function logChatHtml(e: ChatEntry): Promise<string> {
   const name = esc(agentNameOf(e.log.agent));
   const time = (at: number) => (at ? new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
   return msgs.map(m => (m.role === 'user'
-    ? `<div class="msg user"><div class="meta"><b>${esc(displayName() ?? 'You')}</b> ${time(m.at)}</div><div class="body"><div>${emphasis(esc(m.text)).replaceAll('\n', '<br>')}</div></div></div>`
+    ? `<div class="msg user">${userWhoHtml()}<div class="body"><div>${emphasis(esc(m.text)).replaceAll('\n', '<br>')}</div></div><div class="meta">${time(m.at)}</div></div>`
     : `<div class="msg"><div class="meta">${brandMark('avatar mini', st.tint, st.letter)}<b>${name}</b> ${time(m.at)}</div><div class="body">${md(m.text)}</div></div>`)).join('');
 }
 // The list an entry is kept in: this folder's, or Space's.

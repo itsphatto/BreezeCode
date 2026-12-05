@@ -675,7 +675,7 @@ function userMsg(text: string, attachments?: AgentAttachment[], tab?: AgentTabSt
   }
   const bodyText = text ? `<div>${mentionHtml(text, t.surfaceName === 'ide' || isBoardSurface(t.surfaceName)).replaceAll('\n', '<br>')}</div>` : '';
   closeSubChat(t);
-  addMsg(`<div class="msg user"><div class="meta"><b>${esc(displayName() ?? 'You')}</b> ${clockTime()}</div><div class="body">${bodyText}${imgHtml}</div></div>`, t);
+  addMsg(`<div class="msg user">${userWhoHtml()}<div class="body">${bodyText}${imgHtml}</div><div class="meta">${clockTime()}</div></div>`, t);
 }
 
 function thinkingLabel(k: AgentKey, agentId?: string | null): string {
