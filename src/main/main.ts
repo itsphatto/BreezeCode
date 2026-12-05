@@ -36,8 +36,8 @@ import { normalizeQuestion, normalizePlan, QuestionDesk, NO_ANSWER, NO_APPROVAL 
 import { BreezeMcpServer, BREEZE_TOOLS, BREEZE_MCP } from './breezemcp';
 import type { ToolReply, McpTool } from './breezemcp';
 import * as core from './agentcore';
-import { MemoryStore } from './agentmemory';
-import { noteOpened, movedPath, moveRecent, copyClaudeSessions, moveLlmSessions } from './projectmove';
+import { MemoryStore, scopeOf } from './agentmemory';
+import { noteOpened, readMarker, movedPath, moveRecent, copyClaudeSessions, moveLlmSessions } from './projectmove';
 import { BrainStore, claudeCompactSummary, codexCompactions, droppedReplies, summaryKey, summaryChunks, summarizePrompt, SUMMARY_MAX_CHUNKS, BRAIN_TOOL_DEFS, BRAIN_DIR, formatSearch } from './secondbrain';
 import type { ChatText } from './secondbrain';
 import { memoryReport } from './memreport';
@@ -761,6 +761,33 @@ function followMove(dir: string): string[] {
   }
   return moved;
 }
+
+// The Agent Board's side bar lists chats by folder. For each folder it names, this says whether it is still there:
+// one that was renamed (same parent, its .breezecode/project.json id found next door) is followed like one opened
+// at its new path, so its chats, second brain and sessions move; one that can't be found is reported as gone.
+handle('folders:check', (_e, list) => {
+  const paths = (Array.isArray(list) ? list : []).filter((p): p is string => typeof p === 'string' && p.length > 0 && path.isAbsolute(p)).slice(0, 200);
+  const projects: Record<string, string> = (() => { const p = loadState().projects; return p && typeof p === 'object' ? p : {}; })();
+  const moved: [string, string][] = [], gone: string[] = [];
+  for (const old of paths) {
+    if (fs.existsSync(old)) continue;
+    const id = Object.keys(projects).find(k => typeof projects[k] === 'string' && scopeOf(projects[k]) === scopeOf(old));
+    let to: string | null = null;
+    if (id) {
+      try {
+        for (const e of fs.readdirSync(path.dirname(old), { withFileTypes: true }).slice(0, 2000)) {
+          const dir = path.join(path.dirname(old), e.name);
+          if (e.isDirectory() && readMarker(dir)?.id === id) { to = dir; break; }
+        }
+      } catch { /* the parent is gone too */ }
+    }
+    if (to) {
+      try { followMove(to); moved.push([old, to]); continue; } catch (err) { logError('following a renamed folder')(err); }
+    }
+    gone.push(old);
+  }
+  return { moved, gone };
+});
 
 /* ================= Watching ================= */
 // Watches `dir` and everything in it through the Rust engine (the project engine, searchEngine), which drops

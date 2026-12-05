@@ -371,6 +371,7 @@ function demoApi(): BreezeApi {
       openLaunch() { return Promise.resolve(null); },
       onLaunchRequest() { return () => { }; },
       closeFolder() { store.del('breeze.demoOpen'); return Promise.resolve(); },
+      async checkFolders() { return { moved: [], gone: [] }; },
       // Empty until a folder has been opened, so a first visit starts with no recent projects.
       recent() {
         const at = store.get<number>('breeze.demoOpenedAt', 0);

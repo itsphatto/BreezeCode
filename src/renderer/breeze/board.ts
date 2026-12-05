@@ -1205,8 +1205,31 @@ function loadBoardLogs(): void {
       log: { agent: l.agent, session: l.session },
     }));
     if (boardPageShowing()) renderBoardSide();
+    checkBoardFolders();
   }));
 }
+/* A folder in the side bar that was deleted on disk is left out of it (its chats stay saved, so a drive that comes
+   back brings them back); one that was renamed is followed: its chats, second brain and sessions move to the new
+   name (main's folders:check, then history.ts's moveFolderStorage). Checked when the board opens and when the window
+   is focused again, which is when a folder was changed in another program. */
+let goneFolders = new Set<string>(); // folderKey of each folder that was not found on disk
+let folderCheckBusy = false, folderCheckedAt = 0;
+function checkBoardFolders(): void {
+  if (folderCheckBusy || typeof api.fs.checkFolders !== 'function') return;
+  const open = rootInfo ? folderKey(rootInfo.root) : '';
+  const names = new Map<string, string>();
+  for (const e of boardSideEntries()) if (e.folder && folderKey(e.folder) !== open && !boxWithChat(e.id)) names.set(folderKey(e.folder), e.folder);
+  if (!names.size) { if (goneFolders.size) { goneFolders = new Set(); renderBoardSide(); } return; }
+  folderCheckBusy = true;
+  folderCheckedAt = Date.now();
+  background(api.fs.checkFolders([...names.values()]).then(r => {
+    for (const [from, to] of r.moved) moveFolderStorage(from, to);
+    goneFolders = new Set(r.gone.map(folderKey));
+    if (r.moved.length) loadBoardLogs(); // the logs name the old folder: listed again under the new one
+    if (boardPageShowing()) renderBoardSide();
+  }).finally(() => { folderCheckBusy = false; }));
+}
+window.addEventListener('focus', () => { if (boardPageShowing() && Date.now() - folderCheckedAt > 3000) checkBoardFolders(); });
 // A log chat's messages as Breeze's chat shows them: the person's as typed, the agent's as Markdown.
 async function logChatHtml(e: ChatEntry): Promise<string> {
   const msgs = e.log ? await api.agent.chatLog(e.log.agent, e.log.session).catch(() => null) : null;
@@ -1238,7 +1261,7 @@ function renderBoardSide(): void {
   const list = $('#boardSideList');
   if (list.querySelector('.rename-input')) return; // a chat is being renamed: redrawn once that is done
   const q = boardSideQuery.toLowerCase();
-  const entries = boardSideEntries().filter(e => !q || `${e.title}\n${folderName(e.folder)}`.toLowerCase().includes(q));
+  const entries = boardSideEntries().filter(e => (!e.folder || !goneFolders.has(folderKey(e.folder)) || !!boxWithChat(e.id)) && (!q || `${e.title}\n${folderName(e.folder)}`.toLowerCase().includes(q)));
   // This folder first, then the rest in the order of their newest chat; each newest first.
   const pins = pinnedChats();
   const groups = new Map<string, ChatEntry[]>([[PINNED_GROUP, []]]);
@@ -1359,6 +1382,52 @@ function deleteBoardChat(id: string): void {
   renderBoardSide();
   toast('Chat deleted');
 }
+// Every saved chat list (this folder's, each other folder's, Space's).
+function historyKeys(): string[] {
+  const out: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith('breeze.history:')) out.push(k); }
+  } catch { /* none */ }
+  return out;
+}
+// The ids of every chat filed under `folder` ('' is "Earlier chats"): the ones the list shows, and the rest of that
+// folder's own saved list, which isn't shown while another folder is open.
+function folderChatIds(folder: string): Set<string> {
+  const ids = new Set(boardSideEntries().filter(e => (e.folder ?? '') === folder).map(e => e.id));
+  if (!folder) return ids;
+  const k = folderKey(folder);
+  for (const key of historyKeys()) {
+    const own = folderKey(key.slice('breeze.history:'.length)) === k;
+    for (const e of store.get<ChatEntry[]>(key, [])) if (own || (e.folder && folderKey(e.folder) === k)) ids.add(e.id);
+  }
+  return ids;
+}
+function confirmDeleteFolderChats(folder: string): void {
+  const n = folderChatIds(folder).size;
+  if (!n) { toast('No chats to delete'); return; }
+  openModal(`<h3>Delete ${plural(n, 'chat')} from ${esc(folderName(folder) || 'Earlier chats')}?</h3>
+    <p class="sub">Pinned ones too. The folder's files are not touched. Claude Code's and Codex's own logs stay as they are, only hidden here.</p>
+    <div class="row end"><button class="btn" data-close>Cancel</button><button class="btn btn-danger" id="folderChatsOk">Delete all</button></div>`, m => {
+    $('#folderChatsOk', m).onclick = () => { closeModal(); deleteFolderChats(folder); };
+  });
+}
+function deleteFolderChats(folder: string): void {
+  const ids = folderChatIds(folder);
+  if (!ids.size) return;
+  const pins = pinnedChats();
+  if (pins.some(x => ids.has(x))) store.set(PINNED_KEY, pins.filter(x => !ids.has(x)));
+  background(api.brain.forgetChats([...ids])); // what only these chats told the second brain goes with them
+  const logs = boardLogs.filter(e => ids.has(e.id)).map(e => e.id);
+  if (logs.length) store.set(LOG_HIDDEN_KEY, [...new Set([...store.get<string[]>(LOG_HIDDEN_KEY, []), ...logs])]);
+  for (const key of historyKeys()) {
+    const list = store.get<ChatEntry[]>(key, []);
+    const rest = list.filter(e => !ids.has(e.id));
+    if (rest.length !== list.length) store.set(key, rest);
+  }
+  for (const b of allBoardBoxes()) if (b.tab.historyId && ids.has(b.tab.historyId)) b.tab.historyId = undefined; // still open: filed again as a new chat if it changes
+  renderBoardSide();
+  toast(`${plural(ids.size, 'chat')} deleted`);
+}
 function closeBoardSearch(): void {
   $<HTMLInputElement>('#boardSideSearch').value = '';
   boardSideQuery = '';
@@ -1397,9 +1466,12 @@ $('#boardSideList').addEventListener('contextmenu', ev => {
   // A folder's name: its second brain, the memory its agents' compactions left (brain.ts).
   const folder = (ev.target as HTMLElement).closest<HTMLElement>('[data-folder]')?.dataset.folder;
   if (folder !== undefined) {
-    if (!folder || folder === PINNED_GROUP) return;
+    if (folder === PINNED_GROUP) return;
     ev.preventDefault();
-    popupMenu(ev.clientX, ev.clientY, [{ label: 'Second brain', run: () => void openSecondBrain(folder) }]);
+    popupMenu(ev.clientX, ev.clientY, [
+      ...(folder ? [{ label: 'Second brain', run: () => void openSecondBrain(folder) }] : []),
+      { label: 'Delete all chats', run: () => confirmDeleteFolderChats(folder) },
+    ]);
     return;
   }
   const id = (ev.target as HTMLElement).closest<HTMLElement>('[data-chat]')?.dataset.chat;

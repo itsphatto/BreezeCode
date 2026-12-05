@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('breeze', {
     openLaunch: () => invoke('fs:openLaunch'),
     onLaunchRequest: (cb: Listener) => listen('fs:launchRequest', cb),
     closeFolder: () => invoke('fs:closeFolder'),
+    checkFolders: (paths: unknown) => invoke('folders:check', paths),
     recent: () => invoke('fs:recent'),
     openRecent: (dir: unknown) => invoke('fs:openRecent', dir),
     forgetRecent: (dir: unknown) => invoke('fs:forgetRecent', dir),
