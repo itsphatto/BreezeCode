@@ -402,7 +402,6 @@ function paintBoardSashes(list: TileSash[]): void {
   while (boardSashLayer.children.length < list.length) {
     const el = document.createElement('div');
     el.setAttribute('role', 'separator');
-    el.title = 'Drag to resize · double-click to reset';
     boardSashLayer.append(el);
   }
   list.forEach((s, i) => {
@@ -823,7 +822,7 @@ function fillBox(key: string, agent: string, saved?: { historyId?: string; sessi
         <button class="cmp-send board-send" title="Send (Enter)" aria-label="Send"><svg data-i="arrowUp" data-size="15"></svg></button></div>
     </div><div class="cmp-meta"><span class="cmp-folder"><svg data-i="folder" data-size="13"></svg><span class="cmp-folder-name">No folder</span></span><span class="cmp-env" title="Agents run on this computer"><svg data-i="monitor" data-size="13"></svg><span>Local</span></span><span class="cmp-branch hidden"><svg data-i="gitBranch" data-size="13"></svg><span class="cmp-branch-name"></span></span><span class="flex-1"></span><span class="cmp-ctx hidden" role="meter" aria-label="Context used" aria-valuemin="0" aria-valuemax="100"><span class="cmp-ctx-bar"><i></i></span><span class="cmp-ctx-pct"></span></span></div></div>
     </div>
-    <div class="board-live-sash" role="separator" aria-orientation="vertical" aria-label="Resize the code view" title="Drag to resize · double-click to reset"></div>
+    <div class="board-live-sash" role="separator" aria-orientation="vertical" aria-label="Resize the code view"></div>
     <aside class="box-live board-live closed" aria-label="Side panel"><div class="box-live-head"></div><div class="box-live-body"></div>
       <div class="board-preview"></div>
     </aside>
@@ -1352,11 +1351,7 @@ sideSash.className = 'board-side-sash';
 sideSash.setAttribute('role', 'separator');
 sideSash.setAttribute('aria-orientation', 'vertical');
 sideSash.setAttribute('aria-label', 'Resize the chats side bar');
-sideSash.title = 'Drag to resize · double-click to reset';
-const sideBadge = document.createElement('span'); // the width, shown while the edge is dragged
-sideBadge.className = 'board-side-w';
-sideBadge.setAttribute('aria-hidden', 'true');
-$('#boardSide').append(sideSash, sideBadge);
+$('#boardSide').append(sideSash);
 // The columns ease to a new width (.board-main's transition, on a double-click or the bar hidden or shown): the boxes
 // keep their content's size until they land, or every chat is laid out again on each frame of it. A second ease
 // before the first lands lets go of the first.
@@ -1381,14 +1376,12 @@ sideSash.addEventListener('pointerdown', e => {
   const start = e.clientX;
   const from = parseFloat(getComputedStyle(boardMain).getPropertyValue('--board-side-w')) || SIDE_DEF_W;
   let w = from;
-  sideBadge.textContent = `${Math.round(from)} px`;
   columnsEaseEnd?.();
   const unpin = pinSizes($$<HTMLElement>('.board-box-body', boardGrid));
   boardMain.classList.add('side-resizing'); // no column easing while it follows the pointer
   dragHandle(sideSash, e, 'x', ev => {
     w = Math.round(clamp(from + ev.clientX - start, SIDE_MIN_W, SIDE_MAX_W));
     paintSideWidth(w);
-    sideBadge.textContent = `${w} px`;
   }, () => {
     unpin();
     boardMain.classList.remove('side-resizing');
