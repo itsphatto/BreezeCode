@@ -1850,10 +1850,10 @@ function pythonSettings(dir: string | null): Record<string, unknown> {
   const venvPython = dir && ['.venv', 'venv', 'env']
     .map(v => path.join(dir, v, win ? 'Scripts' : 'bin', win ? 'python.exe' : 'python'))
     .find(exists);
+  // Pyright asks for whole sections ("python", "basedpyright") and reads `analysis` inside them.
   return {
-    python: venvPython ? { pythonPath: venvPython } : {},
-    'python.analysis': analysis,
-    'basedpyright.analysis': analysis,
+    python: venvPython ? { pythonPath: venvPython, analysis } : { analysis },
+    basedpyright: { analysis },
   };
 }
 async function findServer(kind: string): Promise<ServerSpec | null> {
