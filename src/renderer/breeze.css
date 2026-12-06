@@ -23350,6 +23350,17 @@ body > .board-preview.full {
   -webkit-app-region: no-drag;
 }
 
+/* The IDE's menus end about 400px in, so its pill keeps that much clear on each side and shortens instead of
+   covering them (84px at the 900px minimum window). The label clips with its fade. */
+#ide .cmd-center {
+  width: clamp(32px, calc(100% - 816px), 380px);
+}
+
+/* Opened on a narrow window it spans the layout buttons and avatar, which would otherwise paint over it. */
+.cmd-center.open {
+  z-index: 1;
+}
+
 .cmd-box {
   position: absolute;
   top: 0;

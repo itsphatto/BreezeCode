@@ -1027,7 +1027,7 @@ function brandMark(cls: string, id: string, fallback: string): string {
   return `<span class="${cls} tint-${id}${file ? ' has-img' : ''}${file && BARE_ICONS.has(id) ? ' bare' : ''}">${inner}</span>`;
 }
 
-/* ----- Line icons: 24×24 grid in Lucide's IconNode format, so morphicons can morph one into another ----- */
+/* ----- Line icons: Hugeicons stroke-rounded (@hugeicons/core-free-icons, name in each comment), 24×24 IconNode format so morphicons can morph one into another ----- */
 type IconNode = ReadonlyArray<readonly [string, Record<string, string | number>]>;
 const SPEAKER = 'M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z';
 const LINE_ICONS: Record<string, IconNode> = {
@@ -1126,7 +1126,7 @@ const iconBody = (name: string): string =>
 // The speaker shows the level: muted, then no, one or two waves.
 const volumeIcon = (v: number): string => (v <= 0 ? 'volumeOff' : v < 34 ? 'volumeMin' : v < 67 ? 'volumeLow' : 'volume');
 function svgIcon(name: string, size = 16): string {
-  return `<svg class="ico-svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-icon="${name}" aria-hidden="true">${iconBody(name)}</svg>`;
+  return `<svg class="ico-svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" data-icon="${name}" aria-hidden="true">${iconBody(name)}</svg>`;
 }
 // Fills the empty <svg data-i="name"> placeholders written in breeze.html.
 function paintIcons(root: ParentNode = document): void {
@@ -1134,7 +1134,7 @@ function paintIcons(root: ParentNode = document): void {
     const name = s.dataset.i ?? 'dot';
     const size = s.dataset.size ?? '16';
     s.classList.add('ico-svg');
-    for (const [k, v] of Object.entries({ width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) s.setAttribute(k, v);
+    for (const [k, v] of Object.entries({ width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) s.setAttribute(k, v);
     s.dataset.icon = name;
     s.innerHTML = iconBody(name);
     delete s.dataset.i;
@@ -1163,7 +1163,7 @@ async function morphIconFrom(host: Element, from: string): Promise<void> {
   if (m) m.set(LINE_ICONS[from]);
   else {
     svg.innerHTML = '<path/>';
-    m = lib.createMorph(svg.firstElementChild as Element, LINE_ICONS[from], { strokeWidth: 2 });
+    m = lib.createMorph(svg.firstElementChild as Element, LINE_ICONS[from], { strokeWidth: 1.5 });
     morphs.set(svg, m);
   }
   m.morphTo(LINE_ICONS[name], 'snappy');
@@ -1188,7 +1188,7 @@ async function setIcon(host: Element, name: string): Promise<void> {
   let m = morphs.get(svg);
   if (!m) {
     svg.innerHTML = '<path/>';
-    m = lib.createMorph(svg.firstElementChild as Element, LINE_ICONS[from] ?? LINE_ICONS[name], { strokeWidth: 2 });
+    m = lib.createMorph(svg.firstElementChild as Element, LINE_ICONS[from] ?? LINE_ICONS[name], { strokeWidth: 1.5 });
     morphs.set(svg, m);
   }
   m.morphTo(LINE_ICONS[name]);
@@ -1239,4 +1239,3 @@ if (isDesktop && api.platform !== 'darwin') {
   addEventListener('resize', onSize); // a change the observer didn't see (the page's height didn't follow the window's)
 }
 const appVersion = api.version || '0.5.2';
-

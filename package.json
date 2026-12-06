@@ -22,6 +22,7 @@
     "predist:linux": "node scripts/write-config.js && node scripts/build-engine.js"
   },
   "devDependencies": {
+    "@hugeicons/core-free-icons": "^4.4.0",
     "electron": "^44.7.2",
     "electron-builder": "^26.15.3",
     "typescript": "^7.0.2"
