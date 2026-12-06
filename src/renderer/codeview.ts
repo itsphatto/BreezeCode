@@ -65,6 +65,10 @@ class CodeSurface extends EventTarget {
   private selDir: SelDir = 'none';
   private extras: Sel[] = [];   // the other cursors, normalised with the primary, in document order
   private extraCarets: HTMLDivElement[] = []; // pooled carets for the extras in view
+  private remote: RemoteCaret[] = [];        // other people's cursors in a collaborative session
+  private readonly remoteMoved = new Map<string, number>(); // when each one last moved, for its name flag
+  private remoteTimer = 0;
+  private readonly remoteLayer: HTMLDivElement;
   private edits: TextEdit[] | null = null; // see lastEdits
   private widest = 0;           // longest line, in visual columns
   private widthTimer = 0;
@@ -86,6 +90,8 @@ class CodeSurface extends EventTarget {
     this.spacer.className = 'code-spacer';
     this.selLayer = document.createElement('div');
     this.selLayer.style.cssText = 'position:absolute;left:0;top:0';
+    this.remoteLayer = document.createElement('div');
+    this.remoteLayer.style.cssText = 'position:absolute;left:0;top:0';
     this.caret = document.createElement('div');
     this.caret.className = 'code-caret';
     this.input = document.createElement('textarea');
@@ -95,7 +101,7 @@ class CodeSurface extends EventTarget {
     this.input.autocomplete = 'off';
     this.input.setAttribute('autocapitalize', 'off');
     this.input.wrap = 'off';
-    this.root.append(this.spacer, this.selLayer, this.caret, this.input);
+    this.root.append(this.spacer, this.selLayer, this.remoteLayer, this.caret, this.input);
     host.append(this.root);
     this.input.addEventListener('focus', () => {
       this.root.classList.add('focused');
@@ -172,6 +178,19 @@ class CodeSurface extends EventTarget {
   // The user edit behind the latest text change, as sorted, non-overlapping edits in the old text's offsets, so
   // line-based state (marks) can follow each cursor's change; null after a change made by `value` or setRangeText.
   get lastEdits(): readonly TextEdit[] | null { return this.edits; }
+
+  /** Other people's cursors (collab.ts). A name flag shows over each one until it has been still for 2 s. */
+  setRemoteCarets(list: RemoteCaret[]) {
+    const now = performance.now();
+    for (const c of list) {
+      const old = this.remote.find(r => r.peer === c.peer);
+      if (!old || old.anchor !== c.anchor || old.head !== c.head) this.remoteMoved.set(c.peer, now);
+    }
+    this.remote = list;
+    clearTimeout(this.remoteTimer);
+    if (list.length) this.remoteTimer = window.setTimeout(() => this.paintRemote(), 2050);
+    this.paintRemote();
+  }
 
   // Every cursor, the primary among them, in document order.
   get selections(): Sel[] {
@@ -659,11 +678,50 @@ class CodeSurface extends EventTarget {
       at += `;${cx},${cy}`;
     }
     for (let i = n; i < this.extraCarets.length; i++) this.extraCarets[i].style.display = 'none';
+    this.paintRemote();
     // Any caret moving restarts the blink (all carets share it, so they stay in step).
     if (at !== this.caretAt) {
       this.caretAt = at;
       if (this.root.classList.contains('focused')) restartBlink(this.root);
     }
+  }
+  private paintRemote() {
+    if (!this.remote.length) { if (this.remoteLayer.firstChild) this.remoteLayer.replaceChildren(); return; }
+    const { lineHeight: lh, pad } = this.opts, starts = this.lines(), cw = this.opts.charWidth();
+    const top = this.root.scrollTop, len = this.text.length;
+    const lo = Math.max(0, Math.floor((top - pad.top) / lh) - 5);
+    const hi = Math.min(starts.length - 1, Math.floor((top + this.root.clientHeight - pad.top) / lh) + 5);
+    const now = performance.now(), out: HTMLElement[] = [];
+    for (const c of this.remote) {
+      const anchor = Math.min(c.anchor, len), head = Math.min(c.head, len);
+      const a = Math.min(anchor, head), b = Math.max(anchor, head);
+      if (a !== b) {
+        const la = lineOfOffset(starts, a), lb = lineOfOffset(starts, b);
+        for (let l = Math.max(la, lo); l <= Math.min(lb, hi); l++) {
+          const x1 = this.xOf(l, l === la ? a - starts[l] : 0);
+          const x2 = l === lb ? this.xOf(l, b - starts[l]) : this.xOf(l, this.lineText(l).length) + cw;
+          if (x2 <= x1) continue;
+          const box = document.createElement('div');
+          box.className = 'code-sel remote';
+          box.style.cssText = 'top:' + (pad.top + l * lh) + 'px;left:' + x1 + 'px;width:' + (x2 - x1) + 'px';
+          box.style.setProperty('--who', c.color);
+          out.push(box);
+        }
+      }
+      const line = lineOfOffset(starts, head);
+      if (line < lo || line > hi) continue;
+      const x = this.xOf(line, head - starts[line]), y = pad.top + line * lh;
+      const caret = document.createElement('div');
+      caret.className = 'remote-caret';
+      caret.style.cssText = 'left:' + x + 'px;top:' + y + 'px';
+      caret.style.setProperty('--who', c.color);
+      const flag = document.createElement('span');
+      flag.className = 'remote-flag' + (now - (this.remoteMoved.get(c.peer) ?? 0) > 2000 ? ' idle' : '') + (line === 0 ? ' below' : '');
+      flag.textContent = c.name;
+      caret.append(flag);
+      out.push(caret);
+    }
+    this.remoteLayer.replaceChildren(...out);
   }
 }
 

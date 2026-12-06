@@ -4813,6 +4813,43 @@ body.preview-full #winControls {
   pointer-events: none;
 }
 
+/* Other people's cursors in a collaborative session (codeview.ts paintRemote): their color, their name over the caret. */
+.code-sel.remote {
+  background: color-mix(in srgb, var(--who) 25%, transparent);
+}
+
+.remote-caret {
+  position: absolute;
+  width: 2px;
+  height: calc(var(--code-line, 21px) - 2px);
+  margin-top: 1px;
+  background: var(--who);
+  pointer-events: none;
+}
+
+.remote-flag {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  padding: 1px 6px;
+  border-radius: 4px 4px 4px 0;
+  background: var(--who);
+  color: #fff;
+  font: 600 11px/16px var(--font-ui);
+  white-space: nowrap;
+  transition: opacity .3s cubic-bezier(.2, .8, .2, 1);
+}
+
+.remote-flag.below {
+  top: 100%;
+  bottom: auto;
+  border-radius: 0 4px 4px 4px;
+}
+
+.remote-flag.idle {
+  opacity: 0;
+}
+
 /* The blink: codeview.ts flips .caret-off on a timer (a CSS loop drew a frame every vsync while an editor had focus). */
 .caret-off .code-caret {
   visibility: hidden;
