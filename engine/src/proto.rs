@@ -76,6 +76,13 @@ fn watch_batch() -> u64 { 20 }
 /// `fileIds`: each file node's text, lower case, and its id. `maxPerNode`: null for no limit.
 #[derive(Deserialize)] #[serde(rename_all = "camelCase")]
 struct LinksArgs { mems: Vec<crate::links::Mem>, file_ids: Vec<(String, String)>, max_per_node: Option<usize>, min_jaccard: f64 }
+/// A second brain to save (brain.rs): its memories as secondbrain.ts keeps them (written as they come), each memory's
+/// words and files as for `links`, the links agents made, and how far Summarize read each chat. `dir`: its .breezecode.
+#[derive(Deserialize)] #[serde(rename_all = "camelCase")]
+struct BrainSaveArgs {
+    dir: PathBuf, nodes: Vec<Value>, mems: Vec<crate::links::Mem>, file_ids: Vec<(String, String)>,
+    edges: Vec<(String, String)>, read: Value, max_per_node: Option<usize>, min_jaccard: f64,
+}
 
 /// Reads the arguments of a request. Anything missing or of the wrong type is a bad request.
 fn args<T: DeserializeOwned>(req: &Value) -> Result<T, String> {
@@ -285,6 +292,14 @@ impl Engine {
                 // The second brain's links (links.rs), from each memory's words and files.
                 let a: LinksArgs = args(req)?;
                 Ok(fields(json!({ "links": crate::links::build_links(&a.mems, &a.file_ids, a.max_per_node, a.min_jaccard) })))
+            }
+            "brainSave" => {
+                // The second brain's links worked out, then brain.json and brain.md written (brain.rs).
+                let a: BrainSaveArgs = args(req)?;
+                let links = crate::links::build_links(&a.mems, &a.file_ids, a.max_per_node, a.min_jaccard);
+                let links = crate::brain::with_edges(&a.nodes, links, &a.edges);
+                crate::brain::save(&a.dir, &a.nodes, &links, &a.edges, &a.read)?;
+                Ok(fields(json!({ "links": links.len() })))
             }
             #[cfg(test)]
             "__panic" => panic!("test panic"),

@@ -4721,10 +4721,21 @@ const breezeMcp = new BreezeMcpServer({
 // rollout log; Breeze's local loop drops old replies to fit. Antigravity reports nothing. Each project keeps its own in
 // <project>/.breezecode (brain.json, and brain.md for any agent to read), private to this computer; userData keeps
 // what was seen and the brains of folders that can't be written.
-// Its links (every memory compared with every other) are worked out by the Rust engine when the page or an agent asks.
+// Its links (every memory compared with every other) are worked out by the Rust engine when the page or an agent asks,
+// and when the brain is saved.
 const secondBrain = new BrainStore(path.join(app.getPath('userData'), 'second-brain.json'), process.platform, {
   writeDelay: 1500,
   linker: (input, maxPerNode, minJaccard) => searchEngine().links(input.mems, input.fileIds, maxPerNode, minJaccard),
+  // Saving (links, brain.json, brain.md) happens in the engine too. While quitting the engine is already stopped, so the
+  // last save starts one of its own for that one request.
+  saver: {
+    save: req => searchEngine().request('brainSave', req),
+    saveSync: req => {
+      const out = execFileSync(engineExe(), [], { input: `${JSON.stringify({ ...req, id: 1, op: 'brainSave' })}\n`, windowsHide: true, timeout: 20_000, maxBuffer: 1 << 20 });
+      const reply = JSON.parse(out.toString('utf8').split('\n')[0]);
+      if (!reply?.ok) throw new Error(String(reply?.error ?? 'The engine could not save the second brain'));
+    },
+  },
 });
 app.on('will-quit', () => secondBrain.flush());
 // Opening a folder makes its .breezecode, kept out of git through the repository's own .git/info/exclude (the

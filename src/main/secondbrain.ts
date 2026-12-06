@@ -16,6 +16,7 @@ export const MAX_NODES = 1500;
 export const MAX_LINKS = Infinity; // no limit on links per memory (slice(0, -1) would drop the last one instead)
 export const MIN_JACCARD = 0.25;
 const MAX_SEEN = 500;
+const SYNC_SAVER_MIN = 200; // memories; about where buildLinks here takes longer than starting the engine
 
 /* ----- Files a memory names ----- */
 const EXT = 'tsx?|jsx?|mjs|cjs|json|md|css|scss|less|html?|py|rs|go|java|cs|cpp|cc|c|h|hpp|toml|ya?ml|sh|ps1|sql|txt|lua|rb|php|kt|swift|vue|svelte|xml|ini|lock|cfg|gradle|csproj|sln';
@@ -113,6 +114,14 @@ export function linkInput(nodes: BrainNode[]): { mems: { id: string; words: stri
 }
 // Works out the links from `linkInput(nodes)` somewhere else (the engine); rejects when it can't, and buildLinks does it.
 export type Linker = (input: ReturnType<typeof linkInput>, maxPerNode: number, minJaccard: number) => Promise<BrainLink[]>;
+// A project's brain for the engine's brainSave op (engine/src/brain.rs), which works out its links and writes brain.json
+// and brain.md exactly as #writeProject does, off this thread. maxPerNode: null for no limit.
+export type BrainSaveRequest = ReturnType<typeof linkInput> & {
+  dir: string; nodes: BrainNode[]; edges: [string, string][]; read: Record<string, number>; maxPerNode: number | null; minJaccard: number;
+};
+// save: off this thread; saveSync: at once (opening a folder, quitting). Either throws or rejects when it can't, and
+// the store writes the files itself.
+export interface BrainSaver { save(req: BrainSaveRequest): Promise<unknown>; saveSync(req: BrainSaveRequest): void }
 
 export function buildLinks(nodes: BrainNode[], maxPerNode = MAX_LINKS, minJaccard = MIN_JACCARD): BrainLink[] {
   const fileId = new Map(nodes.filter(n => n.kind === 'file').map(n => [n.text.toLowerCase(), n.id]));
@@ -333,12 +342,18 @@ export class BrainStore {
   #pending = new Map<string, ReturnType<typeof setTimeout>>();
   // linker: where graphAsync and searchAsync work out the links (main.ts: the Rust engine); buildLinks when it fails.
   #linker: Linker | null;
+  // saver: what writes a project's brain.json and brain.md (main.ts: the Rust engine); #writeProject when it fails.
+  #saver: BrainSaver | null;
+  // Saves the saver is still doing, by scope; flush() writes these again, as the engine may stop before it finishes.
+  #writing = new Map<string, number>();
+  #closing = false;
 
-  constructor(file: string | null, platform: string = process.platform, { writeDelay = 0, linker = null }: { writeDelay?: number; linker?: Linker | null } = {}) {
+  constructor(file: string | null, platform: string = process.platform, { writeDelay = 0, linker = null, saver = null }: { writeDelay?: number; linker?: Linker | null; saver?: BrainSaver | null } = {}) {
     this.#file = file;
     this.#platform = platform;
     this.#writeDelay = writeDelay;
     this.#linker = linker;
+    this.#saver = saver;
     if (!file) return;
     try {
       const j = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -384,7 +399,9 @@ export class BrainStore {
     try {
       fs.mkdirSync(dir, { recursive: true });
       this.#homes.set(scope, folder);
-      this.#writeProject(scope);
+      // Written now only when there is something to write: no brain.json yet (or a damaged one), or a brain coming over
+      // from the app-data file. A brain.json that read fine already holds all there is.
+      if (!j || fromApp.length || edgesFromApp.length || Object.keys(readFromApp).length) this.#writeSync(scope);
     } catch {
       this.#homes.delete(scope);
       return scope;
@@ -430,11 +447,46 @@ export class BrainStore {
     t.unref?.();
     this.#pending.set(scope, t);
   }
+  // Through the saver, off this thread; when it can't, here and now with what the brain holds by then.
   #saveProject(scope: string): void {
+    if (!this.#saver) { this.#saveHere(scope); return; }
+    let req: BrainSaveRequest;
+    try { req = this.#saveRequest(scope); } catch { this.#saveHere(scope); return; }
+    this.#writing.set(scope, (this.#writing.get(scope) ?? 0) + 1);
+    this.#saver.save(req)
+      .catch(() => { if (!this.#closing) this.#saveHere(scope); })
+      .finally(() => { const n = (this.#writing.get(scope) ?? 1) - 1; if (n) this.#writing.set(scope, n); else this.#writing.delete(scope); });
+  }
+  #saveHere(scope: string): void {
+    if (!this.#homes.has(scope)) { this.#saveApp(); return; }
     try { this.#writeProject(scope); } catch { this.#homes.delete(scope); this.#saveApp(); } // can't be written any more: app data
   }
+  // At once: through the saver's saveSync for a brain big enough that comparing its memories here costs more than
+  // starting the engine for it, or here. Throws when the folder can't be written.
+  #writeSync(scope: string): void {
+    if (this.#saver && (this.#folders[scope] ?? []).length >= SYNC_SAVER_MIN) {
+      try { this.#saver.saveSync(this.#saveRequest(scope)); return; } catch { /* written here instead */ }
+    }
+    this.#writeProject(scope);
+  }
+  #saveRequest(scope: string): BrainSaveRequest {
+    const nodes = this.#folders[scope] ?? [];
+    return {
+      dir: path.join(this.#homes.get(scope)!, BRAIN_DIR), nodes, ...linkInput(nodes),
+      edges: this.#edges[scope] ?? [], read: this.#read[scope] ?? {},
+      maxPerNode: Number.isFinite(MAX_LINKS) ? MAX_LINKS : null, minJaccard: MIN_JACCARD,
+    };
+  }
+  // Writes what is waiting, and what the saver may not finish, at once (main.ts calls it while quitting).
   flush(): void {
-    for (const [scope, t] of [...this.#pending]) { clearTimeout(t); this.#pending.delete(scope); this.#saveProject(scope); }
+    this.#closing = true;
+    const scopes = new Set([...this.#pending.keys(), ...this.#writing.keys()]);
+    for (const t of this.#pending.values()) clearTimeout(t);
+    this.#pending.clear();
+    for (const scope of scopes) {
+      if (!this.#homes.has(scope)) continue;
+      try { this.#writeSync(scope); } catch { this.#homes.delete(scope); this.#saveApp(); }
+    }
   }
   // The app-data file: what was seen, and the brains of folders without a .breezecode.
   #saveApp(): void {

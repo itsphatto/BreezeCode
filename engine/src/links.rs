@@ -29,18 +29,8 @@ impl Names {
     }
 }
 
-/// How many items two sorted lists share.
-fn shared(a: &[u32], b: &[u32]) -> usize {
-    let (mut i, mut j, mut n) = (0, 0, 0);
-    while i < a.len() && j < b.len() {
-        match a[i].cmp(&b[j]) {
-            std::cmp::Ordering::Less => i += 1,
-            std::cmp::Ordering::Greater => j += 1,
-            std::cmp::Ordering::Equal => { n += 1; i += 1; j += 1; }
-        }
-    }
-    n
-}
+/// The memories in `list` (sorted) that come after memory `i`.
+fn after(list: &[u32], i: usize) -> &[u32] { &list[list.partition_point(|&j| j as usize <= i)..] }
 
 /// A sorted, de-duplicated list of word numbers.
 fn numbered(words: &[String], dict: &mut HashMap<String, u32>) -> Vec<u32> {
@@ -54,7 +44,13 @@ fn numbered(words: &[String], dict: &mut HashMap<String, u32>) -> Vec<u32> {
 }
 
 /// JavaScript's `+w.toFixed(3)`.
-fn round3(w: f64) -> f64 { format!("{w:.3}").parse().unwrap_or(w) }
+/// Away from a tie, rounding w × 1000 gives the same number (k / 1000 is the nearest double to the decimal k/1000);
+/// near one, the exact decimal decides, as toFixed does.
+fn round3(w: f64) -> f64 {
+    let x = w * 1000.0;
+    if (x.fract().abs() - 0.5).abs() > 1e-6 { return x.round() / 1000.0; }
+    format!("{w:.3}").parse().unwrap_or(w)
+}
 
 /// `file_ids`: each file node's text, lower case, and its id. `max_per_node`: None for no limit.
 pub fn build_links(mems: &[Mem], file_ids: &[(String, String)], max_per_node: Option<usize>, min_jaccard: f64) -> Vec<Link> {
@@ -66,9 +62,11 @@ pub fn build_links(mems: &[Mem], file_ids: &[(String, String)], max_per_node: Op
 
     let mut names = Names::default();
     let mut order: Vec<usize> = Vec::new();                 // the nodes with candidates, in first-offer order
-    let mut cands: HashMap<usize, Vec<(usize, f64)>> = HashMap::new();
+    let mut cands: Vec<Vec<(usize, f64)>> = Vec::new();    // by node number
     let mut offer = |a: usize, b: usize, w: f64| {
-        cands.entry(a).or_insert_with(|| { order.push(a); Vec::new() }).push((b, w));
+        if cands.len() <= a { cands.resize_with(a + 1, Vec::new); }
+        if cands[a].is_empty() { order.push(a); }
+        cands[a].push((b, w));
     };
     let mem_ids: Vec<usize> = mems.iter().map(|m| names.of(&m.id)).collect();
 
@@ -83,12 +81,27 @@ pub fn build_links(mems: &[Mem], file_ids: &[(String, String)], max_per_node: Op
             }
         }
     }
-    for i in 0..mems.len() {
-        for j in i + 1..mems.len() {
+    // Which memories hold each word and each file. For each memory, only the later memories that share something with
+    // it are counted, through these lists, instead of merging its words with every other memory's.
+    let n = mems.len();
+    let postings = |sets: &[Vec<u32>], len: usize| {
+        let mut p: Vec<Vec<u32>> = vec![Vec::new(); len];
+        for (k, set) in sets.iter().enumerate() { for &x in set { p[x as usize].push(k as u32); } }
+        p
+    };
+    let (wpost, fpost) = (postings(&words, dict.len()), postings(&files, fdict.len()));
+    let mut count = vec![0u32; n];       // words memory i shares with each later memory
+    let mut same_file = vec![false; n];  // whether it shares a file with each later memory
+    for i in 0..n {
+        for &f in &files[i] { for &j in after(&fpost[f as usize], i) { same_file[j as usize] = true; } }
+        for &t in &words[i] { for &j in after(&wpost[t as usize], i) { count[j as usize] += 1; } }
+        for j in i + 1..n {
+            let (s, f) = (count[j] as usize, same_file[j]);
+            if s == 0 && !f { continue; }
+            count[j] = 0;
+            same_file[j] = false;
             let mut w = 0.0;
-            if shared(&files[i], &files[j]) > 0 { w = 0.8; }
-            if w == 0.0 && !words[i].is_empty() && !words[j].is_empty() {
-                let s = shared(&words[i], &words[j]);
+            if f { w = 0.8; } else {
                 let jac = s as f64 / (words[i].len() + words[j].len() - s) as f64;
                 if s >= 2 && jac >= min_jaccard { w = jac * 0.7; }
             }
@@ -99,12 +112,11 @@ pub fn build_links(mems: &[Mem], file_ids: &[(String, String)], max_per_node: Op
     let mut kept_keys = HashSet::new();
     let mut out = Vec::new();
     for id in order {
-        let mut list = cands.remove(&id).unwrap_or_default();
+        let mut list = std::mem::take(&mut cands[id]);
         list.sort_by(|p, q| q.1.partial_cmp(&p.1).unwrap_or(std::cmp::Ordering::Equal));   // stable, like Array.sort
         for (other, w) in list.into_iter().take(max_per_node.unwrap_or(usize::MAX)) {
-            let (x, y) = (&names.ids[id], &names.ids[other]);
-            let (a, b) = if x < y { (x, y) } else { (y, x) };
-            if kept_keys.insert((a.clone(), b.clone())) { out.push(Link { a: a.clone(), b: b.clone(), w: round3(w) }); }
+            let (a, b) = if names.ids[id] < names.ids[other] { (id, other) } else { (other, id) };
+            if kept_keys.insert((a, b)) { out.push(Link { a: names.ids[a].clone(), b: names.ids[b].clone(), w: round3(w) }); }
         }
     }
     out
@@ -134,6 +146,14 @@ mod tests {
             Link { a: "m1".into(), b: "m3".into(), w: 0.525 },
             Link { a: "f1".into(), b: "m2".into(), w: 1.0 },
         ]);
+    }
+
+    #[test]
+    fn round3_is_tofixed() {
+        for k in 0..=100_000u32 {
+            let w = k as f64 / 100_000.0 * 0.7;
+            assert_eq!(round3(w), format!("{w:.3}").parse::<f64>().unwrap(), "{w}");
+        }
     }
 
     #[test]

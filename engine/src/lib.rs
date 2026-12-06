@@ -1,3 +1,4 @@
+pub mod brain;
 pub mod disk;
 pub mod doc;
 pub mod history;
