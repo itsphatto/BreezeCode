@@ -1841,16 +1841,32 @@ async function lspEnv() {
 // Renaming an imported name renames it everywhere, rather than adding "as newName" to the import.
 const TS_PREFS = { preferences: { useAliasesForRenames: false } };
 const TS_SETTINGS = { 'js/ts': TS_PREFS, typescript: TS_PREFS, javascript: TS_PREFS };
+// Pyright on its own checks types at "standard" and imports from whatever python is on the PATH. VS Code (Pylance)
+// starts with type checking off and imports from the project's virtual environment, so do the same: a folder with
+// its own pyrightconfig.json or [tool.pyright] still gets the checks it asks for (Pyright lets those win).
+function pythonSettings(dir: string | null): Record<string, unknown> {
+  const analysis = { typeCheckingMode: 'off' };
+  const win = process.platform === 'win32';
+  const venvPython = dir && ['.venv', 'venv', 'env']
+    .map(v => path.join(dir, v, win ? 'Scripts' : 'bin', win ? 'python.exe' : 'python'))
+    .find(exists);
+  return {
+    python: venvPython ? { pythonPath: venvPython } : {},
+    'python.analysis': analysis,
+    'basedpyright.analysis': analysis,
+  };
+}
 async function findServer(kind: string): Promise<ServerSpec | null> {
   if (kind === 'ts') return exists(TSC_EXE) ? { cmd: TSC_EXE, args: ['--lsp', '--stdio'], settings: TS_SETTINGS } : null;
+  const settings = kind === 'python' ? pythonSettings(root) : undefined;
   const env = await lspEnv();
   const pathValue = env[Object.keys(env).find(k => k.toLowerCase() === 'path') ?? 'PATH'];
   for (const s of SERVERS[kind] ?? []) {
     const bin = findOnPath([s.bin], pathValue);
     if (!bin) continue;
     // npm installs servers as .cmd shims, which only run through cmd.exe; shellCommand allows plain arguments only.
-    if (/\.(cmd|bat)$/i.test(bin)) return { cmd: shellCommand(bin, s.args), args: [], shell: true, init: s.init };
-    return { cmd: bin, args: s.args, init: s.init };
+    if (/\.(cmd|bat)$/i.test(bin)) return { cmd: shellCommand(bin, s.args), args: [], shell: true, init: s.init, settings };
+    return { cmd: bin, args: s.args, init: s.init, settings };
   }
   return null;
 }
