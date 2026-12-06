@@ -189,15 +189,19 @@ function createAsciiWaves(host: HTMLElement, opts: WavesOptions): WavesHandle | 
     draw();
     if (moving) raf = requestAnimationFrame(loop);
   }
-  host.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || !cols || powerSaver() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  // A drop at a spot in the window (a click, or the pet landing there): the water takes it up and rings out.
+  function ripple(clientX: number, clientY: number): void {
+    if (!cols || powerSaver() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const r = canvas.getBoundingClientRect();
-    if (e.clientY < r.top) return; // a click on the header
+    if (clientY < r.top) return; // a click on the header
     mapWalls(); // the page may have moved since the last click
-    splash(e.clientX - r.left, e.clientY - r.top);
+    splash(clientX - r.left, clientY - r.top);
     moving = true;
     if (!raf) { last = performance.now(); raf = requestAnimationFrame(loop); }
-  }, { passive: true, signal: abort.signal });
+  }
+  host.addEventListener('pointerdown', e => { if (e.button === 0) ripple(e.clientX, e.clientY); }, { passive: true, signal: abort.signal });
+  // The pet landing sends the same ring out from its feet (homepets.ts puff).
+  host.addEventListener('pet-land', e => { const d = (e as CustomEvent<{ x: number; y: number }>).detail; ripple(d.x, d.y); }, { signal: abort.signal });
   const ro = new ResizeObserver(() => fit());
   ro.observe(canvas);
   if (below) ro.observe(below);

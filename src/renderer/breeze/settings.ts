@@ -833,14 +833,16 @@ function bindBackdropSettings(pane: HTMLElement): void {
     refreshSettings();
   });
   // The picture's opacity and blur follow their knobs live (no redraw of the pane, which would drop the drag).
-  const bdSlider = (id: string, min: number, max: number, unit: string, get: () => number, set: (v: number) => void) => {
+  // `deferred`: dragging moves the knob and the number only, and the setting is applied when the mouse lets go (the
+  // opacity re-tints the whole window, too heavy to redo on every step of a drag).
+  const bdSlider = (id: string, min: number, max: number, unit: string, get: () => number, set: (v: number) => void, deferred = false) => {
     const slider = $<HTMLInputElement>(`#${id}`, pane);
     if (!slider) return;
     const label = $(`#${id}Val`, pane);
-    const show = (v: number) => {
+    const show = (v: number, glide = true) => {
       const prev = get();
       set(clamp(Math.round(v), min, max));
-      if (knobJump(prev, get(), min, max)) glideKnob(slider, prev, get(), min, max);
+      if (glide && knobJump(prev, get(), min, max)) glideKnob(slider, prev, get(), min, max);
       else setKnob(slider, get(), min, max);
       rollLabel(label, `${get()}${unit}`);
       bdShown.set(id, get());
@@ -856,7 +858,14 @@ function bindBackdropSettings(pane: HTMLElement): void {
       rollLabel(label, `${to}${unit}`);
       glideKnob(slider, clamp(was, min, max), to, min, max);
     }
-    slider.oninput = () => show(+slider.value);
+    if (deferred) {
+      slider.oninput = () => {
+        const v = clamp(Math.round(+slider.value), min, max);
+        setKnob(slider, v, min, max);
+        rollLabel(label, `${v}${unit}`);
+      };
+      slider.onchange = () => show(+slider.value, false); // the mouse (or key) let go: the knob is already there
+    } else slider.oninput = () => show(+slider.value);
     slider.addEventListener('wheel', e => { e.preventDefault(); show(get() + (e.deltaY < 0 || e.deltaX > 0 ? 2 : -2)); }, { passive: false });
   };
   if (backdrop === 'glass') {
@@ -866,8 +875,8 @@ function bindBackdropSettings(pane: HTMLElement): void {
       glassFloor = v; store.set('breeze.glassOpacity', v);
       glassA = 0;
       startGlassTune();
-    });
-  } else bdSlider('sBgOpacity', BG_OPACITY_MIN, BG_OPACITY_MAX, '%', () => bgOpacity, v => { bgOpacity = v; store.set('breeze.bgOpacity', v); });
+    }, true);
+  } else bdSlider('sBgOpacity', BG_OPACITY_MIN, BG_OPACITY_MAX, '%', () => bgOpacity, v => { bgOpacity = v; store.set('breeze.bgOpacity', v); }, true);
   bdSlider('sBgBlur', 0, BG_BLUR_MAX, 'px', () => bgBlur, v => { bgBlur = v; store.set('breeze.bgBlur', v); });
   // The pictures on the Custom background card and the panel's swatch show the chosen picture.
   const sw = pane.querySelector<HTMLElement>('[data-swatch="image"]');
@@ -1085,7 +1094,10 @@ function settingsBody(tab: SettingsTab): string {
       <h5>Super Error Alert</h5>
       ${settingRow('Super Error Alert', 'When a file you run or compile fails, the window’s corners flash red and a siren sounds for 3 seconds.', switchHtml('sErrAlert', appState.superErrorAlert, 'Super Error Alert'))}
       <h5>Home pet</h5>
-      ${settingRow('Home pet', 'The little critter along the bottom of Home. Drag it onto anything and it stands there.', segHtml('sHomePet', [['crab', 'Crab'], ['frog', 'Frog']], appState.homePet))}
+      ${settingRow('Home pet', 'The little critter along the bottom of Home. Drag it onto anything and it stands there.', switchHtml('sHomePetOn', appState.homePetOn, 'Home pet'))}
+      <div class="set-dim ${appState.homePetOn ? '' : 'off'}" id="sPetPick"${appState.homePetOn ? '' : ' inert'}>
+        ${settingRow('Pet', 'Which critter keeps you company.', `<select class="select" id="sHomePet" aria-label="Pet">${[['crab', 'Crab'], ['frog', 'Frog']].map(([v, l]) => `<option value="${v}"${v === appState.homePet ? ' selected' : ''}>${l}</option>`).join('')}</select>`)}
+      </div>
       <h5>Code</h5>
       ${settingRow('Enter code', appState.devMode ? 'Developer is unlocked.' : '', '<div class="set-code"><input class="input" id="sCode" aria-label="Code" placeholder="Code" autocomplete="off" spellcheck="false"><button class="btn btn-sm" id="sCodeGo" disabled>Enter</button></div>')}`;
     case 'discord': {
@@ -1704,13 +1716,24 @@ function bindSettings(m: HTMLElement, slide = false): void {
     if (appState.superErrorAlert) superErrorAlert();
   });
   // Home pet: swapped in place on Home (homepets.ts).
-  seg('sHomePet', v => {
+  on('sHomePetOn', el => {
+    appState.homePetOn = !appState.homePetOn;
+    saveApp();
+    el.classList.toggle('on', appState.homePetOn);
+    el.setAttribute('aria-checked', String(appState.homePetOn));
+    const pick = $('#sPetPick', pane);
+    pick.classList.toggle('off', !appState.homePetOn);
+    pick.toggleAttribute('inert', !appState.homePetOn);
+    homePetChanged();
+  });
+  const petSel = $<HTMLSelectElement>('#sHomePet', pane);
+  if (petSel) petSel.onchange = () => {
+    const v = petSel.value;
     if (v !== 'crab' && v !== 'frog') return;
     appState.homePet = v;
     saveApp();
-    $$('#sHomePet button', pane).forEach(b => b.classList.toggle('on', b.dataset.v === v));
     homePetChanged();
-  });
+  };
   const feeds = $('#sFeeds', pane);
   if (feeds) void renderFeedChoices(feeds);
   // Code: the right one unlocks Developer and jumps to it.

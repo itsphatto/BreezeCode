@@ -135,17 +135,19 @@ async function boardToFolder(get: () => Promise<RootInfo | null>): Promise<void>
   returnToBoard();
 }
 function boxFolderMenu(chip: HTMLElement): void {
+  if (menuWasOpen(chip)) { closeMenu(); return; } // a second click on the chip closes its menu
   const items: MenuItem[] = [];
   items.push({ label: 'Choose folder…', icon: svgIcon('folder', 14), run: () => background(boardToFolder(() => api.fs.openFolder())) });
   items.push({ label: 'Create folder…', icon: svgIcon('folderPlus', 14), run: () => background(boardToFolder(() => api.fs.createFolder())) });
   const r = chip.getBoundingClientRect();
-  popupMenu(r.left, r.top - 4, items, undefined, chip);
-  // The chip sits at the bottom of its box, so the menu opens upwards (as Home's prompt box's does).
+  popupMenu(r.left, r.bottom + 4, items, undefined, chip);
+  // It drops down from the chip; only a chip too near the bottom of the window (no room below) opens it upwards.
   const m = chip.classList.contains('open') ? $('#menuRoot .menu') : null;
   if (m) {
+    const up = r.bottom + 4 + m.offsetHeight > innerHeight - 8 && r.top - 4 - m.offsetHeight >= 8;
     m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
-    m.style.top = `${Math.max(8, r.top - m.offsetHeight - 4)}px`;
-    m.classList.add('up');
+    m.style.top = `${up ? r.top - m.offsetHeight - 4 : Math.max(8, Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8))}px`;
+    m.classList.toggle('up', up);
   }
 }
 boardGrid.addEventListener('click', e => {

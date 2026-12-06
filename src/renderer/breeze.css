@@ -263,8 +263,9 @@
   --glass-blur: none;
   --settings-blur: none;
   --glass-line: rgba(0, 0, 0, .1);
-  /* Fibre grain: brown noise at a few percent, tiled over the big surfaces (see "paper grain" below). */
-  --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .32 0 0 0 0 .24 0 0 0 0 .13 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* No paper grain: the brown noise tinted every surface beige, so the page is exactly --bg (#ffffff) and the bars and
+     side panels exactly --bg-1 (#fafafa). The rules under "Paper grain" below still read this and now paint nothing. */
+  --paper-grain: none;
   --paper-shadow: 0 1px 2px rgba(70, 55, 30, .08), 0 14px 36px rgba(70, 55, 30, .14);
   --hover-dim: rgba(70, 55, 30, .22); /* stronger than the dark theme's: a light page needs more to show a hover */
   --ink: 38, 35, 30;
@@ -494,6 +495,12 @@ body.bd-fade::before {
 /* Home is the other way round: its page paints the base layer and its title bar painted it again on top, a darker bar
    than the editor's. (One layer there is also what settings.ts tuneGlass counts on, so Home wears the same Glass.) */
 :root[data-backdrop] .home-bar { background: transparent; }
+/* The Agent Board's title bar sits inside .board, which paints the base layer itself: the bar's own --bg on top doubled it,
+   a lighter bar than the rest of the window. */
+:root[data-backdrop] .board-bar { background: transparent; }
+/* The Agents panel's chat tab row sits on .agents, which already paints --bg-1: its own --bg-1 on top stacked two see-through
+   layers into a lighter (white, in the light theme) bar under the "Agents" title. */
+:root[data-backdrop] .agent-tabs-bar { background: transparent; }
 :root[data-backdrop="image"]::before {
   content: "";
   position: fixed;
@@ -4033,7 +4040,9 @@ body.preview-full #winControls {
   align-items: center;
   gap: 4px;
   padding: 0 6px;
-  background: var(--bg-1);
+  /* No colour of its own: the strip is the editor's own surface (.pane paints --bg), so in every theme it is the same
+     colour as the file below it. Its own --bg-1 stacked a second see-through layer over a backdrop. */
+  background: transparent;
   border-bottom: 1px solid var(--line);
   height: 38px;
   overflow-x: auto;
@@ -16410,15 +16419,18 @@ body.layout-animating #previewPane {
     display: none;
   }
 
-  /* Under Glass or a picture the side lists sit on see-through panels, where a layer's blurred copy is laid over the
-     original rather than in its place: the panel's colour stacked into a dark band with the sharp rows ghosting through.
-     There the layers go and the rows fade out at the edge instead. */
-  :root[data-backdrop] :is(#tree, #searchResults, #skillList, #scm, .box-side-list)::before,
-  :root[data-backdrop] :is(#tree, #searchResults, #skillList, #scm, .box-side-list)::after {
+  /* The Explorer and the Agent Board chat list never blur at their edges: the rows fade out under a mask instead. (Under
+     Glass or a picture the other side lists do the same: there a layer's blurred copy is laid over the original rather
+     than in its place, the panel's colour stacking into a dark band with the sharp rows ghosting through.) */
+  :is(#tree, .box-side-list)::before,
+  :is(#tree, .box-side-list)::after,
+  :root[data-backdrop] :is(#searchResults, #skillList, #scm)::before,
+  :root[data-backdrop] :is(#searchResults, #skillList, #scm)::after {
     display: none;
   }
 
-  :root[data-backdrop] :is(#tree, #searchResults, #skillList, #scm, .box-side-list) {
+  :is(#tree, .box-side-list),
+  :root[data-backdrop] :is(#searchResults, #skillList, #scm) {
     mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bot)), transparent);
     animation: edgeFadeTop linear both, edgeFadeBot linear both;
     animation-timeline: scroll(self), scroll(self);
@@ -23367,6 +23379,14 @@ body > .board-preview.full {
   backdrop-filter: var(--glass-blur);
   border-color: var(--glass-line);
   box-shadow: 0 22px 60px rgba(0, 0, 0, .45), 0 2px 10px rgba(0, 0, 0, .22);
+}
+
+/* Translucent: the open search takes the share you chose in Settings (--bg-1 already carries --bd-a, so it tracks the
+   Glass or Picture opacity knob in every theme) and blurs what is behind it harder, so the code under it stays readable. */
+:root[data-backdrop] .cmd-center.open .cmd-box {
+  background: var(--bg-1);
+  -webkit-backdrop-filter: blur(44px) saturate(170%);
+  backdrop-filter: blur(44px) saturate(170%);
 }
 
 .cmd-head {
