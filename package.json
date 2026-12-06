@@ -95,6 +95,14 @@
           "**/*"
         ]
       }
+    ],
+    "protocols": [
+      {
+        "name": "Breeze Code",
+        "schemes": [
+          "breeze"
+        ]
+      }
     ]
   },
   "dependencies": {

@@ -1,0 +1,57 @@
+// Collaborative sessions: the main-process wiring (source text, since main.ts needs Electron) and collabmain's helpers.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+const { inviteId, inviteFrom, relaySocketUrl, cleanEdits } = require('../src/main/collabmain.js');
+
+const ID = '0123456789abcdef0123456789abcdef';
+
+test('main registers collab IPC channels', () => {
+  const src = read('src/main/collabmain.ts');
+  for (const ch of ['share', 'approve', 'kick', 'end', 'join', 'leave', 'open', 'close', 'save', 'edit', 'cursor', 'state', 'pendingInvite', 'reply']) {
+    assert.match(src, new RegExp(`deps\\.handle\\('collab:${ch}'`), ch);
+  }
+  assert.match(read('src/main/main.ts'), /const collab = registerCollab\(\{/);
+});
+
+test('preload exposes collab', () => {
+  const pre = read('src/main/preload.ts');
+  assert.match(pre, /collab: \{/);
+  assert.match(pre, /on: \(cb: Listener\) => listen\('collab:event', cb\)/);
+});
+
+test('breeze protocol registered', () => {
+  assert.match(read('src/main/main.ts'), /setAsDefaultProtocolClient\('breeze'/);
+  const pkg = JSON.parse(read('package.json'));
+  assert.deepEqual(pkg.build.protocols, [{ name: 'Breeze Code', schemes: ['breeze'] }]);
+});
+
+test('launchTarget ignores breeze urls', () => {
+  assert.match(read('src/main/main.ts'), /if \(arg\.startsWith\('-'\) \|\| arg\.startsWith\('breeze:'\)\) continue;/);
+  assert.match(read('src/main/main.ts'), /const invite = inviteFrom\(argv\);\s+if \(invite\) \{ collab\.invite\(invite\); return; \}/);
+});
+
+test('invite links', () => {
+  assert.equal(inviteId(`breeze://join/${ID}`), ID);
+  assert.equal(inviteId(`breeze://join/${ID}/`), ID);
+  assert.equal(inviteId(ID), ID);
+  assert.equal(inviteId('breeze://join/../../x'), null);
+  assert.equal(inviteId(42), null);
+  assert.equal(inviteFrom(['Breeze.exe', '--flag', `breeze://join/${ID}`]), ID);
+  assert.equal(inviteFrom(['Breeze.exe', 'C:\\proj']), null);
+});
+
+test('relay socket url', () => {
+  assert.equal(relaySocketUrl('https://r.example.dev/', ID, 'guest', 'github', 't k'),
+    `wss://r.example.dev/s/${ID}?role=guest&provider=github&token=t+k`);
+});
+
+test('edits from the page are checked', () => {
+  assert.deepEqual(cleanEdits([{ start: 0, end: 1, text: 'a' }, { start: 3, end: 3, text: '' }]), [{ start: 0, end: 1, text: 'a' }, { start: 3, end: 3, text: '' }]);
+  assert.equal(cleanEdits([{ start: 2, end: 1, text: '' }]), null);
+  assert.equal(cleanEdits([{ start: 3, end: 4, text: '' }, { start: 1, end: 1, text: '' }]), null);
+  assert.equal(cleanEdits([{ start: 0, end: 0, text: 5 }]), null);
+  assert.equal(cleanEdits('nope'), null);
+});

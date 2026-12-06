@@ -48,6 +48,9 @@ function stopBlink(root: Element): void {
   blinkRoot = null;
 }
 
+// Someone else's cursor in a collaborative session (collab.ts): drawn in their color, with their name.
+interface RemoteCaret { peer: string; name: string; color: string; anchor: number; head: number }
+
 class CodeSurface extends EventTarget {
   readonly root: HTMLDivElement;
   readonly input: HTMLTextAreaElement;

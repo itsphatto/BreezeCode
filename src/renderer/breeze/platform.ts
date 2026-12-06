@@ -742,6 +742,18 @@ A skill from the browser preview. In the app this shows the skill's SKILL.md.`; 
       onState() { return () => { /* no kernels in the browser */ }; },
     },
     // The text engine is a program that ships with the desktop app.
+    collab: {
+      async share() { return { error: 'Collaborative sessions need the desktop app', code: 'not-configured' }; },
+      async approve() {}, async kick() {}, async end() {},
+      async join() { return { error: 'Collaborative sessions need the desktop app', code: 'not-configured' }; },
+      async leave() {},
+      async open() { return { error: 'Collaborative sessions need the desktop app', code: 'not-configured' }; },
+      async close() {}, async save() {}, async edit() {}, async cursor() {},
+      async state() { return { mode: null, participants: null, shared: null }; },
+      async pendingInvite() { return null; },
+      async reply() {},
+      on() { return () => {}; }, onBufferRequest() { return () => {}; }, onSaveRequest() { return () => {}; },
+    },
     doc: {
       async open() { throw new Error('Large files need the desktop app'); },
       async lines() { throw new Error('Large files need the desktop app'); },
