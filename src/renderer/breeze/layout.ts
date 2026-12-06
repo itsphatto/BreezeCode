@@ -32,8 +32,12 @@ function setVar(el: HTMLElement, name: string, value: string): void {
 function applyLayout(save: unknown = true): void {
   const main = $('#main'), work = $('#work'), t = $('#terminal');
   if (!layout.previewOpen && document.fullscreenElement) void document.exitFullscreen(); // a closed preview can't stay fullscreen
-  setVar(main, '--side-w', layout.sideOpen ? `${layout.side}px` : '0px');
-  setVar(main, '--agents-w', layout.agentsOpen ? `${layout.agents}px` : '0px');
+  // On a narrow window the side bar and agents panel shrink together so the editor keeps 300px; the saved widths
+  // stay in `layout` and come back as the window widens. 50: the activity bar and the window-edge gap.
+  const sideW = layout.sideOpen ? layout.side : 0, agentsW = layout.agentsOpen ? layout.agents : 0;
+  const fit = Math.min(1, Math.max(0, innerWidth - 50 - 300) / (sideW + agentsW || 1));
+  setVar(main, '--side-w', `${Math.round(sideW * fit)}px`);
+  setVar(main, '--agents-w', `${Math.round(agentsW * fit)}px`);
   // The Source Control page's left column (prs.ts); the editor beside it is pushed over by as much. A layout saved
   // before it existed has no scmLeft.
   setVar(main, '--scm-left', `${clamp(layout.scmLeft, 240, 560)}px`);
