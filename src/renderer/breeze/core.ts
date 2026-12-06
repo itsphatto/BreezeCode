@@ -313,6 +313,7 @@ interface BreezeApi {
     cursor(rel: string | null, anchor: number, head: number): Promise<void>;
     state(): Promise<{ mode: 'host' | 'guest' | null; participants: CollabParticipant[] | null; shared: string[] | null }>;
     pendingInvite(): Promise<string | null>;
+    docText(rel: string): Promise<string | null>;
     reply(id: number, value: unknown): Promise<void>;
     on(cb: (ev: CollabEvent) => void): () => void;
     onBufferRequest(cb: (r: { id: number; rel: string }) => void): () => void;

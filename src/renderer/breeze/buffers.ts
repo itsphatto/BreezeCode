@@ -1,4 +1,6 @@
 /* ----- Loading a workspace: its folders, its files and the tabs from last time ----- */
+// A collaborative session's host brings a shared file it opens up to the session's text (collab.ts collabAdopt).
+let collabLoadHook: ((b: EditorBuffer) => Promise<void>) | null = null;
 // Puts back a tab's unsaved text and caret from the last session.
 function restoreBuffer(b: EditorBuffer, s: Session, dirty: Record<string, string>): void {
   if (b.kind === 'text' && dirty[b.path] != null) {
@@ -149,6 +151,7 @@ async function readBuffer(path: string): Promise<EditorBuffer | null> {
   buffers.set(path, b);
   if (b.kind === 'text') scheduleLint(b, 0); // after the set: a check of a buffer not in `buffers` is skipped
   void lspOpen(b);
+  if (collabLoadHook) await collabLoadHook(b);
   return b;
 }
 

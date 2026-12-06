@@ -120,6 +120,7 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
     participants: host?.participants ?? null,
     shared: host ? [...shared] : null,
   }));
+  deps.handle('collab:docText', (_e, rel) => (typeof rel === 'string' && host?.docText(rel)) ?? null);
   deps.handle('collab:pendingInvite', () => { const id = pendingInvite; pendingInvite = null; return id; });
 
   deps.handle('collab:share', guarded(async () => {

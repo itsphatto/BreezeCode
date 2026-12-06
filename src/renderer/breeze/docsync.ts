@@ -8,6 +8,9 @@
 // so any \r in it is a lone one.
 // Loaded before buffers.ts: nothing here runs other files' code at load time, only from events.
 
+// Collaborative sessions (collab.ts) hear every change to a buffer's text here; set once collab.ts has loaded.
+let collabHook: ((b: EditorBuffer, before: string, after: string, edits: readonly TextEdit[] | null) => void) | null = null;
+
 // The engine couldn't start this session (not built, or blocked): every buffer saves the old way.
 let engineOff = false;
 // Bumped by every open of a buffer (and by closing it): a reply to an older open is dropped.
@@ -100,6 +103,7 @@ async function docOpenFirst(b: EditorBuffer, bytes: number): Promise<string | nu
 /** Sends the change from `before` to `after` (the buffer's text) to the engine. `edits`: the surface's own edits for
  *  it (a keystroke's lastEdits), so the change needn't be found by comparing the texts. */
 function docSync(b: EditorBuffer, before: string, after: string, edits?: readonly TextEdit[] | null): void {
+  collabHook?.(b, before, after, edits ?? null);
   if (!b.docQ) return;
   docPush(b, b.docQ, docEditsFor(before, after, edits ?? null), docKindOf(b.lastEdit?.kind));
 }

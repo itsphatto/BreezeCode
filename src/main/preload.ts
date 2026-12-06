@@ -298,6 +298,7 @@ contextBridge.exposeInMainWorld('breeze', {
     edit: (rel: unknown, edits: unknown) => invoke('collab:edit', rel, edits),
     cursor: (rel: unknown, anchor: unknown, head: unknown) => invoke('collab:cursor', rel, anchor, head),
     state: () => invoke('collab:state'),
+    docText: (rel: unknown) => invoke('collab:docText', rel),
     pendingInvite: () => invoke('collab:pendingInvite'),
     reply: (id: unknown, value: unknown) => invoke('collab:reply', id, value),
     on: (cb: Listener) => listen('collab:event', cb),

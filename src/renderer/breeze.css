@@ -23857,3 +23857,128 @@ body > .board-preview.full {
 .wb-btns { display: flex; justify-content: center; gap: 8px; }
 .wb-btns .btn { min-width: 96px; }
 .wb-time { gap: 8px; }
+
+/* ================= Collaborative sessions (collab.ts) ================= */
+.sb-collab.live {
+  color: var(--blue-text);
+}
+
+/* Join requests: one card each, stacked in the bottom-right corner above the status bar. */
+.collab-asks {
+  position: fixed;
+  right: 16px;
+  bottom: 40px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.collab-ask {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px 12px;
+  width: 360px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .3);
+  font: 13px/1.4 var(--font-ui);
+  backdrop-filter: var(--glass-blur);
+  animation: collab-in .32s var(--spring);
+}
+
+.collab-ask img {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+
+.collab-ask .row {
+  grid-column: 1 / -1;
+  gap: 8px;
+}
+
+@keyframes collab-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+.collab-panel {
+  min-width: 420px;
+}
+
+.collab-panel h3 {
+  font-family: var(--font-display);
+}
+
+.collab-people {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.collab-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.collab-person img {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+
+.collab-name {
+  flex: 1;
+}
+
+.collab-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--who);
+}
+
+.collab-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 11px;
+}
+
+.collab-tree {
+  max-height: 320px;
+  overflow: auto;
+  margin-bottom: 12px;
+  font: 13px/24px var(--font-ui);
+}
+
+.collab-tree summary,
+.collab-file {
+  display: block;
+  width: 100%;
+  padding-left: calc(8px + var(--d, 0) * 16px);
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.collab-tree summary:hover,
+.collab-file:hover:not(:disabled) {
+  background: var(--bg-2);
+}
+
+.collab-file:disabled {
+  opacity: .5;
+  cursor: default;
+}
