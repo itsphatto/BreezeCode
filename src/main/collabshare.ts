@@ -8,7 +8,7 @@ import { execFile } from 'node:child_process';
 export interface SharedEntry { path: string; size: number; openable: boolean }
 
 export const MAX_SHARED_BYTES = 50 * 1024 * 1024;
-export const MAX_SHARED_FILES = 20000;
+export const MAX_SHARED_FILES = 10000;
 // Files the text editor doesn't open, told by name (a binary file with a text name is refused when it's opened).
 const MEDIA = /\.(png|jpe?g|gif|webp|bmp|ico|icns|avif|svgz|mp4|webm|mov|mkv|avi|mp3|wav|ogg|flac|pdf|zip|gz|tgz|7z|rar|exe|dll|so|dylib|bin|wasm|class|jar|pyc|docx?|pptx?|xlsx?|woff2?|ttf|otf)$/i;
 
