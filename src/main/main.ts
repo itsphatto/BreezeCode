@@ -33,11 +33,11 @@ import { createLiveHandler } from './liveserver';
 import { inspectRepo, isTrusted, gateGitArgs, gitReadOnly, trustEntries } from './gittrust';
 import type { RepoRisk } from './gittrust';
 import { normalizeQuestion, normalizePlan, QuestionDesk, NO_ANSWER, NO_APPROVAL } from './askuser';
-import { BreezeMcpServer, BREEZE_TOOLS, BREEZE_MCP } from './breezemcp';
+import { BreezeMcpServer, BREEZE_TOOLS, BREEZE_MCP, MOVE_TO_FOLDER } from './breezemcp';
 import type { ToolReply, McpTool } from './breezemcp';
 import * as core from './agentcore';
 import { MemoryStore, scopeOf } from './agentmemory';
-import { noteOpened, readMarker, movedPath, moveRecent, copyClaudeSessions, moveLlmSessions } from './projectmove';
+import { noteOpened, readMarker, movedPath, moveRecent, copyClaudeSessions, copyClaudeSession, moveLlmSessions } from './projectmove';
 import { BrainStore, claudeCompactSummary, codexCompactions, droppedReplies, summaryKey, summaryChunks, summarizePrompt, SUMMARY_MAX_CHUNKS, BRAIN_TOOL_DEFS, BRAIN_DIR, formatSearch } from './secondbrain';
 import type { ChatText } from './secondbrain';
 import { memoryReport } from './memreport';
@@ -2875,6 +2875,7 @@ function shellEvent(runId: number, id: string, command?: string): void {
 }
 function emit(runId: number, ev: Loose): void {
   watchImages(runId, ev);
+  noteFolderMove(runId, ev);
   if (ev?.t === 'done' && ev.tokens) addUsage(runs.get(runId)?.agent, ev.tokens);
   // An agentic task's step runs show in Breeze Space's chat like any run. Its planning run stays out of the chat
   // (the plan card shows the result), except a question it asks, which needs an answer.
@@ -4450,7 +4451,51 @@ const BREEZE_TOOL_FNS: Record<string, (runId: number, args: Loose, signal: Abort
     const r = await checkArtifact(runId, args, signal);
     return { text: r.text, images: r.shots.map(x => ({ data: x.png.toString('base64'), mimeType: 'image/png' })) };
   },
+  move_to_folder: async (runId, args) => moveToFolder(runId, args),
 };
+
+/* ----- An Agent Board chat moving to another folder (move_to_folder) ----- */
+// "Create a folder in Documents and move me there": the folder is made now, and once the reply ends the page files the
+// chat under it and opens it on the board ('move' event, board.ts moveBoxChat). Claude Code resumes a session only from
+// the folder it began in, so that one session is copied over when the run ends (its log is complete by then).
+const folderMoves = new Map<number, { from: string; to: string; agent: string }>();
+const runSessions = new Map<number, string>(); // run id -> the session it reported, for the copy
+// A No Folder chat works in app data, so "in Documents" would be a guess (it may be redirected to OneDrive): told where they are.
+const movingTool = () => ({ ...MOVE_TO_FOLDER, description: `${MOVE_TO_FOLDER.description} The user's Documents folder is ${app.getPath('documents')}, Desktop is ${app.getPath('desktop')}, home is ${os.homedir()}.` });
+const boardRunFolder = (runId: number): string | null => { const t = teamOf.get(runId)?.team; return t instanceof BoardCoordinator ? t.root : null; };
+async function moveToFolder(runId: number, args: Loose): Promise<ToolReply> {
+  const from = boardRunFolder(runId);
+  if (!from) throw new Error('Only an Agent Board chat can move to another folder.');
+  let raw = String(args?.path ?? '').trim().replace(/^["']|["']$/g, '');
+  if (!raw) throw new Error("path is empty. Give the folder's full path.");
+  if (raw === '~' || /^~[\\/]/.test(raw)) raw = path.join(os.homedir(), raw.slice(1));
+  if (!path.isAbsolute(raw)) throw new Error(`${raw} is not a full path. Give the whole path, such as ${path.join(app.getPath('documents'), 'my-project')}.`);
+  const dir = path.resolve(raw);
+  const rel = path.relative(app.getPath('userData'), dir); // on another drive: a whole path, so not inside
+  const inApp = rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  if (isNoFolder(dir) || inApp) throw new Error("That folder is Breeze's own. Pick a folder of the user's.");
+  if (samePath(dir, from)) throw new Error('This chat is in that folder already.');
+  const st = await fsp.stat(dir).catch(() => null);
+  if (st && !st.isDirectory()) throw new Error(`${dir} is a file, not a folder.`);
+  if (!st) await fsp.mkdir(dir, { recursive: true });
+  // On the Recent list, so the page may open it (fs:openRecent opens only folders it knows).
+  const s = loadState();
+  saveState({ recent: [dir, ...(s.recent || []).filter((r: string) => !samePath(r, dir))].slice(0, 10) });
+  folderMoves.set(runId, { from, to: dir, agent: imageRuns.get(runId)?.agent ?? runs.get(runId)?.agent ?? '' });
+  emit(runId, { t: 'tool', kind: 'tool', label: `${st ? 'Moves' : 'Created a folder and moves'} this chat to ${dir}` });
+  emit(runId, { t: 'move', path: dir });
+  return { text: `${st ? 'The folder exists' : `Created ${dir}`}. When this reply ends, Breeze opens ${dir} on the Agent Board and this chat carries on there: the user's next message runs in that folder. End your reply now with a short line saying where they are going. Don't start work for the new folder in this turn.` };
+}
+function noteFolderMove(runId: number, ev: Loose): void {
+  if (ev?.t === 'session' && typeof ev.id === 'string') runSessions.set(runId, ev.id);
+  if (ev?.t !== 'done') return;
+  const mv = folderMoves.get(runId), session = runSessions.get(runId);
+  folderMoves.delete(runId);
+  runSessions.delete(runId);
+  if (!mv || !session || !SAFE_ID.test(session) || mv.agent !== 'claude') return;
+  try { copyClaudeSession(path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects'), mv.from, mv.to, session); }
+  catch (e) { logError("moving a chat's session")(e); }
+}
 
 /* ----- Pictures the agent shows the user ----- */
 // A picture the agent wrote, named in its reply or a command's output, or asked to show (show_image) appears in the
@@ -4645,7 +4690,8 @@ const breezeMcp = new BreezeMcpServer({
     return BREEZE_TOOL_FNS[name](runId, args, signal);
   },
   // Every run can search and add to its folder's second brain; agentic tasks also get the task and memory tools.
-  extra: runId => [...BRAIN_MCP_TOOLS, ...(taskRuns.has(runId) ? AGENT_TOOLS : [])],
+  // An Agent Board chat can also move itself, and the user, to another folder.
+  extra: runId => [...BRAIN_MCP_TOOLS, ...(taskRuns.has(runId) ? AGENT_TOOLS : []), ...(boardRunFolder(runId) ? [movingTool()] : [])],
 });
 
 /* ================= Agentic tasks in Breeze Space ================= */

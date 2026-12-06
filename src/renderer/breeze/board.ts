@@ -27,6 +27,7 @@ interface BoardBox {
   preview?: BoxBrowser;    // made the first time its preview opens: a small browser (boxbrowser.ts)
   ctx?: BoxContext;        // how full its chat's context window was after the last request (paintBoxContext)
   tagged?: { agent: string; prompt: string }[]; // agents @tagged in the last message, still to answer it here, in turn
+  moveTo?: string;         // its agent moved the chat to this folder (move_to_folder): done once the reply ends
 }
 type BoxSide = 'term' | 'preview';
 interface BoxContext { used: number; window: number }
@@ -1750,17 +1751,71 @@ api.agent.onEvent((runId, ev) => {
     return;
   }
   if (ev.t === 'text') box.lastText = ev.text ?? '';
+  else if (ev.t === 'move') { if (ev.path) box.moveTo = ev.path; return; }
   else if (ev.t === 'file' || ev.t === 'written') refreshOwnersSoon();
   else if (ev.t === 'relay') { if (!stopped && !echoesAnswer(relayRuns.get(runId), ev.to ?? '')) onRelay(box, ev); }
   else if (ev.t === 'done') {
     box.status = ev.ok ? 'done' : ev.stopped || stopped ? 'idle' : 'failed';
     refreshOwnersSoon();
     // After the chat's own done handler has run (tab.runId is free again).
-    setTimeout(() => { paintBox(box); nextTagged(box, stopped || !!ev.stopped); onBoxIdle(box, runId, stopped || !!ev.stopped); finishParked(box); saveBoard(); refreshBoardLimits(true); }, 0);
+    setTimeout(() => {
+      paintBox(box);
+      const moveTo = box.moveTo;
+      box.moveTo = undefined;
+      // Moving to another folder: before anything else starts in this one (a tagged agent, a relay, a queued message).
+      if (moveTo && !stopped && !ev.stopped) {
+        // A message sent meanwhile is already running here: the move waits for that reply to end.
+        if (boxBusy(box)) box.moveTo = moveTo;
+        else { moveBoxChat(box, moveTo); refreshBoardLimits(true); return; }
+      }
+      nextTagged(box, stopped || !!ev.stopped); onBoxIdle(box, runId, stopped || !!ev.stopped); finishParked(box); saveBoard(); refreshBoardLimits(true);
+    }, 0);
     return;
   }
   paintBox(box);
 });
+
+/* ----- A chat its agent moved to another folder ("create a folder in Documents and move me there") ----- */
+// Main's move_to_folder made the folder; once the reply ends the chat leaves this folder's board and history, is filed
+// under the new folder, and that folder opens on the board with the chat alone in it (its agent's session was copied
+// there by main, so the agent carries on where it was). A box left working out of sight is only filed there.
+function moveBoxChat(box: BoardBox, folder: string): void {
+  archiveChatTab(box.surface, box.tab); // its last reply
+  const fromKey = historyKey(box.surface);
+  const fromFolder = box.surface.folder ?? boardFolder ?? rootInfo?.root ?? '';
+  const id = box.tab.historyId;
+  const entry = id ? chatHistory(box.surface).find(e => e.id === id) : undefined;
+  if (!entry) { toast(`The chat couldn't be moved to ${folderName(folder)}`); return; }
+  const onScreen = boardBoxes.get(box.key) === box;
+  // Out of this folder's board (its chat is filed already, so removeBox doesn't file it again here).
+  if (box.el.classList.contains('box-max')) toggleMaxBox(null);
+  parkedBoxes.delete(box.key);
+  dropRelaysFor(box.key);
+  background(api.board.clearBox(box.key));
+  removeBox(box);
+  if (onScreen) saveBoard();
+  const savedKey = `breeze.board.${fromFolder}`;
+  const saved = store.get<BoardSaved | null>(savedKey, null);
+  if (saved?.boxes) {
+    const left = Object.fromEntries(Object.entries(saved.boxes).filter(([, b]) => b?.historyId !== id));
+    store.set(savedKey, { ...saved, boxes: left, ...(saved.order ? { order: saved.order.filter(k => k in left) } : {}) });
+  }
+  // Filed under the new folder (the exact path main opens, so its board's history finds it).
+  store.set(fromKey, store.get<ChatEntry[]>(fromKey, []).filter(e => e.id !== id));
+  const moved: ChatEntry = { ...entry, folder, at: Date.now() };
+  const toKey = `breeze.history:${folder}`;
+  store.set(toKey, [moved, ...store.get<ChatEntry[]>(toKey, []).filter(e => e.id !== id)].slice(0, HISTORY_MAX));
+  // Its Claude Code log still names the old folder: listed once, as this chat, not again under the old one.
+  const logIds = Object.entries(moved.sessions ?? {}).map(([agent, session]) => `log:${agent}:${session}`);
+  if (logIds.length) store.set(LOG_HIDDEN_KEY, [...new Set([...store.get<string[]>(LOG_HIDDEN_KEY, []), ...logIds])]);
+  renderBoardStatus();
+  if (!onScreen) { renderBoardSide(); toast(`${moved.title} moved to ${folderName(folder)}`); return; }
+  background(openRecentFolder(folder).then(() => {
+    if (!rootInfo || folderKey(rootInfo.root) !== folderKey(folder)) { renderBoardSide(); return; } // cancelled: it waits there in the side bar
+    if (!boardPageShowing()) openBoard();
+    reopenInBox(moved, undefined, undefined, true);
+  }));
+}
 
 /* ----- Saved per folder: which agent is in which box, and each box's chat ----- */
 function saveBoard(): void {
