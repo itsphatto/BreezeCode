@@ -115,6 +115,14 @@ function renderTabs(): void {
   // Re-rendering mid-drag would drop the tab being dragged; catch up when it lands.
   if (tabDrag?.moved) { tabDrag.stale = true; return; }
   const tabsEl = $('#tabs');
+  // A tab is still folding shut (closeTab): rebuilding now would put it back at full width mid-fold, and a second
+  // Ctrl+W, a click or a save during the fold made the strip jump. Only the open tab is marked; the fold's own end
+  // rebuilds the strip from the state as it is then.
+  if (tabsEl.querySelector('.tab.closing')) {
+    for (const t of $$<HTMLElement>('[data-tab]:not(.closing)', tabsEl)) t.classList.toggle('on', t.dataset.tab === active);
+    placeTabInk();
+    return;
+  }
   const hasTabs = openTabs.length > 0;
   let growNew: HTMLElement | null = null;
   tabsEl.classList.toggle('hidden', !hasTabs);
@@ -222,8 +230,9 @@ function followTabRunFold(): void {
 }
 // Resizing the window or a panel squeezes the tabs, so the line under the open one follows at once (no glide).
 const fitTabs = () => { fitTabRunBtn(); placeTabInk(true); markCutTabNames(); };
-new ResizeObserver(() => { if (!sashDragging()) fitTabs(); }).observe($('#tabs'));
+new ResizeObserver(() => { if (!sashDragging() && !layoutSliding()) fitTabs(); }).observe($('#tabs'));
 addEventListener('sashdragend', fitTabs);
+addEventListener('layoutslideend', fitTabs); // a panel slid open or shut beside the editor: fitted once, at the end
 // A squeezed tab name is clipped with a fade rather than an ellipsis: an ellipsis drops whole letters, leaving a gap
 // before the extension that jumps about as the strip is resized. Only names that don't fit get the fade.
 function markCutTabNames(): void {
@@ -312,6 +321,19 @@ function slideInkOnClose(closing: string[]): void {
   for (const p of closing) tabEl(p)?.classList.remove('on');
   target.classList.add('on');
 }
+// Closing tabs are dropped once they have folded shut (their width transition, .tab.closing), not at a fixed time:
+// a timer shorter than the fold rebuilt the strip mid-fold, and the tabs beside it snapped the last third of the way.
+// The timer stays for a fold that never runs (a hidden window, or the power saver ending transitions at once).
+function afterTabsFold(els: HTMLElement[], done: () => void): void {
+  let fired = false;
+  const go = () => { if (fired) return; fired = true; done(); };
+  for (const el of els) el.addEventListener('transitionend', e => { if (e.target === el && e.propertyName === 'width') go(); });
+  setTimeout(go, 340);
+}
+// The explorer and the saved session catch up once the tab is gone, in an idle moment rather than the closing frame.
+function catchUpAfterClose(): void {
+  requestIdleCallback(() => { renderTree(); saveSession(); }, { timeout: 300 });
+}
 // Closes several tabs at once, asking once about any unsaved ones.
 function closeTabs(paths: string[]): void {
   const dirty = paths.map(p => buffers.get(p)).filter((b): b is EditorBuffer => isDirty(b));
@@ -338,14 +360,16 @@ function closeTabs(paths: string[]): void {
         const empty = $('#editorEmpty');
         if (empty && !empty.classList.contains('hidden')) empty.classList.add('editor-blur-out');
       }
-      setTimeout(() => {
+      afterTabsFold(tabEls, () => {
         $$('#editor .gutter, #editor .code, #editorEmpty').forEach(el => el.classList.remove('editor-blur-out'));
         const switching = !isClosingAll && !!active && paths.includes(active);
         if (switching) ghostEditor();
+        for (const el of tabEls) el.remove(); // folded shut: gone before the rebuild (renderTabs waits while any is closing)
         for (const p of paths) dropTab(p);
-        renderTabs(); renderEditor(); renderTree(); saveSession();
+        renderTabs(); renderEditor();
         if (switching) fadeInEditor();
-      }, 190);
+        catchUpAfterClose();
+      });
     } else {
       for (const p of paths) dropTab(p);
       renderTabs(); renderEditor(); renderTree(); saveSession();
@@ -470,21 +494,27 @@ function closeTab(path: string): void {
   const b = buffers.get(path);
   const finish = () => {
     const tabEl = $(`#tabs [data-tab="${CSS.escape(path)}"]`);
-    const isLastTab = openTabs.length <= 1;
+    // Tabs closed a moment ago are still folding (and still in openTabs until they have): they don't count as open,
+    // so a quick second Ctrl+W neither opens one of them next nor misses that this is the last tab.
+    const folding = new Set($$<HTMLElement>('#tabs .tab.closing').map(el => el.dataset.tab as string));
+    const staying = openTabs.filter(p => p !== path && !folding.has(p));
+    const isLastTab = !staying.length;
     if (!tabEl?.classList.contains('closing')) sfx.play('remove');
     if (tabEl) {
       if (tabEl.classList.contains('closing')) return;
-      if (!isLastTab) slideInkOnClose([path]);
+      if (!isLastTab) slideInkOnClose([...folding, path]);
       const w = tabEl.getBoundingClientRect().width;
       tabEl.style.width = `${w}px`;
       tabEl.style.maxWidth = `${w}px`;
       const _reflow = tabEl.offsetWidth;
       tabEl.classList.add('closing');
       // The next file shows (and fades in) right away; the tab itself folds away meanwhile.
-      if (!isLastTab && active === path) {
+      const drawnNow = !isLastTab && active === path;
+      if (drawnNow) {
         const i = openTabs.indexOf(path);
         ghostEditor();
-        active = openTabs[i + 1] ?? openTabs[i - 1] ?? null;
+        const after = openTabs.slice(i + 1).find(p => !folding.has(p));
+        active = after ?? openTabs.slice(0, i).reverse().find(p => !folding.has(p)) ?? null;
         renderEditor();
         fadeInEditor();
       }
@@ -498,11 +528,16 @@ function closeTab(path: string): void {
         const empty = $('#editorEmpty');
         if (empty && !empty.classList.contains('hidden')) empty.classList.add('editor-blur-out');
       }
-      setTimeout(() => {
+      afterTabsFold([tabEl], () => {
         $$('#editor .gutter, #editor .code, #editorEmpty').forEach(el => el.classList.remove('editor-blur-out'));
+        // Drawn when the tab was clicked: not again now (unless closing it changed what shows).
+        const was = active;
+        tabEl.remove(); // folded shut: gone before the rebuild, which waits while any tab is still closing
         dropTab(path);
-        renderTabs(); renderEditor(); renderTree(); saveSession();
-      }, 190);
+        renderTabs();
+        if (!drawnNow || active !== was) renderEditor();
+        catchUpAfterClose();
+      });
     } else {
       const wasActive = active === path;
       if (wasActive) ghostEditor();

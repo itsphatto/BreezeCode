@@ -99,6 +99,24 @@ export function copyClaudeSessions(projects: string, from: string, to: string): 
   return n;
 }
 
+// One chat moved to another folder (the board's move_to_folder): only its own session (the log and the folder of its
+// subagents' logs) is copied, so Claude Code resumes it there. The other chats of the old folder stay where they are.
+export function copyClaudeSession(projects: string, from: string, to: string, session: string): boolean {
+  const src = path.join(projects, claudeSlug(from)), dest = path.join(projects, claudeSlug(to));
+  if (src === dest) return false;
+  let copied = false;
+  for (const name of [`${session}.jsonl`, session]) {
+    const at = path.join(src, name);
+    if (!fs.existsSync(at)) continue;
+    try {
+      fs.mkdirSync(dest, { recursive: true });
+      fs.cpSync(at, path.join(dest, name), { recursive: true, force: true });
+      copied = true;
+    } catch { /* in use: the chat starts afresh there */ }
+  }
+  return copied;
+}
+
 // Breeze's own local-loop sessions remember the folder they ran in; the ones from the old folder now run in the new.
 export function moveLlmSessions(dir: string, from: string, to: string, platform: string = process.platform): number {
   let names: string[];

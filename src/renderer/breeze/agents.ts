@@ -32,14 +32,8 @@ function teamLineHtml(mode: string, agentId?: string | null): string {
   return TEAM_LINE[mode] ?? '';
 }
 // The per-agent status cards ("Claude · claude · Answered") are gone: the chat already shows who is working
-// and the send button stops a run. Only the agent count stays.
-function renderAgents(): void {
-  const count = $('#agentCount');
-  const n = Math.max(teamNeed, team.length);
-  rollCount(count, String(n));
-  count.title = `${plural(n, 'agent')} on this task`;
-  count.classList.toggle('hidden', !n);
-}
+// and the send button stops a run. The count badge by the "Agents" title is gone too.
+function renderAgents(): void {}
 function joinTeam(k: AgentKey): void {
   if (team.includes(k)) return;
   team.push(k);
@@ -570,8 +564,10 @@ function closeAgentTab(s: Surface, tid: string): void {
       finished = true;
       finalize();
     };
-    tabEl.addEventListener('transitionend', onEnd, { once: true });
-    setTimeout(onEnd, 330);
+    // The width's end, not the first transition's: opacity ends at 150 ms, and finishing then dropped the tab halfway
+    // through its fold, so the tabs beside it snapped the rest of the way.
+    tabEl.addEventListener('transitionend', e => { if (e.target === tabEl && e.propertyName === 'width') onEnd(); });
+    setTimeout(onEnd, 340);
   } else {
     finalize();
   }

@@ -64,7 +64,7 @@ $('#homeAskDir').addEventListener('click', e => {
   const items: MenuItem[] = recents.map(x => ({ label: x.name, checked: () => cur === x.path, run: () => pickHomeAskDir(x.path) }));
   if (rootInfo && !recents.some(x => x.path === rootInfo?.root)) items.unshift({ label: rootInfo.name, checked: () => cur === rootInfo?.root, run: () => pickHomeAskDir((rootInfo as RootInfo).root) });
   if (items.length) items.push({ sep: true });
-  items.push({ label: 'Choose folder…', icon: 'folder', run: () => background(chooseHomeAskFolder()) });
+  items.push({ label: 'Choose folder…', icon: svgIcon('folder', 14), run: () => background(chooseHomeAskFolder()) });
   popupMenu(r.left, r.top - 4, items, undefined, btn);
 });
 

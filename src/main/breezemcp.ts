@@ -78,6 +78,18 @@ const CHECK_ARTIFACT: McpTool = {
   },
   annotations: { readOnlyHint: true },
 };
+// Agent Board chats only (main.ts `extra`): "make a folder for this and take me there".
+const MOVE_TO_FOLDER: McpTool = {
+  name: 'move_to_folder',
+  description: 'Create a folder (or use one that exists) and move the user and this chat there. When your reply ends, Breeze opens that folder on the Agent Board with this same chat in it, and the user\'s next message runs there. Use it when the user asks for a new project folder, or to be taken to another folder. Make the folder with this tool, not a shell command.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      path: { type: 'string', description: 'The folder\'s full path, such as C:\\Users\\me\\Documents\\my-site or ~/Documents/my-site. Missing folders are created.' },
+    },
+    required: ['path'],
+  },
+};
 const BREEZE_TOOLS: McpTool[] = [ASK_USER, PROPOSE_PLAN, SHOW_IMAGE, CAPTURE_PREVIEW, CHECK_ARTIFACT];
 
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -229,4 +241,4 @@ class BreezeMcpServer {
   }
 }
 
-export { BREEZE_TOOLS, handleRpc, BreezeMcpServer };
+export { BREEZE_TOOLS, MOVE_TO_FOLDER, handleRpc, BreezeMcpServer };

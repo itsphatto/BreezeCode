@@ -33,11 +33,11 @@ import { createLiveHandler } from './liveserver';
 import { inspectRepo, isTrusted, gateGitArgs, gitReadOnly, trustEntries } from './gittrust';
 import type { RepoRisk } from './gittrust';
 import { normalizeQuestion, normalizePlan, QuestionDesk, NO_ANSWER, NO_APPROVAL } from './askuser';
-import { BreezeMcpServer, BREEZE_TOOLS, BREEZE_MCP } from './breezemcp';
+import { BreezeMcpServer, BREEZE_TOOLS, BREEZE_MCP, MOVE_TO_FOLDER } from './breezemcp';
 import type { ToolReply, McpTool } from './breezemcp';
 import * as core from './agentcore';
-import { MemoryStore } from './agentmemory';
-import { noteOpened, movedPath, moveRecent, copyClaudeSessions, moveLlmSessions } from './projectmove';
+import { MemoryStore, scopeOf } from './agentmemory';
+import { noteOpened, readMarker, movedPath, moveRecent, copyClaudeSessions, copyClaudeSession, moveLlmSessions } from './projectmove';
 import { BrainStore, claudeCompactSummary, codexCompactions, droppedReplies, summaryKey, summaryChunks, summarizePrompt, SUMMARY_MAX_CHUNKS, BRAIN_TOOL_DEFS, BRAIN_DIR, formatSearch } from './secondbrain';
 import type { ChatText } from './secondbrain';
 import { memoryReport } from './memreport';
@@ -712,6 +712,21 @@ function boxDir() {
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
+// "No Folder": the Agent Board opened without a project. The agents need somewhere to work and the chats somewhere to
+// be filed, so it is a folder in Breeze's own app data, out of the person's way; the page names it "No Folder"
+// (setRoot's name). It is kept off the Recent list (fs:recent, setRoot).
+const noFolderPath = () => path.join(app.getPath('userData'), 'board-chats');
+function noFolderDir() {
+  const dir = noFolderPath();
+  // It was Documents/Breeze/No Folder at first: moved here, its project id goes with it, so its chats follow (followMove).
+  const old = path.join(app.getPath('documents'), 'Breeze', 'No Folder');
+  if (fs.existsSync(old) && !fs.existsSync(dir)) {
+    try { fs.renameSync(old, dir); fs.rmdirSync(path.dirname(old)); } catch { /* in use, or Documents/Breeze has more in it */ }
+  }
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+const isNoFolder = (dir: string) => samePath(dir, noFolderPath());
 
 // alone: a file was opened on its own, so the page's tree shows only the open files, not this whole folder.
 async function setRoot(dir: string, alone = false) {
@@ -725,7 +740,8 @@ async function setRoot(dir: string, alone = false) {
   openBrainFolder(dir);
   watchAwayBoards();
   const saved = loadState();
-  const recent = [dir, ...(saved.recent || []).filter((r: string) => r !== dir)].slice(0, 10);
+  const noFolder = isNoFolder(dir);
+  const recent = noFolder ? (saved.recent || []) : [dir, ...(saved.recent || []).filter((r: string) => r !== dir)].slice(0, 10);
   // When each recent folder was last opened, for the Home screen's "2h ago".
   const recentAt = Object.fromEntries(recent.map((r: string) => [r, r === dir ? Date.now() : saved.recentAt?.[r] ?? null]));
   saveState({ lastRoot: dir, lastSolo: alone, recent, recentAt });
@@ -735,7 +751,7 @@ async function setRoot(dir: string, alone = false) {
   // A Resolve started right after waits for this (conflictPrunes), so the prune can't remove its fresh worktree.
   const prune = Promise.resolve().then(() => prconflict.pruneConflicts({ run: runGitIn, hooksDir: noHooksDir(), repoDir: dir, worktreesDir: conflictWorktrees() })).catch(() => {}).finally(() => { if (conflictPrunes.get(dir) === prune) conflictPrunes.delete(dir); });
   conflictPrunes.set(dir, prune);
-  return { root: dir, name: path.basename(dir), ...(alone ? { solo: true } : {}), ...(movedFrom.length ? { movedFrom } : {}) };
+  return { root: dir, name: noFolder ? 'No Folder' : path.basename(dir), ...(alone ? { solo: true } : {}), ...(noFolder ? { noFolder: true } : {}), ...(movedFrom.length ? { movedFrom } : {}) };
 }
 
 // The folder was renamed or moved since it was last opened (projectmove.ts): what Breeze kept under the old paths
@@ -761,6 +777,39 @@ function followMove(dir: string): string[] {
   }
   return moved;
 }
+
+// The Agent Board's side bar lists chats by folder. For each folder it names, this says whether it is still there:
+// one that was renamed (same parent, its .breezecode/project.json id found next door) is followed like one opened
+// at its new path, so its chats, second brain and sessions move; one that can't be found is reported as gone.
+const folderScans = new Map<string, string | null>(); // old path -> where it was found next door (null: nowhere), for this session
+const stillThere = (p: string) => fsp.stat(p).then(() => true, () => false);
+handle('folders:check', async (_e, list) => {
+  const paths = (Array.isArray(list) ? list : []).filter((p): p is string => typeof p === 'string' && p.length > 0 && path.isAbsolute(p)).slice(0, 200);
+  const projects: Record<string, string> = (() => { const p = loadState().projects; return p && typeof p === 'object' ? p : {}; })();
+  const moved: [string, string][] = [], gone: string[] = [];
+  for (const old of paths) {
+    if (await stillThere(old)) { folderScans.delete(old); continue; }
+    let to = folderScans.get(old) ?? null;
+    if (to && !(await stillThere(to))) to = null;
+    if (!to && !folderScans.has(old)) {
+      const id = Object.keys(projects).find(k => typeof projects[k] === 'string' && scopeOf(projects[k]) === scopeOf(old));
+      if (id) {
+        try {
+          for (const e of (await fsp.readdir(path.dirname(old), { withFileTypes: true })).slice(0, 2000)) {
+            const dir = path.join(path.dirname(old), e.name);
+            if (e.isDirectory() && readMarker(dir)?.id === id) { to = dir; break; }
+          }
+        } catch { /* the parent is gone too */ }
+      }
+      if (!to) folderScans.set(old, null); // not looked for again until Breeze restarts
+    }
+    if (to) {
+      try { followMove(to); moved.push([old, to]); folderScans.delete(old); continue; } catch (err) { logError('following a renamed folder')(err); }
+    }
+    gone.push(old);
+  }
+  return { moved, gone };
+});
 
 /* ================= Watching ================= */
 // Watches `dir` and everything in it through the Rust engine (the project engine, searchEngine), which drops
@@ -958,9 +1007,12 @@ handle('fs:closeFolder', () => {
   root = null; solo = false; termCwd = os.homedir(); stopWatching(); stopLiveServer(); stopTeams(); watchAwayBoards(); lsp.stopAll(); kernels.stopAll(); closeAllDocs(); stopDebug(); saveState({ lastRoot: null });
 });
 
+// Opens "No Folder" (noFolderDir) as the project: Home's Agent Board button, with no project of the person's own.
+handle('fs:openNoFolder', () => setRoot(noFolderDir()));
+
 handle('fs:recent', () => {
   const st = loadState();
-  return (st.recent || []).map(p => ({ path: p, name: path.basename(p), openedAt: st.recentAt?.[p] ?? null, missing: !fs.existsSync(p) }));
+  return (st.recent || []).filter(p => !isNoFolder(p)).map(p => ({ path: p, name: path.basename(p), openedAt: st.recentAt?.[p] ?? null, missing: !fs.existsSync(p) }));
 });
 
 handle('fs:forgetRecent', (_e, dir) => {
@@ -1015,6 +1067,7 @@ handle('fs:clone', async (_e, url) => {
 });
 
 handle('fs:openRecent', async (_e, dir) => {
+  if (typeof dir === 'string' && isNoFolder(dir)) return setRoot(noFolderDir()); // a "No Folder" chat opened from another folder's board
   if (!(loadState().recent || []).includes(dir)) throw new Error('Unknown folder');
   return setRoot(dir);
 });
@@ -2822,6 +2875,7 @@ function shellEvent(runId: number, id: string, command?: string): void {
 }
 function emit(runId: number, ev: Loose): void {
   watchImages(runId, ev);
+  noteFolderMove(runId, ev);
   if (ev?.t === 'done' && ev.tokens) addUsage(runs.get(runId)?.agent, ev.tokens);
   // An agentic task's step runs show in Breeze Space's chat like any run. Its planning run stays out of the chat
   // (the plan card shows the result), except a question it asks, which needs an answer.
@@ -4397,7 +4451,51 @@ const BREEZE_TOOL_FNS: Record<string, (runId: number, args: Loose, signal: Abort
     const r = await checkArtifact(runId, args, signal);
     return { text: r.text, images: r.shots.map(x => ({ data: x.png.toString('base64'), mimeType: 'image/png' })) };
   },
+  move_to_folder: async (runId, args) => moveToFolder(runId, args),
 };
+
+/* ----- An Agent Board chat moving to another folder (move_to_folder) ----- */
+// "Create a folder in Documents and move me there": the folder is made now, and once the reply ends the page files the
+// chat under it and opens it on the board ('move' event, board.ts moveBoxChat). Claude Code resumes a session only from
+// the folder it began in, so that one session is copied over when the run ends (its log is complete by then).
+const folderMoves = new Map<number, { from: string; to: string; agent: string }>();
+const runSessions = new Map<number, string>(); // run id -> the session it reported, for the copy
+// A No Folder chat works in app data, so "in Documents" would be a guess (it may be redirected to OneDrive): told where they are.
+const movingTool = () => ({ ...MOVE_TO_FOLDER, description: `${MOVE_TO_FOLDER.description} The user's Documents folder is ${app.getPath('documents')}, Desktop is ${app.getPath('desktop')}, home is ${os.homedir()}.` });
+const boardRunFolder = (runId: number): string | null => { const t = teamOf.get(runId)?.team; return t instanceof BoardCoordinator ? t.root : null; };
+async function moveToFolder(runId: number, args: Loose): Promise<ToolReply> {
+  const from = boardRunFolder(runId);
+  if (!from) throw new Error('Only an Agent Board chat can move to another folder.');
+  let raw = String(args?.path ?? '').trim().replace(/^["']|["']$/g, '');
+  if (!raw) throw new Error("path is empty. Give the folder's full path.");
+  if (raw === '~' || /^~[\\/]/.test(raw)) raw = path.join(os.homedir(), raw.slice(1));
+  if (!path.isAbsolute(raw)) throw new Error(`${raw} is not a full path. Give the whole path, such as ${path.join(app.getPath('documents'), 'my-project')}.`);
+  const dir = path.resolve(raw);
+  const rel = path.relative(app.getPath('userData'), dir); // on another drive: a whole path, so not inside
+  const inApp = rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  if (isNoFolder(dir) || inApp) throw new Error("That folder is Breeze's own. Pick a folder of the user's.");
+  if (samePath(dir, from)) throw new Error('This chat is in that folder already.');
+  const st = await fsp.stat(dir).catch(() => null);
+  if (st && !st.isDirectory()) throw new Error(`${dir} is a file, not a folder.`);
+  if (!st) await fsp.mkdir(dir, { recursive: true });
+  // On the Recent list, so the page may open it (fs:openRecent opens only folders it knows).
+  const s = loadState();
+  saveState({ recent: [dir, ...(s.recent || []).filter((r: string) => !samePath(r, dir))].slice(0, 10) });
+  folderMoves.set(runId, { from, to: dir, agent: imageRuns.get(runId)?.agent ?? runs.get(runId)?.agent ?? '' });
+  emit(runId, { t: 'tool', kind: 'tool', label: `${st ? 'Moves' : 'Created a folder and moves'} this chat to ${dir}` });
+  emit(runId, { t: 'move', path: dir });
+  return { text: `${st ? 'The folder exists' : `Created ${dir}`}. When this reply ends, Breeze opens ${dir} on the Agent Board and this chat carries on there: the user's next message runs in that folder. End your reply now with a short line saying where they are going. Don't start work for the new folder in this turn.` };
+}
+function noteFolderMove(runId: number, ev: Loose): void {
+  if (ev?.t === 'session' && typeof ev.id === 'string') runSessions.set(runId, ev.id);
+  if (ev?.t !== 'done') return;
+  const mv = folderMoves.get(runId), session = runSessions.get(runId);
+  folderMoves.delete(runId);
+  runSessions.delete(runId);
+  if (!mv || !session || !SAFE_ID.test(session) || mv.agent !== 'claude') return;
+  try { copyClaudeSession(path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects'), mv.from, mv.to, session); }
+  catch (e) { logError("moving a chat's session")(e); }
+}
 
 /* ----- Pictures the agent shows the user ----- */
 // A picture the agent wrote, named in its reply or a command's output, or asked to show (show_image) appears in the
@@ -4592,7 +4690,8 @@ const breezeMcp = new BreezeMcpServer({
     return BREEZE_TOOL_FNS[name](runId, args, signal);
   },
   // Every run can search and add to its folder's second brain; agentic tasks also get the task and memory tools.
-  extra: runId => [...BRAIN_MCP_TOOLS, ...(taskRuns.has(runId) ? AGENT_TOOLS : [])],
+  // An Agent Board chat can also move itself, and the user, to another folder.
+  extra: runId => [...BRAIN_MCP_TOOLS, ...(taskRuns.has(runId) ? AGENT_TOOLS : []), ...(boardRunFolder(runId) ? [movingTool()] : [])],
 });
 
 /* ================= Agentic tasks in Breeze Space ================= */

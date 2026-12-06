@@ -2,7 +2,7 @@
 // A little pixel pet, drawn in the contribution graph's rounded squares, lives along the bottom edge of its page: a
 // crab that scuttles sideways, or (Settings → Miscellaneous → Home pet) a frog that hops. On the ground it keeps off
 // the page's text and controls. On Home it can be picked up with the mouse and dropped onto anything: it then stands
-// on that element's top edge and wanders along it, with a puff of ASCII sand where it lands. The board's lone new chat
+// on that element's top edge and wanders along it, with a ripple in the page's ASCII water where it lands. The board's lone new chat
 // has one too (boardwaves.ts), that only walks. It sits still under reduced motion, rests while its page is off screen
 // or the window isn't seen, and under the power saver only moves (without animating) when the page changes under it.
 
@@ -42,6 +42,7 @@ function createPet(host: HTMLElement, opts: PetOptions): PetHandle | null {
     K: '#0d1117', W: '#e6edf3', G: '#26a641', L: '#39d353', D: '#006d32', M: '#0e4429',
     R: '#e5534b', O: '#ff7b72', Q: '#a12b26',
   };
+  const LIGHT_COLORS: Record<string, string> = { W: '#aeb6c0', O: '#f2685f', R: '#d9453d', Q: '#8f2420' };
   const frogHead = (look: number, blink: boolean): string[] => {
     const eye = look < 0 ? 'KWW' : look > 0 ? 'WWK' : 'WKW';
     return [
@@ -73,13 +74,10 @@ function createPet(host: HTMLElement, opts: PetOptions): PetHandle | null {
   const CELL = 6; // the grid pitch: each cell is a 5px rounded square with a 1px gap
   const PAD = 12; // room kept between the pet and any text or control, on the ground
   const W = 16 * CELL;
-  const SAND = ['#e3c48d', '#d2ab6a', '#c0975a', '#f0dcb0'];
-  const SAND_CHARS = ['.', ':', "'", '*', ',', '`'];
 
   type Box = { l: number; t: number; r: number; b: number };
   type Measure = { area: Box; blocks: Box[] };
   type Phase = 'sit' | 'crouch' | 'air' | 'land' | 'walk' | 'drag';
-  type Grain = { x: number; y: number; vx: number; vy: number; ch: string; color: string; born: number; life: number };
 
   let kind: 'crab' | 'frog' = appState.homePet === 'frog' ? 'frog' : 'crab';
   const height = () => (kind === 'frog' ? 14 : 9) * CELL;
@@ -90,12 +88,11 @@ function createPet(host: HTMLElement, opts: PetOptions): PetHandle | null {
   let next = 0, look = 0, flashUntil = 0, nextFlash = 0;
   let dragX = 0, dragFeet = 0, dragPy = 0, grabDX = 0, grabDY = 0; // dragPy: the pointer's height, in host pixels
   let drawn: Box | null = null; // where the pet was last drawn, for picking it up
-  let grains: Grain[] = [];
 
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const calm = () => still() || powerSaver();
   // Its page on screen, and the window seen.
-  const shown = () => !decorUnseen() && decorVisible(host);
+  const shown = () => appState.homePetOn && !decorUnseen() && decorVisible(host);
 
   // The part of the host on screen, and the boxes the pet keeps off on the ground.
   let measured: Measure | null = null, measuredAt = 0;
@@ -200,19 +197,12 @@ function createPet(host: HTMLElement, opts: PetOptions): PetHandle | null {
     dur = Math.max(120, Math.sqrt(Math.abs(feetY(m) - fromFeet)) * 32);
     phaseEnd = now + dur;
   }
-  // A puff of ASCII sand where the pet's feet land: grains fly out both ways and fall back, fading.
-  function puff(now: number, m: Measure): void {
+  // A ripple where the pet's feet land: the same water a click sends across the page (boardwaves.ts listens for this
+  // on the host). Pages without waves just see nothing.
+  function puff(_now: number, m: Measure): void {
     if (still()) return;
-    const cx = x + W / 2, gy = feetY(m);
-    for (let i = 0; i < 22; i++) {
-      const side = i % 2 ? 1 : -1;
-      grains.push({
-        x: cx + side * (Math.random() * W * .45), y: gy - 2,
-        vx: side * (.4 + Math.random() * 1.8), vy: -(.8 + Math.random() * 2.2),
-        ch: SAND_CHARS[Math.floor(Math.random() * SAND_CHARS.length)], color: SAND[Math.floor(Math.random() * SAND.length)],
-        born: now, life: 500 + Math.random() * 450,
-      });
-    }
+    const L = host.getBoundingClientRect();
+    host.dispatchEvent(new CustomEvent('pet-land', { detail: { x: L.left + x + W / 2, y: L.top + feetY(m) } }));
   }
 
   // Where the pet is now: its left edge, feet and height off them.
@@ -229,11 +219,19 @@ function createPet(host: HTMLElement, opts: PetOptions): PetHandle | null {
   function paint(rows: string[], left: number, bottom: number): void {
     const top = Math.round(bottom) - rows.length * CELL;
     left = Math.round(left);
-    for (const [key, color] of Object.entries(COLORS)) {
+    // On the light page the eye whites (#e6edf3) disappear, leaving the pupils floating: they go to a soft grey that
+    // shows, and the pale shell cells deepen a step so the body doesn't wash out.
+    const root = document.documentElement;
+    const light = root.dataset.theme === 'light';
+    // On the light page and over a glass or picture backdrop the 1px gaps between cells show the page through as white
+    // lines, so the cells meet there and the pet reads as one solid shape.
+    const solid = light || root.hasAttribute('data-backdrop');
+    for (const [key, base] of Object.entries(COLORS)) {
+      const color = light ? LIGHT_COLORS[key] ?? base : base;
       let any = false;
       ctx!.beginPath();
       rows.forEach((row, r) => {
-        for (let c = 0; c < row.length; c++) if (row[c] === key) { any = true; ctx!.roundRect(left + c * CELL, top + r * CELL, CELL - 1, CELL - 1, 1.2); }
+        for (let c = 0; c < row.length; c++) if (row[c] === key) { any = true; if (solid) ctx!.rect(left + c * CELL, top + r * CELL, CELL, CELL); else ctx!.roundRect(left + c * CELL, top + r * CELL, CELL - 1, CELL - 1, 1.2); }
       });
       if (any) { ctx!.fillStyle = color; ctx!.fill(); }
     }
@@ -260,21 +258,6 @@ function createPet(host: HTMLElement, opts: PetOptions): PetHandle | null {
     const left = kind === 'crab' && phase === 'walk' ? Math.round(px / 2) * 2 : px;
     paint(rows, left, feet - lift);
     drawn = { l: left, t: feet - lift - rows.length * CELL, r: left + W, b: feet - lift };
-    // The sand: ASCII grains in a small monospace face.
-    if (grains.length) {
-      ctx!.font = 'bold 11px ui-monospace, Consolas, monospace';
-      ctx!.textAlign = 'center';
-      grains = grains.filter(g => {
-        const age = now - g.born;
-        if (age >= g.life) return false;
-        const k = age / 16.7;
-        ctx!.globalAlpha = 1 - age / g.life;
-        ctx!.fillStyle = g.color;
-        ctx!.fillText(g.ch, g.x + g.vx * k, g.y + g.vy * k + .05 * k * k);
-        return true;
-      });
-      ctx!.globalAlpha = 1;
-    }
   }
 
   let timer: TimeoutId | undefined, raf = 0, running = false, cw = 0, ch = 0, dead = false;
@@ -323,8 +306,8 @@ function createPet(host: HTMLElement, opts: PetOptions): PetHandle | null {
     }
     draw(now, m);
     if (phase === 'drag') return; // the pointer drives it until it is let go
-    if (quiet && !grains.length) { running = false; return; } // the watcher below checks the spot now and then
-    if (phase === 'air' || grains.length) { raf = requestAnimationFrame(run); return; }
+    if (quiet) { running = false; return; } // the watcher below checks the spot now and then
+    if (phase === 'air') { raf = requestAnimationFrame(run); return; }
     if (phase === 'walk') { timer = setTimeout(run, 55); return; } // the crab steps in pixel-art time
     const wake = Math.min(phase === 'sit' ? Math.min(next, nextFlash) : phaseEnd, now < flashUntil ? flashUntil : Infinity);
     timer = setTimeout(run, Math.max(16, Math.min(1000, wake - now)));
@@ -341,6 +324,14 @@ function createPet(host: HTMLElement, opts: PetOptions): PetHandle | null {
   const handle: PetHandle = {
     swap() {
       kind = appState.homePet === 'frog' ? 'frog' : 'crab';
+      // Switched off in Settings: gone from the page, and nothing runs until it is switched back on.
+      canvas.style.display = appState.homePetOn ? '' : 'none';
+      if (!appState.homePetOn) {
+        clearTimeout(timer); cancelAnimationFrame(raf);
+        running = false; drawn = null;
+        ctx!.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+        return;
+      }
       if (phase !== 'drag') { phase = 'sit'; fallFrom = null; }
       if (shown()) kick();
     },
@@ -354,6 +345,7 @@ function createPet(host: HTMLElement, opts: PetOptions): PetHandle | null {
     },
   };
   livePets.add(handle);
+  if (!appState.homePetOn) canvas.style.display = 'none';
   if (shown()) kick();
   if (!opts.draggable) return handle;
 

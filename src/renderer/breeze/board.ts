@@ -27,6 +27,7 @@ interface BoardBox {
   preview?: BoxBrowser;    // made the first time its preview opens: a small browser (boxbrowser.ts)
   ctx?: BoxContext;        // how full its chat's context window was after the last request (paintBoxContext)
   tagged?: { agent: string; prompt: string }[]; // agents @tagged in the last message, still to answer it here, in turn
+  moveTo?: string;         // its agent moved the chat to this folder (move_to_folder): done once the reply ends
 }
 type BoxSide = 'term' | 'preview';
 interface BoxContext { used: number; window: number }
@@ -64,13 +65,14 @@ function openBoard(): void {
   closeMenu();
   closeBrainPage();
   if (!rootInfo) {
-    // No folder open, but an agent is still working in the one that was: that one opens.
+    // No folder open, but an agent is still working in the one that was: that one opens. Otherwise "No Folder".
     const at = allBoardBoxes().find(b => boxAtWork(b))?.surface.folder;
     if (at) background(openRecentFolder(at).then(() => { if (rootInfo) openBoard(); }));
-    else toast('Open a folder first, so the agents know what to work on');
+    else background(openNoFolderBoard());
     return;
   }
   swapScreen('#board');
+  paintNoFolderBar();
   if (boardFolder !== rootInfo.root) loadBoard();
   renderBoard();
   renderBoardSide();
@@ -80,7 +82,7 @@ function openBoard(): void {
   // A hidden page loses its scroll, so coming back each chat opens on its latest message.
   for (const b of boardBoxes.values()) b.scrollPending = true;
   requestAnimationFrame(scrollRestoredChats);
-  background(api.board.open().then(refreshOwners));
+  background(api.board.open().then(o => afterScreenSwap(() => refreshOwners(o))));
 }
 // Back from Home to a project that was left on its board: the chats it had open come back (loadBoard); with none open,
 // a new chat starts with the default agent.
@@ -103,6 +105,55 @@ function leaveBoard(): void {
   renderBoardStatus();
 }
 $('#boardLogoHome').onclick = () => { goHome(); renderBoardStatus(); };
+
+/* ----- "No Folder": the board without a project ----- */
+// Home's Agent Board button, and the board button or Ctrl+Shift+B with no folder open. The board opens in "No Folder"
+// (main's noFolderDir, a folder in app data), so the chats started there are filed under "No Folder" in the side bar.
+// The last project usually comes back at launch, so Home's button leaves it too; its own board is a click away on Recent.
+async function openNoFolderBoard(): Promise<void> {
+  if (rootInfo?.noFolder) { returnToBoard(); return; }
+  if (rootInfo && !(await confirmDiscard())) return;
+  try { await loadWorkspace(await api.fs.openNoFolder()); } catch (e) { toast(errMsg(e)); return; }
+  returnToBoard();
+}
+$('#homeBoard').onclick = () => background(openNoFolderBoard());
+// In "No Folder" there is no project to edit, so the rail keeps only the board and Settings: the explorer, search,
+// version control and the debugger are hidden.
+function paintNoFolderBar(): void {
+  noteNoFolder();
+  const none = !!rootInfo?.noFolder;
+  for (const b of $$<HTMLElement>('[data-rail-view], [data-rail="debugBtn"]', boardRail)) b.classList.toggle('hidden', none);
+}
+// A box's folder chip opens a menu: a folder picked or created. The board moves to it
+// (the chats left behind stay listed under their folder in the side bar) and starts a new chat there if none is open.
+async function boardToFolder(get: () => Promise<RootInfo | null>): Promise<void> {
+  if (!(await confirmDiscard())) return;
+  let r: RootInfo | null;
+  try { r = await get(); } catch (e) { toast(errMsg(e)); return; }
+  if (!r) return;
+  await loadWorkspace(r);
+  returnToBoard();
+}
+function boxFolderMenu(chip: HTMLElement): void {
+  if (menuWasOpen(chip)) { closeMenu(); return; } // a second click on the chip closes its menu
+  const items: MenuItem[] = [];
+  items.push({ label: 'Choose folder…', icon: svgIcon('folder', 14), run: () => background(boardToFolder(() => api.fs.openFolder())) });
+  items.push({ label: 'Create folder…', icon: svgIcon('folderPlus', 14), run: () => background(boardToFolder(() => api.fs.createFolder())) });
+  const r = chip.getBoundingClientRect();
+  popupMenu(r.left, r.bottom + 4, items, undefined, chip);
+  // It drops down from the chip; only a chip too near the bottom of the window (no room below) opens it upwards.
+  const m = chip.classList.contains('open') ? $('#menuRoot .menu') : null;
+  if (m) {
+    const up = r.bottom + 4 + m.offsetHeight > innerHeight - 8 && r.top - 4 - m.offsetHeight >= 8;
+    m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
+    m.style.top = `${up ? r.top - m.offsetHeight - 4 : Math.max(8, Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8))}px`;
+    m.classList.toggle('up', up);
+  }
+}
+boardGrid.addEventListener('click', e => {
+  const chip = (e.target as HTMLElement).closest<HTMLElement>('.board-composer .cmp-folder-btn');
+  if (chip) boxFolderMenu(chip);
+});
 $('#boardBtn').onclick = openBoard;
 commands['view.board'] = () => openBoard();
 
@@ -136,8 +187,19 @@ function placeBoardRailIndicator(): void {
 const allBoxKeys = () => Array.from({ length: BOARD_KEYS }, (_, i) => `box${i + 1}`);
 const firstFreeKey = () => (boardBoxes.size < BOARD_MAX ? allBoxKeys().find(k => !boardBoxes.has(k) && !parkedBoxes.has(k)) : undefined);
 let boardDragging = false;
+// (Declared before endBoardDrag, which clears them.)
+// Each box's place on the page, measured once and kept until the boxes move (laid out again, or the grid scrolled):
+// a chat dragged over the board asks for it on every dragover, and each drag starts with none.
+const boxRects = new Map<HTMLElement, DOMRect>();
+// dragover comes far more often than the page is drawn, so each one only notes where the chat is (and allows the
+// drop, which has to happen in the event); the box is lit for the latest of them once a frame (paintDragOver).
+let dragOverAt: { el: HTMLElement; side: DropSide | null; x: number; y: number } | null = null;
+let dragOverFrame = 0;
+let dragOverBox: HTMLElement | null = null; // the box lit last
 function endBoardDrag(): void {
   boardGrid.classList.remove('dragging');
+  stopDragOver();
+  boxRects.clear();
   hideDragGhost();
   boardDragGlow(null);
   for (const o of boardGrid.querySelectorAll<HTMLElement>('.drop-on')) o.classList.remove('drop-on'); // a cancelled drag
@@ -334,7 +396,14 @@ function boardWatchRunEnded(key: string): void { if (boardWatch?.key === key) bo
 // Grid lines for each box; on a page too narrow for them side by side, two to a row with rows to scroll to.
 // With room for them, the boxes are tiles placed by boardTiles, with a handle in each gap to drag them wider or taller
 // (any number of boxes). Too narrow, the scrolling grid of boardLayout, without handles.
+function boxRect(el: HTMLElement): DOMRect {
+  let r = boxRects.get(el);
+  if (!r) boxRects.set(el, r = el.getBoundingClientRect());
+  return r;
+}
+boardGrid.addEventListener('scroll', () => boxRects.clear(), { passive: true });
 function layoutBoard(): void {
+  boxRects.clear();
   const els = Array.from(boardGrid.children) as HTMLElement[];
   const lay = boardLayout(els.length, boardGrid.clientWidth);
   const tiles = !lay.scroll && boardGrid.clientWidth > 0;
@@ -384,7 +453,6 @@ function paintBoardSashes(list: TileSash[]): void {
   while (boardSashLayer.children.length < list.length) {
     const el = document.createElement('div');
     el.setAttribute('role', 'separator');
-    el.title = 'Drag to resize · double-click to reset';
     boardSashLayer.append(el);
   }
   list.forEach((s, i) => {
@@ -398,24 +466,54 @@ function paintBoardSashes(list: TileSash[]): void {
     Object.assign(el.style, { left: `${s.rect.x}px`, top: `${s.rect.y}px`, width: `${s.rect.w}px`, height: `${s.rect.h}px` });
   });
 }
-// Drags `handle` until the pointer is let go; `move` gets each pointer position.
+// Drags `handle` until the pointer is let go; `move` gets the pointer's latest position once a frame (a fast mouse
+// reports more often than the page is drawn, and each move lays boxes out again), and its last one before `done`.
 function dragHandle(handle: HTMLElement, e: PointerEvent, cursor: 'x' | 'y', move: (ev: PointerEvent) => void, done: () => void): void {
   e.preventDefault();
   handle.setPointerCapture(e.pointerId);
   handle.classList.add('active');
   const root = document.documentElement, cls = `board-resizing-${cursor}`;
   root.classList.add(cls);
+  let last: PointerEvent | null = null, frame = 0;
+  const step = () => {
+    frame = 0;
+    const ev = last;
+    last = null;
+    if (ev) move(ev);
+  };
+  const onMove = (ev: PointerEvent) => {
+    last = ev;
+    if (!frame) frame = requestAnimationFrame(step);
+  };
+  // Let go, cancelled, or the handle lost the pointer (taken out of the page mid-drag): whichever comes first ends it,
+  // so the boxes' pinned content is never left frozen.
+  let ended = false;
   const up = () => {
-    handle.removeEventListener('pointermove', move);
+    if (ended) return;
+    ended = true;
+    cancelAnimationFrame(frame);
+    step();
+    handle.removeEventListener('pointermove', onMove);
     handle.removeEventListener('pointerup', up);
     handle.removeEventListener('pointercancel', up);
+    handle.removeEventListener('lostpointercapture', up);
     handle.classList.remove('active');
     root.classList.remove(cls);
     done();
   };
-  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointermove', onMove);
   handle.addEventListener('pointerup', up);
   handle.addEventListener('pointercancel', up);
+  handle.addEventListener('lostpointercapture', up);
+}
+// While a handle is dragged, what is inside the boxes keeps the size it had, pinned in px: a whole chat (or a code
+// view, or a terminal) is not laid out again on every move. The box grows or shrinks around it, uncovering or cutting
+// off its edge, and the content settles to the new size once, when the handle is let go (the returned function).
+function pinSizes(els: HTMLElement[]): () => void {
+  const sized = els.map(el => ({ el, r: el.getBoundingClientRect(), was: { flex: el.style.flex, width: el.style.width, height: el.style.height } }))
+    .filter(p => p.r.width > 0 && p.r.height > 0); // all read first, then all written: one layout, not one per element
+  for (const { el, r } of sized) Object.assign(el.style, { flex: 'none', width: `${r.width}px`, height: `${r.height}px` });
+  return () => { for (const { el, was } of sized) Object.assign(el.style, was); };
 }
 const sashAt = (e: Event) => {
   const el = (e.target as HTMLElement).closest<HTMLElement>('.board-sash');
@@ -427,10 +525,14 @@ boardSashLayer.addEventListener('pointerdown', e => {
   if (!hit || e.button !== 0) return;
   const { el, s } = hit, across = s.dir === 'row';
   const start = across ? e.clientX : e.clientY, from = boardSplits[s.key];
+  const unpin = pinSizes($$<HTMLElement>('.board-box-body', boardGrid));
   dragHandle(el, e, across ? 'x' : 'y', ev => {
     boardSplits[s.key] = dragShares(from, s.count, s.index, (across ? ev.clientX : ev.clientY) - start, s.span, across ? BOX_MIN_W : BOX_MIN_H);
     layoutBoard();
-  }, () => store.set(SPLITS_KEY, boardSplits));
+  }, () => {
+    unpin();
+    store.set(SPLITS_KEY, boardSplits);
+  });
 });
 boardSashLayer.addEventListener('dblclick', e => {
   const hit = sashAt(e);
@@ -454,13 +556,17 @@ function wireLiveSash(box: BoardBox): void {
   sash.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
     box.el.classList.add('live-resizing'); // no width easing while it follows the pointer
+    // Only the panel inside the body moves, so the body is measured once; the chat and the panel's view keep their
+    // sizes until the handle is let go (pinSizes).
+    const r = body.getBoundingClientRect();
+    const unpin = pinSizes([...$$<HTMLElement>('.board-box-main > *', box.el), ...$$<HTMLElement>('.board-live > *', box.el)]);
     dragHandle(sash, e, 'x', ev => {
-      const r = body.getBoundingClientRect();
       if (r.width <= 0) return;
       const px = Math.min(Math.max(r.right - ev.clientX, LIVE_MIN_W), Math.max(LIVE_MIN_W, r.width - CHAT_MIN_W));
       box.liveFrac = px / r.width;
       paintLiveWidth(box);
     }, () => {
+      unpin();
       box.el.classList.remove('live-resizing');
       if (box.liveFrac) store.set(LIVE_FRAC_KEY, box.liveFrac);
       saveBoard();
@@ -571,7 +677,7 @@ type DropSide = 'left' | 'right';
 function dropSideOf(e: DragEvent, el: HTMLElement): DropSide | null {
   const box = boardBoxes.get(el.dataset.box!);
   if (!box || boxBlank(box) || !e.dataTransfer?.types.includes('text/breeze-chat')) return null;
-  const r = el.getBoundingClientRect();
+  const r = boxRect(el);
   return e.clientX < r.left + r.width / 2 ? 'left' : 'right';
 }
 boardGrid.addEventListener('dragover', e => {
@@ -579,28 +685,49 @@ boardGrid.addEventListener('dragover', e => {
   if (!el || !boardDrag(e) || !e.dataTransfer) return;
   e.preventDefault();
   e.dataTransfer.dropEffect = 'copy';
+  dragOverAt = { el, side: dropSideOf(e, el), x: e.clientX, y: e.clientY }; // the drag's types are only readable now
+  if (!dragOverFrame) dragOverFrame = requestAnimationFrame(paintDragOver);
+});
+function paintDragOver(): void {
+  dragOverFrame = 0;
+  const at = dragOverAt;
+  dragOverAt = null;
+  if (!at || !at.el.isConnected) return;
+  const { el, side } = at;
   // The panel (breeze.css .board-box::after) fades out where it was, so the side is left on a box it leaves. A box it
   // comes into takes its side first, then lights: it fades in on that half, and only slides while it is on screen.
-  for (const o of boardGrid.querySelectorAll<HTMLElement>('.drop-on')) if (o !== el) o.classList.remove('drop-on');
-  const side = dropSideOf(e, el);
+  if (dragOverBox && dragOverBox !== el) dragOverBox.classList.remove('drop-on');
+  dragOverBox = el;
   const entering = !el.classList.contains('drop-on');
-  if (side) el.dataset.dropSide = side; else delete el.dataset.dropSide;
+  if (side) { if (el.dataset.dropSide !== side) el.dataset.dropSide = side; } else if (el.dataset.dropSide) delete el.dataset.dropSide;
   // Over the middle it glows as a file drag does (drop.ts). A side drop shows no blue half: the board already opens
   // the spot it lands in (the "Drop here" box). The side still decides where it opens (drop below), so drop-on stays off.
   const glow = !side && !powerSaver();
-  el.classList.toggle('drop-glow', glow);
-  boardDragGlow(glow ? el : null, e.clientX, e.clientY);
+  if (el.classList.contains('drop-glow') !== glow) el.classList.toggle('drop-glow', glow);
+  boardDragGlow(glow ? el : null, at.x, at.y);
   if (side) el.classList.remove('drop-on');
   else if (entering) { void el.offsetWidth; el.classList.add('drop-on'); }
-});
+}
+// A drag that left the board, was dropped or ended: a frame still waiting must not light a box again.
+function stopDragOver(): void {
+  cancelAnimationFrame(dragOverFrame);
+  dragOverFrame = 0;
+  dragOverAt = null;
+  dragOverBox = null;
+}
 // The ghost chip (explorer.ts) follows the pointer anywhere on the page while a chat is dragged.
 document.addEventListener('dragover', e => { if (boardGrid.classList.contains('dragging')) moveDragGhost(e.clientX, e.clientY); }, true);
 boardGrid.addEventListener('dragleave', e => {
   const el = (e.target as HTMLElement).closest<HTMLElement>('.board-box');
-  if (el && !el.contains(e.relatedTarget as Node)) { el.classList.remove('drop-on'); boardDragGlow(null); }
+  if (el && !el.contains(e.relatedTarget as Node)) {
+    if (dragOverAt?.el === el) stopDragOver();
+    el.classList.remove('drop-on');
+    boardDragGlow(null);
+  }
 });
 boardGrid.addEventListener('drop', e => {
   if (!boardDragging && !boardDrag(e)) return; // files: drop.ts attaches them to the box
+  stopDragOver();
   const el = (e.target as HTMLElement).closest<HTMLElement>('.board-box');
   const chat = e.dataTransfer?.getData('text/breeze-chat');
   boardGrid.classList.remove('dragging');
@@ -744,9 +871,9 @@ function fillBox(key: string, agent: string, saved?: { historyId?: string; sessi
       <div class="prompt-field"><div class="prompt-hl" aria-hidden="true"></div><textarea rows="1" data-no-grow aria-label="Message to ${escAttr(agentNameOf(agent))} in box ${boxNumber(key)}" placeholder=" "></textarea></div>
       <div class="row cmp-row"><select class="select hidden" aria-hidden="true" tabindex="-1"><option value="build">Auto</option></select><button class="icon-btn cmp-plus" type="button" title="Add files, mentions and more" aria-label="Add files, mentions and more" aria-haspopup="menu"><svg data-i="plus" data-size="16"></svg><span class="spinner sm" aria-hidden="true"></span></button><input class="cmp-attach-pick" type="file" multiple hidden><span class="flex-1"></span><span class="prompt-models"></span><button class="icon-btn cmp-mic" type="button" title="Voice typing" aria-label="Voice typing" aria-pressed="false"><svg data-i="mic" data-size="15"></svg><span class="spinner sm" aria-hidden="true"></span></button>
         <button class="cmp-send board-send" title="Send (Enter)" aria-label="Send"><svg data-i="arrowUp" data-size="15"></svg></button></div>
-    </div><div class="cmp-meta"><span class="cmp-folder"><svg data-i="folder" data-size="13"></svg><span class="cmp-folder-name">No folder</span></span><span class="cmp-env" title="Agents run on this computer"><svg data-i="monitor" data-size="13"></svg><span>Local</span></span><span class="cmp-branch hidden"><svg data-i="gitBranch" data-size="13"></svg><span class="cmp-branch-name"></span></span><span class="flex-1"></span><span class="cmp-ctx hidden" role="meter" aria-label="Context used" aria-valuemin="0" aria-valuemax="100"><span class="cmp-ctx-bar"><i></i></span><span class="cmp-ctx-pct"></span></span></div></div>
+    </div><div class="cmp-meta"><button type="button" class="cmp-folder cmp-folder-btn" aria-haspopup="menu"><svg data-i="folder" data-size="13"></svg><span class="cmp-folder-name">No folder</span><svg data-i="chevronDown" data-size="11"></svg></button><span class="cmp-env" title="Agents run on this computer"><svg data-i="monitor" data-size="13"></svg><span>Local</span></span><span class="cmp-branch hidden"><svg data-i="gitBranch" data-size="13"></svg><span class="cmp-branch-name"></span></span><span class="flex-1"></span><span class="cmp-ctx hidden" role="meter" aria-label="Context used" aria-valuemin="0" aria-valuemax="100"><span class="cmp-ctx-bar"><i></i></span><span class="cmp-ctx-pct"></span></span></div></div>
     </div>
-    <div class="board-live-sash" role="separator" aria-orientation="vertical" aria-label="Resize the code view" title="Drag to resize · double-click to reset"></div>
+    <div class="board-live-sash" role="separator" aria-orientation="vertical" aria-label="Resize the code view"></div>
     <aside class="box-live board-live closed" aria-label="Side panel"><div class="box-live-head"></div><div class="box-live-body"></div>
       <div class="board-preview"></div>
     </aside>
@@ -966,7 +1093,7 @@ let boardUsageAt = 0;
 function refreshBoardLimits(force = false): void {
   if (!force && Date.now() - boardUsageAt < 30_000) return;
   boardUsageAt = Date.now();
-  background(api.agent.usage().then(u => { agentUsage = u; if (typeof refreshComposers === 'function') refreshComposers(); }));
+  background(api.agent.usage().then(u => { agentUsage = u; afterScreenSwap(() => { if (typeof refreshComposers === 'function') refreshComposers(); }); }));
 }
 // A model or effort changed somewhere (renderAgentBar): every box's prompt chip shows it.
 function renderBoardModels(): void {
@@ -1204,9 +1331,35 @@ function loadBoardLogs(): void {
       sessions: { [l.agent]: l.session }, folder: l.cwd && rootInfo && folderKey(currentFolder(l.cwd)) === folderKey(rootInfo.root) ? rootInfo.root : l.cwd && currentFolder(l.cwd),
       log: { agent: l.agent, session: l.session },
     }));
-    if (boardPageShowing()) renderBoardSide();
+    // Read while the board swaps in: listed once it has (a redraw mid-swap re-laid out every row in its frames).
+    afterScreenSwap(() => {
+      if (boardPageShowing()) renderBoardSide();
+      checkBoardFolders();
+    });
   }));
 }
+/* A folder in the side bar that was deleted on disk is left out of it (its chats stay saved, so a drive that comes
+   back brings them back); one that was renamed is followed: its chats, second brain and sessions move to the new
+   name (main's folders:check, then history.ts's moveFolderStorage). Checked when the board opens and when the window
+   is focused again, which is when a folder was changed in another program. */
+let goneFolders = new Set<string>(); // folderKey of each folder that was not found on disk
+let folderCheckBusy = false, folderCheckedAt = 0;
+function checkBoardFolders(): void {
+  if (folderCheckBusy || typeof api.fs.checkFolders !== 'function') return;
+  const open = rootInfo ? folderKey(rootInfo.root) : '';
+  const names = new Map<string, string>();
+  for (const e of boardSideEntries()) if (e.folder && folderKey(e.folder) !== open && !boxWithChat(e.id)) names.set(folderKey(e.folder), e.folder);
+  if (!names.size) { if (goneFolders.size) { goneFolders = new Set(); renderBoardSide(); } return; }
+  folderCheckBusy = true;
+  folderCheckedAt = Date.now();
+  background(api.fs.checkFolders([...names.values()]).then(r => {
+    for (const [from, to] of r.moved) moveFolderStorage(from, to);
+    goneFolders = new Set(r.gone.map(folderKey));
+    if (r.moved.length) loadBoardLogs(); // the logs name the old folder: listed again under the new one
+    if (boardPageShowing()) renderBoardSide();
+  }).finally(() => { folderCheckBusy = false; }));
+}
+window.addEventListener('focus', () => { if (boardPageShowing() && Date.now() - folderCheckedAt > 3000) checkBoardFolders(); });
 // A log chat's messages as Breeze's chat shows them: the person's as typed, the agent's as Markdown.
 async function logChatHtml(e: ChatEntry): Promise<string> {
   const msgs = e.log ? await api.agent.chatLog(e.log.agent, e.log.session).catch(() => null) : null;
@@ -1231,14 +1384,74 @@ function setBoardSide(open: boolean, morph = true): void {
   $('#board').classList.toggle('side-closed', !open);
   if (morph) morphShow($('#boardSideShow'), !open); else $('#boardSideShow').classList.toggle('hidden', open);
   $('#boardSide').inert = !open;
+  if (morph) pinWhileColumnsEase();
   requestAnimationFrame(layoutBoard);
 }
 setBoardSide(store.get<boolean>('breeze.board.side', true), false);
+
+/* ----- The chats side bar's right edge: drag to widen it, double-click for the default ----- */
+// Kept in px between 180 and 420 (remembered); it only resizes, hiding is the bar's own button. While it moves, the
+// boxes keep their content's size and settle once on release (pinSizes), as with the handles between boxes.
+const SIDE_W_KEY = 'breeze.board.sideW';
+const SIDE_MIN_W = 180, SIDE_MAX_W = 420, SIDE_DEF_W = 240; // SIDE_DEF_W: breeze.css .board-main --board-side-w
+const boardMain = $('.board-main', $('#board'));
+function paintSideWidth(w: number): void {
+  if (w) boardMain.style.setProperty('--board-side-w', `${clamp(w, SIDE_MIN_W, SIDE_MAX_W)}px`);
+  else boardMain.style.removeProperty('--board-side-w');
+}
+paintSideWidth(store.get<number>(SIDE_W_KEY, 0));
+const sideSash = document.createElement('div');
+sideSash.className = 'board-side-sash';
+sideSash.setAttribute('role', 'separator');
+sideSash.setAttribute('aria-orientation', 'vertical');
+sideSash.setAttribute('aria-label', 'Resize the chats side bar');
+$('#boardSide').append(sideSash);
+// The columns ease to a new width (.board-main's transition, on a double-click or the bar hidden or shown): the boxes
+// keep their content's size until they land, or every chat is laid out again on each frame of it. A second ease
+// before the first lands lets go of the first.
+let columnsEaseEnd: (() => void) | null = null;
+function pinWhileColumnsEase(): void {
+  columnsEaseEnd?.();
+  const unpin = pinSizes($$<HTMLElement>('.board-box-body', boardGrid));
+  const onEnd = (e: TransitionEvent) => { if (e.target === boardMain && e.propertyName === 'grid-template-columns') end(); };
+  const end = () => {
+    if (columnsEaseEnd !== end) return;
+    columnsEaseEnd = null;
+    boardMain.removeEventListener('transitionend', onEnd);
+    clearTimeout(timer);
+    unpin();
+  };
+  columnsEaseEnd = end;
+  boardMain.addEventListener('transitionend', onEnd);
+  const timer = setTimeout(end, 450); // no ease at all (already that width, or reduced motion): let go anyway
+}
+sideSash.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  const start = e.clientX;
+  const from = parseFloat(getComputedStyle(boardMain).getPropertyValue('--board-side-w')) || SIDE_DEF_W;
+  let w = from;
+  columnsEaseEnd?.();
+  const unpin = pinSizes($$<HTMLElement>('.board-box-body', boardGrid));
+  boardMain.classList.add('side-resizing'); // no column easing while it follows the pointer
+  dragHandle(sideSash, e, 'x', ev => {
+    w = Math.round(clamp(from + ev.clientX - start, SIDE_MIN_W, SIDE_MAX_W));
+    paintSideWidth(w);
+  }, () => {
+    unpin();
+    boardMain.classList.remove('side-resizing');
+    store.set(SIDE_W_KEY, w);
+  });
+});
+sideSash.addEventListener('dblclick', () => {
+  pinWhileColumnsEase();
+  store.set(SIDE_W_KEY, 0);
+  paintSideWidth(0);
+});
 function renderBoardSide(): void {
   const list = $('#boardSideList');
   if (list.querySelector('.rename-input')) return; // a chat is being renamed: redrawn once that is done
   const q = boardSideQuery.toLowerCase();
-  const entries = boardSideEntries().filter(e => !q || `${e.title}\n${folderName(e.folder)}`.toLowerCase().includes(q));
+  const entries = boardSideEntries().filter(e => (!e.folder || !goneFolders.has(folderKey(e.folder)) || folderKey(e.folder) === (rootInfo ? folderKey(rootInfo.root) : '') || !!boxWithChat(e.id)) && (!q || `${e.title}\n${folderName(e.folder)}`.toLowerCase().includes(q)));
   // This folder first, then the rest in the order of their newest chat; each newest first.
   const pins = pinnedChats();
   const groups = new Map<string, ChatEntry[]>([[PINNED_GROUP, []]]);
@@ -1269,7 +1482,13 @@ function renderBoardSide(): void {
 }
 // The chats list redrawn as a morph: rows that stay slide to their new place and new ones grow in (flip); the open
 // chat's highlight grows on its row and fades off the last one, as hovering does; a folder's chevron turns.
+let sideListHtml = ''; // what the list was last drawn from: the same again (logs re-read, nothing new) is left alone
 function morphSideList(list: HTMLElement, html: string): void {
+  if (html === sideListHtml && list.childElementCount) return;
+  sideListHtml = html;
+  // The board still swapping in (laid out unseen, screen-prep in swapScreen): it just appears, without measuring
+  // every row before and after for a morph no one sees.
+  if ($('#board').classList.contains('screen-prep')) { list.innerHTML = html; return; }
   const rows = () => $$<HTMLElement>('[data-chat], [data-folder], .box-side-empty', list);
   const key = (el: HTMLElement) => el.dataset.chat ?? (el.dataset.folder !== undefined ? `folder:${el.dataset.folder}` : 'empty');
   const on = new Set($$<HTMLElement>('.box-side-chat.on', list).map(key));
@@ -1359,6 +1578,52 @@ function deleteBoardChat(id: string): void {
   renderBoardSide();
   toast('Chat deleted');
 }
+// Every saved chat list (this folder's, each other folder's, Space's).
+function historyKeys(): string[] {
+  const out: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith('breeze.history:')) out.push(k); }
+  } catch { /* none */ }
+  return out;
+}
+// The ids of every chat filed under `folder` ('' is "Earlier chats"): the ones the list shows, and the rest of that
+// folder's own saved list, which isn't shown while another folder is open.
+function folderChatIds(folder: string): Set<string> {
+  const ids = new Set(boardSideEntries().filter(e => (e.folder ?? '') === folder).map(e => e.id));
+  if (!folder) return ids;
+  const k = folderKey(folder);
+  for (const key of historyKeys()) {
+    const own = folderKey(key.slice('breeze.history:'.length)) === k;
+    for (const e of store.get<ChatEntry[]>(key, [])) if (own || (e.folder && folderKey(e.folder) === k)) ids.add(e.id);
+  }
+  return ids;
+}
+function confirmDeleteFolderChats(folder: string): void {
+  const n = folderChatIds(folder).size;
+  if (!n) { toast('No chats to delete'); return; }
+  openModal(`<h3>Delete ${plural(n, 'chat')} from ${esc(folderName(folder) || 'Earlier chats')}?</h3>
+    <p class="sub">Pinned ones too. The folder's files are not touched. Claude Code's and Codex's own logs stay as they are, only hidden here.</p>
+    <div class="row end"><button class="btn" data-close>Cancel</button><button class="btn btn-danger" id="folderChatsOk">Delete all</button></div>`, m => {
+    $('#folderChatsOk', m).onclick = () => { closeModal(); deleteFolderChats(folder); };
+  });
+}
+function deleteFolderChats(folder: string): void {
+  const ids = folderChatIds(folder);
+  if (!ids.size) return;
+  const pins = pinnedChats();
+  if (pins.some(x => ids.has(x))) store.set(PINNED_KEY, pins.filter(x => !ids.has(x)));
+  background(api.brain.forgetChats([...ids])); // what only these chats told the second brain goes with them
+  const logs = boardLogs.filter(e => ids.has(e.id)).map(e => e.id);
+  if (logs.length) store.set(LOG_HIDDEN_KEY, [...new Set([...store.get<string[]>(LOG_HIDDEN_KEY, []), ...logs])]);
+  for (const key of historyKeys()) {
+    const list = store.get<ChatEntry[]>(key, []);
+    const rest = list.filter(e => !ids.has(e.id));
+    if (rest.length !== list.length) store.set(key, rest);
+  }
+  for (const b of allBoardBoxes()) if (b.tab.historyId && ids.has(b.tab.historyId)) b.tab.historyId = undefined; // still open: filed again as a new chat if it changes
+  renderBoardSide();
+  toast(`${plural(ids.size, 'chat')} deleted`);
+}
 function closeBoardSearch(): void {
   $<HTMLInputElement>('#boardSideSearch').value = '';
   boardSideQuery = '';
@@ -1397,9 +1662,12 @@ $('#boardSideList').addEventListener('contextmenu', ev => {
   // A folder's name: its second brain, the memory its agents' compactions left (brain.ts).
   const folder = (ev.target as HTMLElement).closest<HTMLElement>('[data-folder]')?.dataset.folder;
   if (folder !== undefined) {
-    if (!folder || folder === PINNED_GROUP) return;
+    if (folder === PINNED_GROUP) return;
     ev.preventDefault();
-    popupMenu(ev.clientX, ev.clientY, [{ label: 'Second brain', run: () => void openSecondBrain(folder) }]);
+    popupMenu(ev.clientX, ev.clientY, [
+      ...(folder ? [{ label: 'Second brain', run: () => void openSecondBrain(folder) }] : []),
+      { label: 'Delete all chats', run: () => confirmDeleteFolderChats(folder) },
+    ]);
     return;
   }
   const id = (ev.target as HTMLElement).closest<HTMLElement>('[data-chat]')?.dataset.chat;
@@ -1430,8 +1698,9 @@ $('#boardSideList').addEventListener('dragstart', e => {
   if (!row || !e.dataTransfer) return;
   e.dataTransfer.setData('text/breeze-chat', row.dataset.chat!);
   e.dataTransfer.effectAllowed = 'copy';
-  showDragGhost(e, `<span class="nm">${esc(row.querySelector('.nm')?.textContent ?? '')}</span>`);
+  showDragGhost(e, `<span class="nm">${esc(row.querySelector('.nm')?.textContent ?? '')}</span>`, true);
   boardGrid.classList.add('dragging');
+  boxRects.clear();
   setTimeout(openDragSpot, 0); // after dragstart: changing the page during it can cancel the drag
 });
 $('#boardSideList').addEventListener('dragend', () => endBoardDrag());
@@ -1442,8 +1711,9 @@ $('#boardSideNew').addEventListener('dragstart', e => {
   if (!(selectedAgent()?.id ?? foundAgents()[0]?.id)) { e.preventDefault(); toast('No agents found. Install one from Settings.'); return; }
   e.dataTransfer.setData('text/breeze-chat', NEW_CHAT_DRAG);
   e.dataTransfer.effectAllowed = 'copy';
-  showDragGhost(e, '<span class="nm">New chat</span>');
+  showDragGhost(e, '<span class="nm">New chat</span>', true);
   boardGrid.classList.add('dragging');
+  boxRects.clear();
   setTimeout(openDragSpot, 0);
 });
 $('#boardSideNew').addEventListener('dragend', () => endBoardDrag());
@@ -1483,17 +1753,71 @@ api.agent.onEvent((runId, ev) => {
     return;
   }
   if (ev.t === 'text') box.lastText = ev.text ?? '';
+  else if (ev.t === 'move') { if (ev.path) box.moveTo = ev.path; return; }
   else if (ev.t === 'file' || ev.t === 'written') refreshOwnersSoon();
   else if (ev.t === 'relay') { if (!stopped && !echoesAnswer(relayRuns.get(runId), ev.to ?? '')) onRelay(box, ev); }
   else if (ev.t === 'done') {
     box.status = ev.ok ? 'done' : ev.stopped || stopped ? 'idle' : 'failed';
     refreshOwnersSoon();
     // After the chat's own done handler has run (tab.runId is free again).
-    setTimeout(() => { paintBox(box); nextTagged(box, stopped || !!ev.stopped); onBoxIdle(box, runId, stopped || !!ev.stopped); finishParked(box); saveBoard(); refreshBoardLimits(true); }, 0);
+    setTimeout(() => {
+      paintBox(box);
+      const moveTo = box.moveTo;
+      box.moveTo = undefined;
+      // Moving to another folder: before anything else starts in this one (a tagged agent, a relay, a queued message).
+      if (moveTo && !stopped && !ev.stopped) {
+        // A message sent meanwhile is already running here: the move waits for that reply to end.
+        if (boxBusy(box)) box.moveTo = moveTo;
+        else { moveBoxChat(box, moveTo); refreshBoardLimits(true); return; }
+      }
+      nextTagged(box, stopped || !!ev.stopped); onBoxIdle(box, runId, stopped || !!ev.stopped); finishParked(box); saveBoard(); refreshBoardLimits(true);
+    }, 0);
     return;
   }
   paintBox(box);
 });
+
+/* ----- A chat its agent moved to another folder ("create a folder in Documents and move me there") ----- */
+// Main's move_to_folder made the folder; once the reply ends the chat leaves this folder's board and history, is filed
+// under the new folder, and that folder opens on the board with the chat alone in it (its agent's session was copied
+// there by main, so the agent carries on where it was). A box left working out of sight is only filed there.
+function moveBoxChat(box: BoardBox, folder: string): void {
+  archiveChatTab(box.surface, box.tab); // its last reply
+  const fromKey = historyKey(box.surface);
+  const fromFolder = box.surface.folder ?? boardFolder ?? rootInfo?.root ?? '';
+  const id = box.tab.historyId;
+  const entry = id ? chatHistory(box.surface).find(e => e.id === id) : undefined;
+  if (!entry) { toast(`The chat couldn't be moved to ${folderName(folder)}`); return; }
+  const onScreen = boardBoxes.get(box.key) === box;
+  // Out of this folder's board (its chat is filed already, so removeBox doesn't file it again here).
+  if (box.el.classList.contains('box-max')) toggleMaxBox(null);
+  parkedBoxes.delete(box.key);
+  dropRelaysFor(box.key);
+  background(api.board.clearBox(box.key));
+  removeBox(box);
+  if (onScreen) saveBoard();
+  const savedKey = `breeze.board.${fromFolder}`;
+  const saved = store.get<BoardSaved | null>(savedKey, null);
+  if (saved?.boxes) {
+    const left = Object.fromEntries(Object.entries(saved.boxes).filter(([, b]) => b?.historyId !== id));
+    store.set(savedKey, { ...saved, boxes: left, ...(saved.order ? { order: saved.order.filter(k => k in left) } : {}) });
+  }
+  // Filed under the new folder (the exact path main opens, so its board's history finds it).
+  store.set(fromKey, store.get<ChatEntry[]>(fromKey, []).filter(e => e.id !== id));
+  const moved: ChatEntry = { ...entry, folder, at: Date.now() };
+  const toKey = `breeze.history:${folder}`;
+  store.set(toKey, [moved, ...store.get<ChatEntry[]>(toKey, []).filter(e => e.id !== id)].slice(0, HISTORY_MAX));
+  // Its Claude Code log still names the old folder: listed once, as this chat, not again under the old one.
+  const logIds = Object.entries(moved.sessions ?? {}).map(([agent, session]) => `log:${agent}:${session}`);
+  if (logIds.length) store.set(LOG_HIDDEN_KEY, [...new Set([...store.get<string[]>(LOG_HIDDEN_KEY, []), ...logIds])]);
+  renderBoardStatus();
+  if (!onScreen) { renderBoardSide(); toast(`${moved.title} moved to ${folderName(folder)}`); return; }
+  background(openRecentFolder(folder).then(() => {
+    if (!rootInfo || folderKey(rootInfo.root) !== folderKey(folder)) { renderBoardSide(); return; } // cancelled: it waits there in the side bar
+    if (!boardPageShowing()) openBoard();
+    reopenInBox(moved, undefined, undefined, true);
+  }));
+}
 
 /* ----- Saved per folder: which agent is in which box, and each box's chat ----- */
 function saveBoard(): void {

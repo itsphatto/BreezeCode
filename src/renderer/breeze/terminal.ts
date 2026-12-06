@@ -178,9 +178,10 @@ function closeTermSession(id: number, e?: MouseEvent): void {
   termSessions.splice(idx, 1);
   renderTermTabs(); // the tab starts folding away now
 
-  // The closed terminal's output fades and sinks away first, then the next one fades up in its place.
+  // The closed terminal's output fades and sinks away first, then the next one fades up in its place. Opacity and
+  // a shift only, which run off the main thread: a blur re-rasterized the whole output pane every frame.
   const shown = wasActive && pane && pane.offsetParent !== null;
-  const out = shown ? pane.animate([{ opacity: 1, transform: 'none', filter: 'blur(0)' }, { opacity: 0, transform: 'translateY(6px)', filter: 'blur(2px)' }], { duration: 170, easing: SPRING, fill: 'forwards' }) : null;
+  const out = shown ? pane.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(6px)' }], { duration: 170, easing: SPRING, fill: 'forwards' }) : null;
   let done = false;
   const finish = () => {
     if (done) return;

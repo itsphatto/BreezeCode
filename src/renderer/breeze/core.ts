@@ -33,7 +33,7 @@ interface TestFailure { name: string; error: string; file?: string; line?: numbe
 // An agent's question for the user (the 'question' event) and what its card sends back; null means skipped.
 interface AskOption { label: string; description?: string; }
 interface AskReply { picked: string[]; other: string; }
-interface AgentEvent { t: 'session' | 'approve' | 'question' | 'question-end' | 'image' | 'tests' | 'draft' | 'opening' | 'text' | 'plan' | 'tool' | 'file' | 'note' | 'error' | 'done' | 'auth' | 'auth-required' | 'crossing' | 'team-done' | 'relay' | 'written' | 'refused' | 'ctx' | 'todo' | 'subagent'; id?: string; model?: string; text?: string; kind?: string; label?: string; path?: string; hint?: string; ok?: boolean; stopped?: boolean; cost?: number; ms?: number; tokens?: number; url?: string; command?: string; agent?: string; owner?: string; blocked?: boolean; created?: boolean; written?: boolean; error?: string; teamId?: string; changed?: string[]; notes?: Record<string, Record<string, string>>; skipped?: string[]; from?: string; to?: string; diff?: string; note?: string; question?: string; options?: AskOption[]; multiSelect?: boolean; plan?: string; name?: string; caption?: string; runner?: string; passed?: number; failed?: number; skippedCount?: number; failures?: TestFailure[]; used?: number; window?: number; todos?: { text: string; status: 'pending' | 'in_progress' | 'completed' }[]; running?: boolean; }
+interface AgentEvent { t: 'session' | 'approve' | 'question' | 'question-end' | 'image' | 'tests' | 'draft' | 'opening' | 'text' | 'plan' | 'tool' | 'file' | 'note' | 'error' | 'done' | 'auth' | 'auth-required' | 'crossing' | 'team-done' | 'relay' | 'written' | 'refused' | 'ctx' | 'todo' | 'subagent' | 'move'; id?: string; model?: string; text?: string; kind?: string; label?: string; path?: string; hint?: string; ok?: boolean; stopped?: boolean; cost?: number; ms?: number; tokens?: number; url?: string; command?: string; agent?: string; owner?: string; blocked?: boolean; created?: boolean; written?: boolean; error?: string; teamId?: string; changed?: string[]; notes?: Record<string, Record<string, string>>; skipped?: string[]; from?: string; to?: string; diff?: string; note?: string; question?: string; options?: AskOption[]; multiSelect?: boolean; plan?: string; name?: string; caption?: string; runner?: string; passed?: number; failed?: number; skippedCount?: number; failures?: TestFailure[]; used?: number; window?: number; todos?: { text: string; status: 'pending' | 'in_progress' | 'completed' }[]; running?: boolean; }
 // Agent teams: one prompt, several agents building in parallel (main process: team.js).
 // Skills view (main/skills.js): a skill is a folder with a SKILL.md; `id` is that folder.
 interface AgentSkill { id: string; file: string; folder: string; name: string; description: string; agent: string; scope: 'user' | 'plugin' | 'synced' | 'builtin'; removable: boolean; plugin?: string; agents?: string[]; }
@@ -106,7 +106,8 @@ interface Diag { line: number; col: number; len: number; msg: string; sev?: numb
 type SyntaxResult = { ok: true } | (Diag & { eof?: boolean }) | null;
 // `movedFrom`: where the folder was before it was renamed or moved, since it was last opened (main's projectmove.ts).
 // solo: a file was opened on its own; root is just its folder, so the tree lists only the open files.
-interface RootInfo { root: string; name: string; solo?: boolean; movedFrom?: string[]; }
+// noFolder: the "No Folder" folder (main's noFolderDir), opened by Home's Agent Board button.
+interface RootInfo { root: string; name: string; solo?: boolean; noFolder?: boolean; movedFrom?: string[]; }
 // A folder opened from Explorer's "Open with Breeze Code", with the file that was right-clicked (project-relative).
 interface LaunchInfo extends RootInfo { open: string | null; launched: true; }
 interface SearchHit { path: string; line: number; col: number; text: string; }
@@ -226,8 +227,11 @@ interface BreezeApi {
     openLaunch(): Promise<LaunchInfo | null>;
     onLaunchRequest(cb: (dir: string) => void): () => void;
     closeFolder(): Promise<void>;
+    // Which of these folders are gone, and which were renamed (and are now where): the board's side bar follows them.
+    checkFolders(paths: string[]): Promise<{ moved: [string, string][]; gone: string[] }>;
     recent(): Promise<RecentFolder[]>;
     openRecent(dir: string): Promise<RootInfo>;
+    openNoFolder(): Promise<RootInfo>;
     forgetRecent(dir: string): Promise<void>;
     readDir(rel: string): Promise<DirEntry[]>;
     readFile(rel: string): Promise<FileRead>;

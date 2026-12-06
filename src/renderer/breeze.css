@@ -263,8 +263,9 @@
   --glass-blur: none;
   --settings-blur: none;
   --glass-line: rgba(0, 0, 0, .1);
-  /* Fibre grain: brown noise at a few percent, tiled over the big surfaces (see "paper grain" below). */
-  --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .32 0 0 0 0 .24 0 0 0 0 .13 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* No paper grain: the brown noise tinted every surface beige, so the page is exactly --bg (#ffffff) and the bars and
+     side panels exactly --bg-1 (#fafafa). The rules under "Paper grain" below still read this and now paint nothing. */
+  --paper-grain: none;
   --paper-shadow: 0 1px 2px rgba(70, 55, 30, .08), 0 14px 36px rgba(70, 55, 30, .14);
   --hover-dim: rgba(70, 55, 30, .22); /* stronger than the dark theme's: a light page needs more to show a hover */
   --ink: 38, 35, 30;
@@ -494,6 +495,12 @@ body.bd-fade::before {
 /* Home is the other way round: its page paints the base layer and its title bar painted it again on top, a darker bar
    than the editor's. (One layer there is also what settings.ts tuneGlass counts on, so Home wears the same Glass.) */
 :root[data-backdrop] .home-bar { background: transparent; }
+/* The Agent Board's title bar sits inside .board, which paints the base layer itself: the bar's own --bg on top doubled it,
+   a lighter bar than the rest of the window. */
+:root[data-backdrop] .board-bar { background: transparent; }
+/* The Agents panel's chat tab row sits on .agents, which already paints --bg-1: its own --bg-1 on top stacked two see-through
+   layers into a lighter (white, in the light theme) bar under the "Agents" title. */
+:root[data-backdrop] .agent-tabs-bar { background: transparent; }
 :root[data-backdrop="image"]::before {
   content: "";
   position: fixed;
@@ -3020,12 +3027,15 @@ body.resizing-h iframe {
   content: "";
   position: absolute;
   inset: 0;
-  transition: background .15s .1s;
+  background: radial-gradient(circle, var(--blue) 0 1px, transparent 1.2px) center / 6px 6px; /* the dotted line, as .sash-line */
+  filter: blur(.5px);
+  opacity: 0;
+  transition: opacity .15s .1s;
 }
 
 .sash:hover::after,
 .sash.active::after {
-  background: var(--blue);
+  opacity: 1;
 }
 
 .sash-v {
@@ -4030,7 +4040,9 @@ body.preview-full #winControls {
   align-items: center;
   gap: 4px;
   padding: 0 6px;
-  background: var(--bg-1);
+  /* No colour of its own: the strip is the editor's own surface (.pane paints --bg), so in every theme it is the same
+     colour as the file below it. Its own --bg-1 stacked a second see-through layer over a backdrop. */
+  background: transparent;
   border-bottom: 1px solid var(--line);
   height: 38px;
   overflow-x: auto;
@@ -4075,16 +4087,15 @@ body.preview-full #winControls {
   margin-right: 0 !important;
   border-width: 0 !important;
   opacity: 0 !important;
-  filter: blur(4px) !important;
   transform: scale(0.85) translateY(2px) !important;
   pointer-events: none !important;
   overflow: hidden !important;
+  /* No blur: a filter re-rasterizes the tab every frame of the fold, on top of the strip's own layout. */
   transition: width .27s var(--spring),
               max-width .27s var(--spring),
               padding .27s var(--spring),
               margin .27s var(--spring),
               opacity .15s ease-out,
-              filter .15s ease-out,
               transform .27s var(--spring) !important;
 }
 
@@ -4968,13 +4979,13 @@ body.preview-full #winControls {
   pointer-events: none !important;
 }
 
+/* The editor fading as its last tab closes. No blur (the name stays): blurring the whole editor every frame was the
+   costliest part of closing a tab on a slower machine. */
 .editor-blur-out {
-  filter: blur(8px) !important;
   opacity: 0 !important;
   transform: scale(0.985) translateY(3px) !important;
   pointer-events: none !important;
-  transition: filter .18s cubic-bezier(.16, 1, .3, 1),
-              opacity .18s ease-out,
+  transition: opacity .18s ease-out,
               transform .27s var(--spring) !important;
 }
 
@@ -5542,16 +5553,15 @@ body.preview-full #winControls {
   margin-right: -4px !important;
   border-width: 0 !important;
   opacity: 0 !important;
-  filter: blur(3px);
   transform: scale(0.82) translateY(2px);
   pointer-events: none !important;
+  /* No blur, as with the editor's tabs: a filter re-rasterizes the tab every frame of the fold. */
   transition: width .3s var(--spring),
               min-width .3s var(--spring),
               max-width .3s var(--spring),
               padding .3s var(--spring),
               margin .3s var(--spring),
               opacity .15s ease-out,
-              filter .15s ease-out,
               transform .3s var(--spring) !important;
 }
 
@@ -12500,15 +12510,23 @@ body.vibing .ide {
   color: var(--text-3);
 }
 
+/* Hidden, the time takes no room (nor the row's gap before it), so the title runs and fades right up to the row's
+   edge; on hover it slides in and the title's fade moves in ahead of it. */
 .box-side-chat .ago {
   flex: none;
+  max-width: 0;
+  margin-left: -10px;
+  overflow: hidden;
+  white-space: nowrap;
   font-size: 11px;
   color: var(--text-3);
   opacity: 0;
-  transition: opacity .15s ease;
+  transition: opacity .15s ease, max-width .2s ease, margin-left .2s ease;
 }
 
 .box-side-chat:hover .ago {
+  max-width: 6em;
+  margin-left: 0;
   opacity: 1;
 }
 
@@ -14069,6 +14087,13 @@ body.vibing .ide {
   animation: none;
 }
 
+/* Under the power saver (a laptop on battery) the work areas aren't captured as pieces of their own: each was a
+   snapshot to paint and a clipped box to resize every frame of the swap (the editor → board switch stuttered). They
+   cross-fade with the rest of the page instead; the title bar, activity bar and its marker still morph. */
+:root[data-power="saver"].page-morph .page-vt :is(#sidebar, #scmLeft, #dbgLeft, #boardSide, #work, #dbgCenter, #boardGrid, #agents, #dbgRight, #terminal, #dbgBottom) {
+  view-transition-name: none !important;
+}
+
 @keyframes screenSoftShift {
   from {
     transform: translateY(6px);
@@ -14699,6 +14724,14 @@ html::view-transition-new(term-panel):only-child {
 
 .drag-file-ghost.on {
   visibility: visible;
+}
+
+/* A chat dragged from the board's side bar: solid, no blur. Under a picture backdrop that list is masked (its edge fade
+   and each title's fade), and the chip blurring the masked rows again on every frame it moved made the drag stutter. */
+.drag-file-ghost.flat {
+  background: color-mix(in srgb, var(--bg-3) 94%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .drag-file-ghost .ico {
@@ -15394,13 +15427,12 @@ body.layout-animating #previewPane {
 
 .agent-tab.leaving {
   border-width: 0 !important;
-  filter: blur(4px) !important;
+  /* No blur, as with the editor's tabs: a filter re-rasterizes the tab every frame of the fold. */
   transition: width .27s var(--spring),
               max-width .27s var(--spring),
               padding .27s var(--spring),
               margin .27s var(--spring),
               opacity .15s ease-out,
-              filter .15s ease-out,
               transform .27s var(--spring) !important;
   min-width: 0 !important;
   max-width: 0 !important;
@@ -16387,15 +16419,18 @@ body.layout-animating #previewPane {
     display: none;
   }
 
-  /* Under Glass or a picture the side lists sit on see-through panels, where a layer's blurred copy is laid over the
-     original rather than in its place: the panel's colour stacked into a dark band with the sharp rows ghosting through.
-     There the layers go and the rows fade out at the edge instead. */
-  :root[data-backdrop] :is(#tree, #searchResults, #skillList, #scm, .box-side-list)::before,
-  :root[data-backdrop] :is(#tree, #searchResults, #skillList, #scm, .box-side-list)::after {
+  /* The Explorer and the Agent Board chat list never blur at their edges: the rows fade out under a mask instead. (Under
+     Glass or a picture the other side lists do the same: there a layer's blurred copy is laid over the original rather
+     than in its place, the panel's colour stacking into a dark band with the sharp rows ghosting through.) */
+  :is(#tree, .box-side-list)::before,
+  :is(#tree, .box-side-list)::after,
+  :root[data-backdrop] :is(#searchResults, #skillList, #scm)::before,
+  :root[data-backdrop] :is(#searchResults, #skillList, #scm)::after {
     display: none;
   }
 
-  :root[data-backdrop] :is(#tree, #searchResults, #skillList, #scm, .box-side-list) {
+  :is(#tree, .box-side-list),
+  :root[data-backdrop] :is(#searchResults, #skillList, #scm) {
     mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bot)), transparent);
     animation: edgeFadeTop linear both, edgeFadeBot linear both;
     animation-timeline: scroll(self), scroll(self);
@@ -21748,6 +21783,7 @@ html::view-transition-new(scm-side) {
 /* ----- The chats side bar (New chat, Search, chats by folder): a rounded panel with the shared soft edge.
    Its rows are .box-side-*; a chat can be dragged onto a box (board.ts). ----- */
 .board-side {
+  position: relative; /* its resize handle (.board-side-sash) sits on its right edge */
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -21764,6 +21800,38 @@ html::view-transition-new(scm-side) {
 
 .board-side > * {
   min-width: calc(var(--board-side-w) - 20px);
+}
+
+/* The side bar's right edge (board.ts sideSash): 6px to grab in its padding, lit blue like the box handles. */
+.board-side > .board-side-sash {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 6px;
+  min-width: 0;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.board-side-sash::after {
+  content: "";
+  position: absolute;
+  inset: 8px 2px;
+  background: radial-gradient(circle, var(--blue) 0 1px, transparent 1.2px) center / 6px 6px; /* the dotted line, as .sash-line */
+  filter: blur(.5px);
+  opacity: 0;
+  transition: opacity .15s .1s;
+}
+
+.board-side-sash:hover::after,
+.board-side-sash.active::after {
+  opacity: 1;
+}
+
+.board-main.side-resizing {
+  transition: none;
 }
 
 .board.side-closed .board-side {
@@ -22135,6 +22203,11 @@ html::view-transition-new(scm-side) {
   transition: none;
 }
 
+/* The chat keeps its width while the handle moves (board.ts pinSizes): the column cuts it off rather than spilling. */
+.board-box.live-resizing .board-box-main {
+  overflow: hidden;
+}
+
 /* Over the panel's left edge: 6px to grab, lit blue like the IDE's sashes. */
 .board-live-sash {
   position: relative;
@@ -22150,12 +22223,15 @@ html::view-transition-new(scm-side) {
   content: "";
   position: absolute;
   inset: 0 2px;
-  transition: background .15s .1s;
+  background: radial-gradient(circle, var(--blue) 0 1px, transparent 1.2px) center / 6px 6px; /* the dotted line, as .sash-line */
+  filter: blur(.5px);
+  opacity: 0;
+  transition: opacity .15s .1s;
 }
 
 .board-live-sash:hover::after,
 .board-live-sash.active::after {
-  background: var(--blue);
+  opacity: 1;
 }
 
 .board-box:not(.live-on) .board-live-sash {
@@ -22190,8 +22266,10 @@ html::view-transition-new(scm-side) {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: 2px;
-  transition: background .15s .1s;
+  background: radial-gradient(circle, var(--blue) 0 1px, transparent 1.2px) center / 6px 6px; /* the dotted line, as .sash-line */
+  filter: blur(.5px);
+  opacity: 0;
+  transition: opacity .15s .1s;
 }
 
 .board-sash.sash-across::after { inset: 8px 2px; }
@@ -22199,7 +22277,7 @@ html::view-transition-new(scm-side) {
 
 .board-sash:hover::after,
 .board-sash.active::after {
-  background: var(--blue);
+  opacity: 1;
 }
 
 /* While a handle is dragged the cursor stays its own over the boxes, and no text gets selected. */
@@ -23312,6 +23390,14 @@ body > .board-preview.full {
   backdrop-filter: var(--glass-blur);
   border-color: var(--glass-line);
   box-shadow: 0 22px 60px rgba(0, 0, 0, .45), 0 2px 10px rgba(0, 0, 0, .22);
+}
+
+/* Translucent: the open search takes the share you chose in Settings (--bg-1 already carries --bd-a, so it tracks the
+   Glass or Picture opacity knob in every theme) and blurs what is behind it harder, so the code under it stays readable. */
+:root[data-backdrop] .cmd-center.open .cmd-box {
+  background: var(--bg-1);
+  -webkit-backdrop-filter: blur(44px) saturate(170%);
+  backdrop-filter: blur(44px) saturate(170%);
 }
 
 .cmd-head {
