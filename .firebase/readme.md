@@ -1,1 +1,0 @@
-due to friend system was removed firebase is not used now

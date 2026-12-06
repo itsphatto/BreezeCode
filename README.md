@@ -357,6 +357,7 @@ flowchart TB
 | `hands/` | A Rust mouse and keyboard helper (`src/main/hands.ts`, `deviceguard.ts`). Nothing in the app starts it yet |
 | `scripts/` | Build helpers |
 | `docs/screenshots/` | Screenshots used in this README |
+| [`research_notes/`](research_notes/README.md) | Research behind the roadmap, one folder per question, for example [unmet developer tool needs](research_notes/Unmet%20developer%20tool%20needs/README.md) |
 | `test/` | Tests |
 
 ## Team
