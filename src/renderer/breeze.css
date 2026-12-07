@@ -9453,12 +9453,20 @@ body.vibing .ide {
 .scm {
   position: relative; /* what a redraw took away shrinks where it was (playScm, git.ts) */
   padding: 0 6px 12px;
-  transition: opacity .2s;
+}
+
+/* A git action dims the rows, not the list: a fading list cuts its scroll-edge layers (its ::before/::after) off from
+   the panel behind, so the edge blur vanished for the length of a commit and snapped back after. */
+:where(.scm) > * {
+  transition: opacity .2s; /* :where: a row's own transition still wins */
 }
 
 .scm.busy {
-  opacity: .6;
   pointer-events: none;
+}
+
+.scm.busy > * {
+  opacity: .6;
 }
 
 .commit-box {
@@ -10741,6 +10749,12 @@ body.vibing .ide {
   display: block;
 }
 
+/* The IDE logo button's box (.logo-home), so the logo holds still as Home and the editor morph (.page-morph). */
+.home-bar .logo {
+  padding: 2px 4px;
+  margin-left: -4px;
+}
+
 .home-bar .project {
   position: absolute;
   left: 50%;
@@ -11209,12 +11223,14 @@ body.vibing .ide {
 .home-pets {
   position: absolute;
   inset: 0;
+  /* Over the sticky prompt bar (z-index 5), whose fade band would otherwise hide the legs of a pet standing on it. */
+  z-index: 6;
   width: 100%;
   height: 100%;
   pointer-events: none;
 }
 
-/* The board's lone new chat (boardwaves.ts): a field of ASCII dots that ripples where you click, and the pet. Both sit
+/* The board's lone new chat (boardwaves.ts): water that ripples ASCII characters where you click, and the pet. Both sit
    behind the box's content: the box isolates, so z-index -1 lands over its background and under everything else. */
 .board-box.waves-on,
 .home-layout {
@@ -11406,6 +11422,23 @@ body.vibing .ide {
   font-size: .78em;
 }
 
+/* Another agent picked: only the lit tab moves, gliding and blending into the new one (pickDashAgent). */
+:root.ad-morph::view-transition {
+  pointer-events: none;
+}
+
+:root.ad-morph::view-transition-old(root),
+:root.ad-morph::view-transition-new(root) {
+  animation: none;
+}
+
+:root.ad-morph .ad-tab.on { view-transition-name: ad-tab-on; }
+
+:root.ad-morph::view-transition-group(ad-tab-on) {
+  animation-duration: .51s;
+  animation-timing-function: var(--spring);
+}
+
 .ad-tab:focus-visible {
   outline: 2px solid var(--blue-text);
   outline-offset: 2px;
@@ -11518,6 +11551,11 @@ body.vibing .ide {
   font-size: .85em;
 }
 
+/* No facts (Codex reports none): no rule of its own, the limits' below is enough. */
+.ad-facts:empty {
+  display: none;
+}
+
 .ad-facts div {
   display: flex;
   justify-content: space-between;
@@ -11590,215 +11628,6 @@ body.vibing .ide {
   margin-top: .25em;
   padding-top: .35em !important;
   border-top: 1px solid var(--line);
-}
-
-/* Summary tab: every agent together. A big count with a bar a day (a piece per provider), each provider's share, the totals. */
-.agent-dash {
-  --ak-claude: #e07a52;
-  --ak-codex: #8d8d96;
-  --ak-n0: #5b6dff;
-  --ak-n1: #a466ff;
-  --ak-n2: #3fb68b;
-}
-
-.ad-summary {
-  display: grid;
-  gap: .9em;
-}
-
-.ad-summary.hidden {
-  display: none;
-}
-
-.ak-claude { background: var(--ak-claude); }
-.ak-codex { background: var(--ak-codex); }
-.ak-n0 { background: var(--ak-n0); }
-.ak-n1 { background: var(--ak-n1); }
-.ak-n2 { background: var(--ak-n2); }
-
-.ad-sum-label,
-.ad-tot-label {
-  margin: 0;
-  color: var(--text-2);
-  font-size: 1em;
-  font-weight: 400;
-}
-
-.ad-sum-big {
-  margin-top: .15em;
-  font-family: var(--font-display);
-  font-size: 3.2em;
-  font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -.02em;
-  color: var(--text);
-}
-
-.ad-sum-big .ad-skel {
-  width: 3.4em;
-  height: .7em;
-  border-radius: 8px;
-}
-
-.ad-sum-plot {
-  display: flex;
-  height: 14em;
-  margin-top: 1.2em;
-}
-
-.ad-sum-bars {
-  display: flex;
-  flex: 1;
-  align-items: flex-end;
-  gap: .25em;
-  min-width: 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.ad-sum-bars.anim .ad-sbar {
-  animation: ad-rise .7s var(--spring) both;
-  animation-delay: calc(var(--i, 0) * 25ms);
-}
-
-.ad-sbar {
-  display: flex;
-  flex: 1;
-  flex-direction: column-reverse;
-  height: 3px;
-  min-width: 0;
-  border-radius: 3px 3px 0 0;
-  overflow: hidden;
-  transition: height .675s var(--spring);
-}
-
-.ad-sbar i {
-  display: block;
-  flex: none;
-  transition: height .675s var(--spring);
-}
-
-.ad-sbar.zero {
-  background: linear-gradient(to top, rgba(var(--ink), .08) 3px, transparent 3px);
-}
-
-.ad-sbar:hover i {
-  filter: brightness(1.15);
-}
-
-.ad-sum-x {
-  display: flex;
-  gap: .25em;
-  margin-top: .55em;
-  color: var(--text-3);
-  font-size: .8em;
-}
-
-.ad-sum-x span {
-  flex: 1;
-  min-width: 0;
-  overflow: visible;
-  white-space: nowrap;
-  text-align: center;
-}
-
-.ad-dot {
-  display: inline-block;
-  flex: none;
-  width: .7em;
-  height: .7em;
-  border-radius: 50%;
-}
-
-.ad-sum-h {
-  margin: .6em 0 -.2em .2em;
-  color: var(--text-2);
-  font-size: .95em;
-  font-weight: 500;
-}
-
-.ad-sum-provs {
-  display: grid;
-  gap: .7em;
-}
-
-.ad-sum-provs.hidden {
-  display: none;
-}
-
-.ad-prov-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1em;
-}
-
-.ad-prov-name {
-  display: inline-flex;
-  align-items: center;
-  gap: .6em;
-  color: var(--text);
-  font-size: 1.15em;
-  font-weight: 600;
-}
-
-.ad-prov-top b {
-  color: var(--text);
-  font-size: 1.15em;
-  font-weight: 500;
-}
-
-.ad-prov-bar {
-  height: 4px;
-  margin: .7em 0;
-  border-radius: 99px;
-  background: var(--line);
-  overflow: hidden;
-}
-
-.ad-prov-bar i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  transition: width .675s var(--spring);
-}
-
-.ad-prov-sub {
-  color: var(--text-3);
-  font-size: .9em;
-}
-
-.ad-sum-totals {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1.4em 2em;
-}
-
-.ad-tot {
-  display: grid;
-  gap: .15em;
-  align-content: start;
-}
-
-.ad-tot-big {
-  color: var(--text);
-  font-family: var(--font-display);
-  font-size: 1.9em;
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -.02em;
-}
-
-.ad-tot-big .ad-skel {
-  width: 3em;
-}
-
-.ad-tot-sub {
-  color: var(--text-3);
-  font-size: .9em;
-}
-
-@media (max-width: 900px) {
-  .ad-sum-totals { grid-template-columns: 1fr; }
 }
 
 /* Usage limits: what is left, a bar of what is used, and when it resets. */
@@ -13963,16 +13792,24 @@ body.vibing .ide {
 /* The same swap as a view transition (swapScreen, setup.ts): the showing page's title bar, logo and activity bar are
    named, so they are held where they are and only morph where the two pages differ, and the work area fades out and
    in, with the Source Control page's timing. */
-:root.page-morph .page-vt > .titlebar {
+:root.page-morph .page-vt > .titlebar,
+:root.page-morph .page-vt > .home-step > .titlebar {
   view-transition-name: page-bar;
 }
 
-:root.page-morph .page-vt > .titlebar > .logo {
+:root.page-morph .page-vt > .titlebar > .logo,
+:root.page-morph .page-vt > .home-step > .titlebar > .logo {
   view-transition-name: page-logo;
 }
 
-:root.page-morph .page-vt > :is(.main, .board-main, .dbg-main) > .activity {
+:root.page-morph .page-vt > :is(.main, .board-main, .dbg-main) > .activity,
+:root.page-morph .page-vt .home-shell > .activity {
   view-transition-name: page-rail;
+}
+
+/* Home's one panel springs into the editor's centre (and back); the side bar and agents panel fade in around it. */
+:root.page-morph .page-vt .home-main {
+  view-transition-name: page-center;
 }
 
 /* The search pill sits elsewhere in each page's bar (the board's has no menus or layout buttons beside it), so it is a
@@ -14090,7 +13927,7 @@ body.vibing .ide {
 /* Under the power saver (a laptop on battery) the work areas aren't captured as pieces of their own: each was a
    snapshot to paint and a clipped box to resize every frame of the swap (the editor → board switch stuttered). They
    cross-fade with the rest of the page instead; the title bar, activity bar and its marker still morph. */
-:root[data-power="saver"].page-morph .page-vt :is(#sidebar, #scmLeft, #dbgLeft, #boardSide, #work, #dbgCenter, #boardGrid, #agents, #dbgRight, #terminal, #dbgBottom) {
+:root[data-power="saver"].page-morph .page-vt :is(#sidebar, #scmLeft, #dbgLeft, #boardSide, #work, #dbgCenter, #boardGrid, #agents, #dbgRight, #terminal, #dbgBottom, .home-main) {
   view-transition-name: none !important;
 }
 
@@ -15751,6 +15588,31 @@ body.layout-animating #previewPane {
 /* Dark themes: Settings is more see-through than other dialogs; the heavier blur keeps its text readable. */
 :root:not([data-theme="light"]) .modal.settings-shell {
   --glass-strong: rgba(30, 30, 34, .6);
+}
+
+/* Under Glass (dark themes) Settings' blur only reaches the page, which there is a thin dark sheet that blurs to flat,
+   and the stacked layers left the panel ~99% solid. So while it is open the page fades back and the dim and the sheet
+   thin out: what is behind the window shows through, frosted by Windows (power.ts sets .settings-up). */
+/* Only while a dialog is up (closing Settings drops .settings-up first): otherwise a screen swap's own opacity
+   change (.screen-prep) would ease too. */
+:root[data-backdrop="glass"]:not([data-theme="light"]) body.modal-up :is(#ide, #onboard, #board, #debug) {
+  transition: opacity .3s cubic-bezier(.16, 1, .3, 1);
+}
+
+:root[data-backdrop="glass"]:not([data-theme="light"]) body.settings-up :is(#ide, #onboard, #board, #debug) {
+  opacity: .2;
+}
+
+:root[data-backdrop="glass"]:not([data-theme="light"]) .scrim:has(> .settings-shell)::before {
+  background: rgba(0, 0, 0, .2);
+}
+
+:root[data-backdrop="glass"]:not([data-theme="light"]) .modal.settings-shell {
+  --glass-strong: rgba(30, 30, 34, .45);
+}
+
+:root[data-theme="contrast"][data-backdrop="glass"] .modal.settings-shell {
+  --glass-strong: rgba(24, 24, 30, .45);
 }
 
 /* Its glass blur sits on a layer behind the content, not on the dialog. A backdrop-filter on the dialog would make it
@@ -23560,6 +23422,7 @@ body > .board-preview.full {
 }
 
 .cmd-list {
+  position: relative; /* the rows' offsetParent, for the gliding highlight (markCmdSel, palette.ts) */
   max-height: min(52vh, 460px);
   overflow-y: auto;
   overflow-x: hidden;
@@ -23578,9 +23441,38 @@ body > .board-preview.full {
 }
 
 .cmd-row {
+  position: relative; /* painted over the highlight block */
   min-height: 32px;
   gap: 8px;
   font-size: 13px;
+}
+
+/* The lit row's colour is one block behind the rows that glides to the selection on the spring, as the menus'
+   (.hover-glide); the row itself keeps only its lit text. */
+.cmd-pill {
+  position: absolute;
+  border-radius: 6px;
+  background: var(--blue-soft);
+  pointer-events: none;
+  opacity: 0;
+  scale: .94;
+  transition: opacity .16s ease, scale .33s var(--spring);
+}
+
+.cmd-pill.on {
+  opacity: 1;
+  scale: 1;
+}
+
+.cmd-pill.glide {
+  transition: opacity .16s ease, scale .33s var(--spring),
+    top .33s var(--spring), height .33s var(--spring),
+    left .33s var(--spring), width .33s var(--spring);
+}
+
+.cmd-list .cmd-row.on,
+.cmd-list .cmd-row.on:hover {
+  background: none;
 }
 
 /* Hover moves the selection itself (palette.ts), so there is only ever one lit row. */

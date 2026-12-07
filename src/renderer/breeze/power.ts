@@ -76,9 +76,11 @@ document.addEventListener('visibilitychange', decorChanged);
 const syncOverlays = (): void => {
   document.body.classList.toggle('menu-up', !!document.querySelector('#menuRoot > .menu:not(.closing)'));
   document.body.classList.toggle('modal-up', !!document.querySelector('#modalRoot > .scrim'));
+  // Settings open and not yet closing: under Glass the page fades behind it (breeze.css, .settings-up).
+  document.body.classList.toggle('settings-up', !!document.querySelector('#modalRoot > .scrim:not(.closing) > .settings-shell'));
 };
 new MutationObserver(syncOverlays).observe($('#menuRoot'), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
-new MutationObserver(syncOverlays).observe($('#modalRoot'), { childList: true });
+new MutationObserver(syncOverlays).observe($('#modalRoot'), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 syncOverlays();
 
 api.power.onChange(applyPower);

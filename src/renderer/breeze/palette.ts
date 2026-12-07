@@ -313,12 +313,22 @@ function fitCmdBody(): void {
 }
 
 function markCmdSel(): void {
-  const input = cmdPart<HTMLInputElement>('cmd-in');
-  $$<HTMLElement>('.cmd-row', cmdPart('cmd-list')).forEach(el => {
+  const input = cmdPart<HTMLInputElement>('cmd-in'), list = cmdPart('cmd-list');
+  const rows = $$<HTMLElement>('.cmd-row', list);
+  rows.forEach(el => {
     const on = Number(el.dataset.i) === cmdSel;
     el.classList.toggle('on', on);
     el.setAttribute('aria-selected', String(on));
   });
+  const row = rows.find(el => Number(el.dataset.i) === cmdSel);
+  // The lit row is one block behind the rows that glides to the selection, as in the menus (.hover-glide). A redrawn
+  // list starts a new block, which lands in place; moves after that glide.
+  let pill = list.querySelector<HTMLElement>(':scope > .cmd-pill');
+  const glide = !!pill;
+  if (!pill) { pill = document.createElement('div'); pill.className = 'cmd-pill'; pill.ariaHidden = 'true'; list.prepend(pill); }
+  pill.classList.toggle('glide', glide);
+  pill.classList.toggle('on', !!row);
+  if (row) Object.assign(pill.style, { left: `${row.offsetLeft}px`, top: `${row.offsetTop}px`, width: `${row.offsetWidth}px`, height: `${row.offsetHeight}px` });
   if (cmdRows.length) input.setAttribute('aria-activedescendant', cmdRowId(cmdSel));
   else input.removeAttribute('aria-activedescendant');
 }
