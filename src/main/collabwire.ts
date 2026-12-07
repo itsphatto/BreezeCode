@@ -2,6 +2,16 @@
 // Text frames are JSON control messages; binary frames are [u8 peer length][peer id][payload], where the payload is
 // [u8 kind][u16 path length][path utf8][Yjs message].
 import { EventEmitter } from 'node:events';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+
+// TEMPORARY debug log for the live-sync bug (2026-12-07): every relay frame and page edit, to %TEMP%\breeze-collab.log.
+export const COLLAB_LOG = path.join(os.tmpdir(), 'breeze-collab.log');
+export function clog(...parts: unknown[]): void {
+  try { fs.appendFileSync(COLLAB_LOG, `${new Date().toISOString()} ${parts.map(p => typeof p === 'string' ? p : JSON.stringify(p)).join(' ')}\n`); } catch { /* best effort */ }
+}
+const kindName = (payload: Uint8Array) => { const m = unpackPayload(payload); return m ? `${m.kind === KIND_SYNC ? 'sync' : m.kind === KIND_AWARENESS ? 'aware' : 'k' + m.kind}:${m.rel}:type${m.msg[0]}:${m.msg.length}B` : `bad:${payload.length}B`; };
 
 export const KIND_SYNC = 0;
 export const KIND_AWARENESS = 1;
@@ -82,12 +92,14 @@ export class RelayLink extends EventEmitter implements Link {
   }
 
   send(msg: object): void {
+    clog('send-text', (msg as { t?: string }).t, 'to', (msg as { to?: string }).to ?? '*', 'ready', this.ws?.readyState);
     if (this.ws?.readyState !== 1) return;
     const text = JSON.stringify(msg);
     if (text.length > MAX_MESSAGE) { this.emit('oversize', (msg as { to?: string }).to ?? '', 'text'); return; }
     this.ws.send(text);
   }
   sendBin(to: string, payload: Uint8Array): void {
+    clog('send-bin', kindName(payload), 'to', to || '*', 'ready', this.ws?.readyState);
     if (this.ws?.readyState !== 1) return;
     if (payload.length > MAX_MESSAGE) { this.emit('oversize', to, 'bin', payload); return; }
     this.ws.send(packFrame(to, payload));
@@ -111,14 +123,18 @@ export class RelayLink extends EventEmitter implements Link {
         let msg: unknown;
         try { msg = JSON.parse(ev.data); } catch { return; }
         if (!msg || typeof msg !== 'object') return;
+        clog('recv-text', (msg as { t?: string }).t, 'from', (msg as { from?: string }).from ?? '-');
         if ((msg as { t?: unknown }).t === 'welcome') { this.tries = 0; this.openedOnce = true; this.refusedSince = 0; this.emit('open'); }
         this.emit('text', msg);
         return;
       }
+      clog('recv-raw', typeof ev.data, Object.prototype.toString.call(ev.data));
       const f = unpackFrame(new Uint8Array(ev.data as ArrayBuffer));
+      clog('recv-bin', f ? `${kindName(f.payload)} from ${f.peer}` : 'unframe failed');
       if (f) this.emit('bin', f.peer, f.payload);
     };
     ws.onclose = ev => {
+      clog('socket-close', ev.code, ev.reason);
       if (this.ws !== ws) return;
       this.ws = null;
       if (this.stopped) return;
