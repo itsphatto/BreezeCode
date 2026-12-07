@@ -225,7 +225,9 @@ type CollabEvent =
   | { type: 'status'; status: CollabStatus; detail?: string }
   | { type: 'role'; role: CollabRole }
   | { type: 'tree'; entries: CollabEntry[] }
-  | { type: 'remote-edit'; rel: string; edits: TextEdit[] }
+  | { type: 'remote-edit'; rel: string; edits: TextEdit[]; ack: number }
+  | { type: 'file-gone'; rel: string }
+  | { type: 'notice'; text: string }
   | { type: 'cursors'; rel: string; list: RemoteCaret[] }
   | { type: 'invite' };
 interface BreezeApi {
@@ -309,7 +311,7 @@ interface BreezeApi {
     open(rel: string): Promise<CollabFail | { text: string }>;
     close(rel: string): Promise<void>;
     save(rel: string): Promise<void>;
-    edit(rel: string, edits: readonly TextEdit[]): Promise<void>;
+    edit(rel: string, edits: readonly TextEdit[], seen: number): Promise<void>;
     cursor(rel: string | null, anchor: number, head: number): Promise<void>;
     state(): Promise<{ mode: 'host' | 'guest' | null; participants: CollabParticipant[] | null; shared: string[] | null }>;
     pendingInvite(): Promise<string | null>;

@@ -7,7 +7,7 @@
 interface CollabState {
   mode: 'host' | 'guest' | null;
   role: CollabRole | 'host' | null;
-  readOnly: boolean;                 // a guest that may only read, or one whose host is away
+  readOnly: boolean;                 // a guest that may only read (or isn't let in yet)
   people: CollabParticipant[];
   shared: Set<string>;               // host: the shared paths
   entries: CollabEntry[];            // guest: the host's file list
@@ -20,6 +20,10 @@ let collabApplying = false;                       // applying someone else's edi
 const collabWatched = new WeakSet<CodeSurface>(); // surfaces whose caret is sent to the session
 const collabLoading = new Set<string>();          // host: files catching up with the session's text (see collabAdopt)
 const collabCarets = new Map<string, RemoteCaret[]>();
+// Per shared file, the page's side of the stream to main (collabcore.ts EditChannel): typing that crosses someone
+// else's edit on its way is shifted, not misplaced.
+const collabChannels = new Map<string, EditChannel>();
+const collabChannel = (rel: string) => { let c = collabChannels.get(rel); if (!c) { c = new EditChannel(false); collabChannels.set(rel, c); } return c; };
 
 const collabRelFor = (b: EditorBuffer): string | null =>
   collab.mode === 'guest' ? collabRelOf(b.path) : collab.mode === 'host' && collab.shared.has(b.path) ? b.path : null;
@@ -31,12 +35,14 @@ function collabSync(b: EditorBuffer, before: string, after: string, edits: reado
   if (collabApplying || !collab.mode || b.kind !== 'text') return;
   const rel = collabRelFor(b);
   if (!rel || before === after || collabLoading.has(rel)) return;
-  void api.collab.edit(rel, edits ? [...edits] : [textEdit(before, after)]);
+  // A guest who may only read changed the text anyway (a command, Format, Replace All): put the session's text back.
+  if (collab.mode === 'guest' && collab.readOnly) { void collabResync(b, rel); return; }
+  const es = edits ? [...edits] : [textEdit(before, after)];
+  void api.collab.edit(rel, es, collabChannel(rel).send(es));
   // Others' carets after this edit, until the session sends fresh ones.
-  const list = collabCarets.get(rel);
-  if (list && b.ta) {
-    const es = edits ?? [textEdit(before, after)];
-    const moved = list.map(c => ({ ...c, anchor: shiftOffset(c.anchor, es, true), head: shiftOffset(c.head, es, true) }));
+  const carets = collabCarets.get(rel);
+  if (carets && b.ta) {
+    const moved = carets.map(c => ({ ...c, anchor: shiftOffset(c.anchor, es, true), head: shiftOffset(c.head, es, true) }));
     collabCarets.set(rel, moved);
     b.ta.setRemoteCarets(moved);
   }
@@ -92,18 +98,26 @@ function collabWatch(b: EditorBuffer): void {
     if (collab.mode === 'guest' && collabRelOf(b.path) && collab.readOnly) { e.preventDefault(); toast(collabReadOnlyWhy()); }
   });
 }
-const collabReadOnlyWhy = () => collab.role === 'read' ? 'You can only read in this session' : 'The host is away: editing is paused';
+const collabReadOnlyWhy = () => 'You can only read in this session';
+
+// Brings a buffer to the session's text and starts its stream to main afresh. Others' edits that arrive meanwhile
+// are already in that text, so they're skipped (and so is typing in that moment, which the session's text replaces).
+async function collabResync(b: EditorBuffer, rel: string): Promise<void> {
+  if (collabLoading.has(rel)) return;
+  collabLoading.add(rel);
+  try {
+    const text = await api.collab.docText(rel);
+    collabChannels.set(rel, new EditChannel(false));
+    if (text != null && text !== b.text) collabApplyRemote(b, [textEdit(b.text, text)]);
+  } finally { collabLoading.delete(rel); }
+}
 
 // Host: a shared file opened (or open) while sharing catches up with the session's text, which may hold others' edits
-// the disk doesn't have yet. Their edits that arrive meanwhile are already in that text, so they're skipped.
+// the disk doesn't have yet.
 async function collabAdopt(b: EditorBuffer): Promise<void> {
   if (collab.mode !== 'host' || b.kind !== 'text' || !collab.shared.has(b.path)) return;
   collabWatch(b);
-  collabLoading.add(b.path);
-  try {
-    const text = await api.collab.docText(b.path);
-    if (text != null && text !== b.text) collabApplyRemote(b, [textEdit(b.text, text)]);
-  } finally { collabLoading.delete(b.path); }
+  await collabResync(b, b.path);
 }
 collabLoadHook = collabAdopt;
 
@@ -188,6 +202,7 @@ async function collabOpen(rel: string): Promise<void> {
       buffers.set(path, b);
       collabWatch(b);
       scheduleLint(b, 0);
+      await collabResync(b, rel); // edits made while the tab was being built
     }
   }
   openFile(path);
@@ -209,6 +224,7 @@ function collabReset(): void {
   if (guestTabs.length) closeTabs(guestTabs.map(b => b.path));
   for (const b of buffers.values()) b.ta?.setRemoteCarets([]);
   collabCarets.clear();
+  collabChannels.clear();
   collabLoading.clear();
   document.getElementById('collabAsks')?.remove();
   Object.assign(collab, { mode: null, role: null, readOnly: false, people: [], shared: new Set(), entries: [], link: '', httpsLink: '' });
@@ -291,9 +307,17 @@ function collabEvent(ev: CollabEvent): void {
     case 'remote-edit': {
       if (collabLoading.has(ev.rel)) return;
       const b = collabBufferFor(ev.rel);
-      if (b?.kind === 'text') collabApplyRemote(b, ev.edits);
+      if (b?.kind === 'text') collabApplyRemote(b, collabChannel(ev.rel).receive(ev.edits, ev.ack));
       return;
     }
+    case 'file-gone': {
+      const b = collabBufferFor(ev.rel);
+      toast(`${baseName(ev.rel)} grew too big to share, so it closed`);
+      if (b) { b.saved = b.text; closeTabs([b.path]); }
+      collabChannels.delete(ev.rel);
+      return;
+    }
+    case 'notice': toast(ev.text); return;
     case 'cursors': {
       collabCarets.set(ev.rel, ev.list);
       collabBufferFor(ev.rel)?.ta?.setRemoteCarets(ev.list);
@@ -308,8 +332,8 @@ function collabOnStatus(status: CollabStatus, detail?: string): void {
   switch (status) {
     case 'joined': return;
     case 'waiting': collabStatus(); return;
-    case 'host-gone': collab.readOnly = true; toast('The host disconnected. Editing is paused'); return;
-    case 'host-back': collab.readOnly = collab.role === 'read'; toast('The host is back'); return;
+    case 'host-gone': toast('The host disconnected. Your edits will reach them when they\'re back'); return;
+    case 'host-back': toast('The host is back'); return;
     case 'denied': toast('The host didn\'t let you in'); break;
     case 'kicked': toast('The host removed you from the session'); break;
     case 'ended': toast('The session ended'); break;
@@ -327,7 +351,7 @@ api.collab.onBufferRequest(({ id, rel }) => {
 });
 api.collab.onSaveRequest(({ id, rel }) => {
   const b = buffers.get(rel);
-  if (b?.kind !== 'text') { void api.collab.reply(id, false); return; }
+  if (b?.kind !== 'text') { void api.collab.reply(id, 'not-open'); return; }
   void saveFile(rel).then(ok => api.collab.reply(id, ok), () => api.collab.reply(id, false));
 });
 // Started from a breeze://join/ link.

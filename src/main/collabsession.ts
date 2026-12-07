@@ -20,6 +20,8 @@ export type GuestStatus = 'waiting' | 'joined' | 'denied' | 'kicked' | 'host-gon
 // One color per person, in join order (the host takes the first).
 export const PALETTE = ['#3b82f6', '#f97316', '#22c55e', '#ec4899', '#a855f7', '#eab308', '#14b8a6', '#ef4444'];
 const OPEN_TIMEOUT_MS = 15000;
+// The file list goes in parts, so a big project stays under the relay's message size.
+const TREE_PART = 2000;
 
 const userKey = (u: User) => `${u.provider}:${u.login}`;
 const b64 = (u: Uint8Array) => Buffer.from(u).toString('base64');
@@ -121,6 +123,8 @@ export class HostSession extends Side {
   private readonly guests = new Map<string, Guest>();
   private readonly approved = new Map<string, Role>();    // by account, so a guest who reconnects is let back in
   private readonly kicked = new Set<string>();
+  private readonly asked = new Set<string>();             // waiting peers the host has been asked about once
+  private readonly tooBig = new Set<string>();            // files whose text grew past what the relay carries
   private readonly docs = new Map<string, HostDoc>();
   private readonly loading = new Map<string, Promise<HostDoc | null>>();
   private readonly clientPeer = new Map<number, string>();
@@ -135,11 +139,15 @@ export class HostSession extends Side {
     this.link.on('text', (m: Record<string, unknown>) => this.onText(m));
     this.link.on('bin', (from: string, payload: Uint8Array) => this.onBin(from, payload));
     this.link.on('closed', (c: unknown) => { this.ended = true; this.awareness.destroy(); this.emit('closed', c); });
+    this.link.on('oversize', (_to: string, kind: string, payload?: Uint8Array) => {
+      const m = kind === 'bin' && payload ? unpackPayload(payload) : null;
+      if (m && m.kind === KIND_SYNC && m.rel) this.dropTooBig(m.rel);
+    });
     this.awareness.on('update', ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
-      const changed = [...added, ...updated, ...removed];
-      const msg = this.awarenessUpdate(changed);
-      for (const peer of this.guests.keys()) if (peer !== origin) this.link.sendBin(peer, msg);
+      // One frame for every admitted guest (the relay copies it); a guest's own state coming back is ignored by Yjs.
+      if (this.guests.size) this.link.sendBin('', this.awarenessUpdate([...added, ...updated, ...removed]));
       this.emitCursors();
+      void origin;
     });
   }
 
@@ -154,11 +162,16 @@ export class HostSession extends Side {
     const user = this.pending.get(peer);
     if (!user) return;
     this.pending.delete(peer);
-    if (!role) { this.link.send({ t: 'deny', to: peer }); return; }
+    this.asked.delete(peer);
+    if (!role) { this.link.send({ t: 'deny', to: peer }); this.link.send({ t: 'evict', to: peer }); return; }
     this.guests.set(peer, { user, role, color: PALETTE[this.colors++ % PALETTE.length] });
     this.approved.set(userKey(user), role);
+    this.link.send({ t: 'admit', to: peer });
     this.link.send({ t: 'accept', to: peer, role });
-    this.link.send({ t: 'tree', to: peer, entries: this.opts.list });
+    const list = this.opts.list;
+    for (let i = 0; i < list.length || i === 0; i += TREE_PART) {
+      this.link.send({ t: 'tree', to: peer, entries: list.slice(i, i + TREE_PART), done: i + TREE_PART >= list.length });
+    }
     this.peopleChanged();
     const all = [...this.awareness.getStates().keys()];
     if (all.length) this.link.sendBin(peer, this.awarenessUpdate(all));
@@ -170,6 +183,7 @@ export class HostSession extends Side {
     this.kicked.add(userKey(g.user));
     this.approved.delete(userKey(g.user));
     this.link.send({ t: 'kick', to: peer });
+    this.link.send({ t: 'evict', to: peer });
     this.dropGuest(peer);
   }
 
@@ -198,14 +212,15 @@ export class HostSession extends Side {
         if (typeof m.peer === 'string' && m.user && typeof m.user === 'object') this.pending.set(m.peer, m.user as User);
         return;
       case 'peer-left':
-        if (typeof m.peer === 'string') { this.pending.delete(m.peer); this.dropGuest(m.peer); }
+        if (typeof m.peer === 'string') { this.pending.delete(m.peer); this.asked.delete(m.peer); this.dropGuest(m.peer); }
         return;
       case 'join-request': {
         const user = this.pending.get(from);
-        if (!user) return;
+        if (!user || this.asked.has(from)) return;
         if (this.kicked.has(userKey(user))) { this.approve(from, null); return; }
         const again = this.approved.get(userKey(user));
         if (again) { this.approve(from, again); return; }
+        this.asked.add(from);
         this.emit('join-request', { peer: from, user });
         return;
       }
@@ -223,7 +238,7 @@ export class HostSession extends Side {
 
   private async openFor(peer: string, rel: string): Promise<void> {
     const refuse = () => this.link.send({ t: 'refused', to: peer, rel });
-    if (!sharedPath(this.opts.root, rel, this.shared) || !this.entries.get(rel)?.openable) { refuse(); return; }
+    if (!sharedPath(this.opts.root, rel, this.shared) || !this.entries.get(rel)?.openable || this.tooBig.has(rel)) { refuse(); return; }
     const d = await this.docFor(rel);
     if (!d || !this.guests.has(peer)) { refuse(); return; }
     d.subs.add(peer);
@@ -243,8 +258,11 @@ export class HostSession extends Side {
         shared.seed(text);
         const d: HostDoc = { shared, subs: new Set() };
         shared.doc.on('update', (update: Uint8Array, origin: unknown) => {
-          const msg = syncMessage(rel, e => syncProtocol.writeUpdate(e, update));
-          for (const peer of d.subs) if (peer !== origin) this.link.sendBin(peer, msg);
+          if (!d.subs.size || this.tooBig.has(rel)) return;
+          // One frame for every guest (the relay copies it): guests without this file open ignore it, and the
+          // guest it came from already has it (Yjs skips what it holds).
+          this.link.sendBin('', syncMessage(rel, e => syncProtocol.writeUpdate(e, update)));
+          void origin;
         });
         shared.onRemote(edits => { this.emit('remote-edit', { rel, edits }); this.emitCursors(); });
         this.docs.set(rel, d);
@@ -262,7 +280,8 @@ export class HostSession extends Side {
     if (m.kind === KIND_AWARENESS) {
       const entries = awarenessEntries(m.msg);
       // A guest may only speak for itself.
-      if (!entries || entries.some(e => e.state && e.state.peer !== from)) return;
+      const theirs = (c: number) => { const p = this.clientPeer.get(c); return p === undefined || p === from; };
+      if (!entries || entries.some(e => (e.state && e.state.peer !== from) || !theirs(e.client))) return;
       for (const e of entries) this.clientPeer.set(e.client, from);
       awarenessProtocol.applyAwarenessUpdate(this.awareness, m.msg, from);
       return;
@@ -283,6 +302,15 @@ export class HostSession extends Side {
         else if (type === syncProtocol.messageYjsUpdate) syncProtocol.readUpdate(dec, d.shared.doc, from);
       }
     } catch { /* a malformed message changes nothing */ }
+  }
+
+  // A file whose text no longer fits in one relay message: guests who have it open are told, and it can't be reopened.
+  private dropTooBig(rel: string): void {
+    const d = this.docs.get(rel);
+    if (!d || this.tooBig.has(rel)) return;
+    this.tooBig.add(rel);
+    for (const peer of d.subs) this.link.send({ t: 'too-big', to: peer, rel });
+    d.subs.clear();
   }
 
   private dropGuest(peer: string): void {
@@ -314,6 +342,7 @@ export class GuestSession extends Side {
   private host = '';
   private role: Role | null = null;
   private readonly docs = new Map<string, GuestDoc>();
+  private treeParts: SharedEntry[] = [];
   private status: GuestStatus = 'waiting';
   private done = false;
 
@@ -362,8 +391,12 @@ export class GuestSession extends Side {
     if (this.awareness.getLocalState()?.rel === rel) this.localCursor(null);
   }
 
+  /** The file's text as this side holds it, or null when it isn't open. */
+  docText(rel: string): string | null { const d = this.docs.get(rel); return d?.ready ? d.shared.text : null; }
+
+  // An editing guest's changes go into the document even while the host is away; they reach it on reconnect.
   localEdit(rel: string, edits: TextEdit[]): void {
-    if (this.role !== 'edit' || this.status === 'host-gone') return;
+    if (this.role !== 'edit') return;
     const d = this.docs.get(rel);
     if (d?.ready) d.shared.applyLocal(edits);
   }
@@ -383,7 +416,9 @@ export class GuestSession extends Side {
   private onText(m: Record<string, unknown>): void {
     switch (m.t) {
       case 'welcome':
+        // A new connection (first, or after a drop): the host answers from whatever id it has now.
         this.me = String(m.peer);
+        this.host = '';
         this.link.send({ t: 'join-request' });
         this.setStatus('waiting');
         return;
@@ -396,8 +431,9 @@ export class GuestSession extends Side {
         this.resync();
         return;
     }
+    // Only the host can message a guest (the relay sees to it), so whoever writes is the host.
     const from = typeof m.from === 'string' ? m.from : '';
-    if (this.host && from !== this.host) return;
+    if (from) this.host = from;
     switch (m.t) {
       case 'accept': {
         this.host = from;
@@ -411,7 +447,18 @@ export class GuestSession extends Side {
       case 'deny': this.finish('denied'); return;
       case 'kick': this.finish('kicked'); return;
       case 'ended': this.finish('ended'); return;
-      case 'tree': if (Array.isArray(m.entries)) this.emit('tree', m.entries as SharedEntry[]); return;
+      case 'tree':
+        if (!Array.isArray(m.entries)) return;
+        this.treeParts.push(...(m.entries as SharedEntry[]));
+        if (m.done !== false) { this.emit('tree', this.treeParts); this.treeParts = []; }
+        return;
+      case 'too-big': {
+        const rel = String(m.rel);
+        if (!this.docs.has(rel)) return;
+        this.close(rel);
+        this.emit('file-gone', rel);
+        return;
+      }
       case 'participants':
         if (Array.isArray(m.list)) { this.people = m.list as Participant[]; this.emit('participants', this.people); this.emitCursors(); }
         return;
@@ -426,7 +473,8 @@ export class GuestSession extends Side {
   }
 
   private onBin(from: string, payload: Uint8Array): void {
-    if (!this.host || from !== this.host) return;
+    if (!this.role) return;
+    this.host = from;
     const m = unpackPayload(payload);
     if (!m) return;
     if (m.kind === KIND_AWARENESS) { awarenessProtocol.applyAwarenessUpdate(this.awareness, m.msg, 'remote'); return; }

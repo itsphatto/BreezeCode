@@ -10,8 +10,13 @@ export const KIND_AWARENESS = 1;
 export const CLOSE_ENDED = 4000;
 export const CLOSE_SIGNIN = 4001;
 export const CLOSE_REFUSED = 4002;
-const FINAL = new Set([CLOSE_ENDED, CLOSE_SIGNIN, CLOSE_REFUSED, 1008, 1009]);
+export const CLOSE_REMOVED = 4003;
+const FINAL = new Set([CLOSE_ENDED, CLOSE_SIGNIN, CLOSE_REMOVED, 1008, 1009]);
 const BACKOFF_MS = [500, 1000, 2000, 4000, 8000];
+// The relay's frame cap is 1 MiB; anything bigger is dropped here (and reported) rather than closing the socket.
+export const MAX_MESSAGE = (1 << 20) - 1024;
+// A refused reconnect (the host is away, or the old connection hasn't timed out) is retried this long.
+const REFUSED_RETRY_MS = 90_000;
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -46,7 +51,8 @@ export function unpackPayload(data: Uint8Array): { kind: number; rel: string; ms
 }
 
 /** What a session needs from the relay connection (tests pass a fake). Events: 'open', 'text' (msg),
- *  'bin' (from, payload), 'down' (lost, will retry), 'closed' ({ code, reason }: gone for good). */
+ *  'bin' (from, payload), 'down' (lost, will retry), 'closed' ({ code, reason }: gone for good),
+ *  'oversize' (to, kind): a message too big for the relay was dropped. */
 export interface Link extends EventEmitter {
   send(msg: object): void;
   sendBin(to: string, payload: Uint8Array): void;
@@ -62,19 +68,29 @@ export class RelayLink extends EventEmitter implements Link {
   private tries = 0;
   private stopped = false;
   private timer: NodeJS.Timeout | null = null;
+  private readonly hello: object;
+  private openedOnce = false;
+  private refusedSince = 0;
 
-  constructor(url: string, socketFactory: SocketFactory = u => new WebSocket(u)) {
+  /** hello is the first message on every connection: the sign-in the relay checks (kept out of the URL). */
+  constructor(url: string, hello: object, socketFactory: SocketFactory = u => new WebSocket(u)) {
     super();
     this.url = url;
+    this.hello = hello;
     this.make = socketFactory;
     this.connect();
   }
 
   send(msg: object): void {
-    if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(msg));
+    if (this.ws?.readyState !== 1) return;
+    const text = JSON.stringify(msg);
+    if (text.length > MAX_MESSAGE) { this.emit('oversize', (msg as { to?: string }).to ?? '', 'text'); return; }
+    this.ws.send(text);
   }
   sendBin(to: string, payload: Uint8Array): void {
-    if (this.ws?.readyState === 1) this.ws.send(packFrame(to, payload));
+    if (this.ws?.readyState !== 1) return;
+    if (payload.length > MAX_MESSAGE) { this.emit('oversize', to, 'bin', payload); return; }
+    this.ws.send(packFrame(to, payload));
   }
   close(): void {
     this.stopped = true;
@@ -89,12 +105,14 @@ export class RelayLink extends EventEmitter implements Link {
     try { ws = this.make(this.url); } catch { this.retry(); return; }
     ws.binaryType = 'arraybuffer';
     this.ws = ws;
-    ws.onopen = () => { this.tries = 0; this.emit('open'); };
+    ws.onopen = () => { ws.send(JSON.stringify(this.hello)); };
     ws.onmessage = ev => {
       if (typeof ev.data === 'string') {
         let msg: unknown;
         try { msg = JSON.parse(ev.data); } catch { return; }
-        if (msg && typeof msg === 'object') this.emit('text', msg);
+        if (!msg || typeof msg !== 'object') return;
+        if ((msg as { t?: unknown }).t === 'welcome') { this.tries = 0; this.openedOnce = true; this.refusedSince = 0; this.emit('open'); }
+        this.emit('text', msg);
         return;
       }
       const f = unpackFrame(new Uint8Array(ev.data as ArrayBuffer));
@@ -104,7 +122,11 @@ export class RelayLink extends EventEmitter implements Link {
       if (this.ws !== ws) return;
       this.ws = null;
       if (this.stopped) return;
-      if (FINAL.has(ev.code)) { this.stopped = true; this.emit('closed', { code: ev.code, reason: ev.reason }); return; }
+      // Refused after having been in: the host is away or our old connection is still there. Try again for a while.
+      const refusedLater = ev.code === CLOSE_REFUSED && this.openedOnce;
+      if (refusedLater && !this.refusedSince) this.refusedSince = Date.now();
+      const giveUp = FINAL.has(ev.code) || (ev.code === CLOSE_REFUSED && (!refusedLater || Date.now() - this.refusedSince > REFUSED_RETRY_MS));
+      if (giveUp) { this.stopped = true; this.emit('closed', { code: ev.code, reason: ev.reason }); return; }
       this.emit('down');
       this.retry();
     };

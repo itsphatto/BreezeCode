@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Y = require('yjs');
-const { SharedText, deltaToEdits } = require('../src/main/collabdoc.js');
+const { SharedText, deltaToEdits, EditChannel } = require('../src/main/collabdoc.js');
 
 const applyEdits = (t, edits) => { for (let i = edits.length - 1; i >= 0; i--) { const e = edits[i]; t = t.slice(0, e.start) + e.text + t.slice(e.end); } return t; };
 const sync = (a, b) => {
@@ -72,4 +72,23 @@ test('cursor survives remote insert before it', () => {
 test('deltaToEdits joins delete and insert at one spot', () => {
   assert.deepEqual(deltaToEdits([{ retain: 2 }, { delete: 3 }, { insert: 'z' }, { retain: 1 }, { insert: 'q' }]),
     [{ start: 2, end: 5, text: 'z' }, { start: 6, end: 6, text: 'q' }]);
+});
+
+// Main's EditChannel (first = true) against the page's (first = false): crossing edits end the same on both sides.
+test('page and main stay the same when their edits cross', () => {
+  const cases = [
+    [[{ start: 5, end: 5, text: 'a' }], [{ start: 3, end: 3, text: 'b' }]],
+    [[{ start: 3, end: 3, text: 'P' }], [{ start: 3, end: 3, text: 'M' }]],
+    [[{ start: 2, end: 6, text: '' }], [{ start: 4, end: 4, text: 'x' }]],
+    [[{ start: 0, end: 10, text: 'all' }], [{ start: 9, end: 10, text: 'Z' }]],
+    [[{ start: 0, end: 5, text: 'Q' }], [{ start: 0, end: 10, text: 'all' }]],
+  ];
+  for (const [pageEdits, mainEdits] of cases) {
+    const page = new EditChannel(false), main = new EditChannel(true);
+    let p = applyEdits('0123456789', pageEdits), m = applyEdits('0123456789', mainEdits);
+    const seen = page.send(pageEdits), ack = main.send(mainEdits);
+    m = applyEdits(m, main.receive(pageEdits, seen));
+    p = applyEdits(p, page.receive(mainEdits, ack));
+    assert.equal(p, m, JSON.stringify({ pageEdits, mainEdits }));
+  }
 });

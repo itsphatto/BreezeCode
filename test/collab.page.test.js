@@ -7,6 +7,8 @@ const vm = require('node:vm');
 const { stripTypeScriptTypes } = require('node:module');
 const src = f => stripTypeScriptTypes(fs.readFileSync(require.resolve('../src/renderer/' + f), 'utf8'));
 const tick = () => new Promise(r => setImmediate(r));
+// Values made inside the vm context have its own Array/Object, which deepStrictEqual tells apart: compare copies.
+const plain = v => JSON.parse(JSON.stringify(v));
 
 class FakeSurface {
   constructor(text) { this.value = text; this.selectionStart = this.selectionEnd = 0; this.selectionDirection = 'none'; this.scrollTop = 0; this.carets = []; this.listeners = {}; }
@@ -20,7 +22,7 @@ function page() {
   const calls = [], toasts = [], handlers = {};
   const api = {
     collab: {
-      edit: async (rel, edits) => { calls.push(['edit', rel, edits]); },
+      edit: async (rel, edits, seen) => { calls.push(['edit', rel, edits, seen]); },
       save: async rel => { calls.push(['save', rel]); },
       cursor: async () => {},
       share: async () => ({ sessionId: 'x', link: 'breeze://join/x', httpsLink: 'https://r/j/x', shared: ['a.ts'] }),
@@ -71,7 +73,7 @@ test('host edit calls collab.edit with surface edits', async () => {
   const b = p.buffer('a.ts', 'hello');
   await hosting(p);
   p.type(b, { start: 5, end: 5, text: '!' });
-  assert.deepEqual(p.calls.filter(c => c[0] === 'edit'), [['edit', 'a.ts', [{ start: 5, end: 5, text: '!' }]]]);
+  assert.deepEqual(plain(p.calls.filter(c => c[0] === 'edit')), [['edit', 'a.ts', [{ start: 5, end: 5, text: '!' }], 0]]);
   const other = p.buffer('not-shared.ts', 'x');
   p.type(other, { start: 0, end: 0, text: 'y' });
   assert.equal(p.calls.filter(c => c[0] === 'edit').length, 1);
@@ -82,18 +84,18 @@ test('remote edit updates text, keeps caret, skips undo stack', async () => {
   const b = p.buffer('a.ts', 'hello world');
   await hosting(p);
   b.ta.setSelectionRange(6, 6);
-  p.handlers.event({ type: 'remote-edit', rel: 'a.ts', edits: [{ start: 0, end: 0, text: '>> ' }] });
+  p.handlers.event({ type: 'remote-edit', rel: 'a.ts', edits: [{ start: 0, end: 0, text: '>> ' }], ack: 0 });
   assert.equal(b.text, '>> hello world');
   assert.equal(b.ta.value, '>> hello world');
   assert.equal(b.ta.selectionStart, 9);
-  assert.deepEqual(b.undo, []);
+  assert.deepEqual(plain(b.undo), []);
 });
 
 test('remote edit not echoed back', async () => {
   const p = page();
   p.buffer('a.ts', 'abc');
   await hosting(p);
-  p.handlers.event({ type: 'remote-edit', rel: 'a.ts', edits: [{ start: 3, end: 3, text: 'd' }] });
+  p.handlers.event({ type: 'remote-edit', rel: 'a.ts', edits: [{ start: 3, end: 3, text: 'd' }], ack: 0 });
   assert.equal(p.calls.filter(c => c[0] === 'edit').length, 0);
 });
 
@@ -105,7 +107,7 @@ test('disk reload reaches guests', async () => {
   const before = b.text;
   b.text = 'one\ntwo';
   p.run('docSync')(b, before, b.text);
-  assert.deepEqual(p.calls.filter(c => c[0] === 'edit').pop(), ['edit', 'a.ts', [{ start: 3, end: 3, text: '\ntwo' }]]);
+  assert.deepEqual(plain(p.calls.filter(c => c[0] === 'edit').pop()), ['edit', 'a.ts', [{ start: 3, end: 3, text: '\ntwo' }], 0]);
 });
 
 async function guestIn(p, role = 'edit') {
@@ -131,15 +133,32 @@ test('read-only guest surface rejects typing', async () => {
   assert.equal(ev.prevented, true);
 });
 
-test('host-gone makes guest read-only, host-back restores', async () => {
+test('an editing guest keeps editing while the host is away', async () => {
   const p = page();
   const b = await guestIn(p, 'edit');
   const fire = () => b.ta.fire('beforeinput', { prevented: false, preventDefault() { this.prevented = true; } }).prevented;
-  assert.equal(fire(), false);
   p.handlers.event({ type: 'status', status: 'host-gone' });
-  assert.equal(fire(), true);
-  p.handlers.event({ type: 'status', status: 'host-back' });
   assert.equal(fire(), false);
+});
+
+test('a read-only guest\'s text changed by a command goes back to the session\'s', async () => {
+  const p = page();
+  const b = await guestIn(p, 'read');
+  p.run('api').collab.docText = async () => 'shared text';
+  p.type(b, { start: 0, end: 0, text: 'x' });
+  await tick();
+  assert.equal(b.text, 'shared text');
+  assert.equal(p.calls.filter(c => c[0] === 'edit').length, 0);
+});
+
+test('crossing edits are shifted by the stream', async () => {
+  const p = page();
+  const b = p.buffer('a.ts', '0123456789');
+  await hosting(p);
+  p.type(b, { start: 5, end: 5, text: 'a' });          // sent with seen = 0
+  // main applied a guest's 'b' at 3 before the page's edit reached it: ack 0 (it hadn't seen the page's edit)
+  p.handlers.event({ type: 'remote-edit', rel: 'a.ts', edits: [{ start: 3, end: 3, text: 'b' }], ack: 0 });
+  assert.equal(b.text, '012b34a56789');
 });
 
 test('remote carets reach the surface', async () => {

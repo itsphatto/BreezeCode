@@ -43,9 +43,15 @@ test('invite links', () => {
   assert.equal(inviteFrom(['Breeze.exe', 'C:\\proj']), null);
 });
 
-test('relay socket url', () => {
-  assert.equal(relaySocketUrl('https://r.example.dev/', ID, 'guest', 'github', 't k'),
-    `wss://r.example.dev/s/${ID}?role=guest&provider=github&token=t+k`);
+test('relay socket url carries no token', () => {
+  assert.equal(relaySocketUrl('https://r.example.dev/', ID, 'guest'), `wss://r.example.dev/s/${ID}?role=guest`);
+});
+
+test('saves from guests: the page decides for open files; disk changes are not overwritten', () => {
+  const src = read('src/main/collabmain.ts');
+  assert.match(src, /if \(await askPage\('collab:saveRequest', \{ rel \}\) !== 'not-open'\) return;/);
+  assert.match(src, /if \(await mtimeOf\(abs\) !== diskSeen\.get\(rel\)\)/);
+  assert.match(read('src/renderer/breeze/collab.ts'), /void api\.collab\.reply\(id, 'not-open'\)/);
 });
 
 test('edits from the page are checked', () => {

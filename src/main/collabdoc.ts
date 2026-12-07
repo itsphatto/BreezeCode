@@ -80,3 +80,73 @@ export function deltaToEdits(delta: readonly DeltaOp[]): TextEdit[] {
   }
   return out;
 }
+
+/* ----- Keeping the page and main in step ----- */
+// The page and main each apply their own edits at once and tell the other over IPC, so an edit can cross one coming
+// the other way. Each side numbers what it sends and says how many of the other's it had applied; the receiver shifts
+// an incoming edit over its own edits the sender hadn't seen yet (two-party transform, as in Jupiter). The page has
+// the twin of this in src/renderer/breeze/collabcore.ts (global scripts can't import it); keep the two the same.
+
+/** Where `off` lands after `edits`. Text inserted exactly at `off` stays after it unless `after` is set. An offset
+ *  inside a replaced span moves to the end of its new text, or to its start when `asEnd` (the end of a range, which
+ *  must not swallow the other side's text). With `after`, a replacement starting exactly at `off` is passed too. */
+export function shiftOffset(off: number, edits: readonly TextEdit[], after = false, asEnd = false): number {
+  let delta = 0;
+  for (const e of edits) {
+    const grow = e.text.length - (e.end - e.start);
+    if (e.end < off || (e.end === off && (e.start < off || after))) { delta += grow; continue; }
+    if (e.start < off) return e.start + delta + (asEnd ? 0 : e.text.length);
+    if (e.start === off && after && e.end > e.start) return off + delta + e.text.length;
+    break;
+  }
+  return off + delta;
+}
+
+/** `edits` made on the same text as `over`, moved to apply after `over`. `after`: at a tie, this side's text goes
+ *  after the other's. A range's end never swallows text inserted right at it. */
+export function shiftEdits(edits: readonly TextEdit[], over: readonly TextEdit[], after: boolean): TextEdit[] {
+  const out: TextEdit[] = [];
+  for (const e of edits) {
+    if (e.start === e.end) { const p = shiftOffset(e.start, over, after); out.push({ start: p, end: p, text: e.text }); continue; }
+    // A range that the other side wrote new text inside is cut around it, so that text survives on both sides.
+    // At its own start too when this side goes first: its text goes before theirs, its deletion after it.
+    const cuts = over.filter(o => o.text && (o.start > e.start || (o.start === e.start && !after)) && o.start < e.end).map(o => o.start);
+    const bounds = [e.start, ...cuts, e.end];
+    for (let i = 0; i + 1 < bounds.length; i++) {
+      const start = shiftOffset(bounds[i], over, i === 0 ? after : true);
+      const end = Math.max(start, shiftOffset(bounds[i + 1], over, false, true));
+      if (i > 0 && end === start) continue;
+      out.push({ start, end, text: i === 0 ? e.text : '' });
+    }
+  }
+  return out;
+}
+
+/** One side of the page↔main stream for one file. `first`: this side's text goes first at a tie (main is first). */
+export class EditChannel {
+  private mine: { n: number; edits: TextEdit[] }[] = [];
+  private sent = 0;
+  private got = 0;
+  private readonly first: boolean;
+
+  constructor(first: boolean) { this.first = first; }
+
+  /** Records edits this side just applied; returns how many of the other side's it had applied (send it along). */
+  send(edits: TextEdit[]): number {
+    this.mine.push({ n: ++this.sent, edits });
+    return this.got;
+  }
+
+  /** The other side's edits, made after it had applied `ack` of this side's: returned shifted to apply here. */
+  receive(edits: readonly TextEdit[], ack: number): TextEdit[] {
+    this.mine = this.mine.filter(m => m.n > ack);
+    let theirs = [...edits];
+    for (const m of this.mine) {
+      const shifted = shiftEdits(theirs, m.edits, this.first);
+      m.edits = shiftEdits(m.edits, theirs, !this.first);
+      theirs = shifted;
+    }
+    this.got++;
+    return theirs;
+  }
+}

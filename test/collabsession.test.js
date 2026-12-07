@@ -13,6 +13,9 @@ const syncProtocol = require('y-protocols/sync');
 const tick = () => new Promise(r => setImmediate(r));
 const settle = async (n = 20) => { for (let i = 0; i < n; i++) await tick(); };
 const user = login => ({ provider: 'github', login, name: login.toUpperCase(), avatar: '' });
+// Every session made here: ended after the tests, so their awareness timers let the process exit.
+const live = [];
+test.after(() => { for (const s of live) { if (s.end) s.end(); else s.leave(); } });
 
 function hub({ max = 8 } = {}) {
   const peers = new Map();
@@ -51,10 +54,12 @@ function setup({ files = { 'a.ts': 'hello world' }, max } = {}) {
     readText: async rel => files[rel] ?? null,
     save: async (rel, text) => { saved.push([rel, text]); },
   });
+  live.push(host);
   const requests = [];
   host.on('join-request', r => requests.push(r));
   const guest = (login = 'g') => {
     const g = new GuestSession({ link: h.connect('guest', user(login)) });
+    live.push(g);
     g.statuses = [];
     g.on('status', s => g.statuses.push(s));
     g.on('tree', t => { g.tree = t; });
@@ -229,4 +234,56 @@ test('host leaving makes guests host-gone', async () => {
   s.host.end();
   await settle();
   assert.ok(g.statuses.includes('ended') || g.statuses.includes('host-gone'));
+});
+
+test('a repeated join request asks the host once', async () => {
+  const s = setup();
+  const g = s.guest();
+  await settle();
+  g.link.send({ t: 'join-request' });
+  g.link.send({ t: 'join-request' });
+  await settle();
+  assert.equal(s.requests.length, 1);
+});
+
+test('approving admits the guest at the relay; denying evicts it', async () => {
+  const s = setup();
+  const sent = [];
+  const send = s.host.link.send.bind(s.host.link);
+  s.host.link.send = m => { sent.push(m); send(m); };
+  s.guest('a'); s.guest('b');
+  await settle();
+  s.host.approve(s.requests[0].peer, 'edit');
+  s.host.approve(s.requests[1].peer, null);
+  assert.ok(sent.some(m => m.t === 'admit' && m.to === s.requests[0].peer));
+  assert.ok(sent.some(m => m.t === 'evict' && m.to === s.requests[1].peer));
+});
+
+test('the file list arrives in parts and is put together', async () => {
+  const files = {};
+  for (let i = 0; i < 4500; i++) files['f' + i + '.txt'] = 'x';
+  const s = setup({ files });
+  const g = await joined(s);
+  assert.equal(g.tree.length, 4500);
+});
+
+test('a file too big for the relay closes for guests and cannot reopen', async () => {
+  const s = setup();
+  const g = await joined(s);
+  await g.open('a.ts');
+  const gone = [];
+  g.on('file-gone', rel => gone.push(rel));
+  s.host.link.emit('oversize', '', 'bin', packPayload(KIND_SYNC, 'a.ts', new Uint8Array([2])));
+  await settle();
+  assert.deepEqual(gone, ['a.ts']);
+  await assert.rejects(g.open('a.ts'), /can't share/);
+});
+
+test('an editing guest keeps editing while the host is away', async () => {
+  const s = setup();
+  const g = await joined(s);
+  await g.open('a.ts');
+  g.link.emit('text', { t: 'host-gone' });
+  g.localEdit('a.ts', [{ start: 0, end: 0, text: 'x' }]);
+  assert.equal(g.docText('a.ts'), 'xhello world');
 });
