@@ -15,10 +15,10 @@ function project() {
   return { root, put };
 }
 
-test('ignores gitignored, .env, .env.local, sub/.env, .git', async () => {
+test('shares gitignored files too, but never .env, .env.local, sub/.env, .git', async () => {
   const { root } = project();
   const paths = (await listShared(root)).map(e => e.path);
-  assert.deepEqual(paths, ['.gitignore', 'README.md', 'src/a.ts']);
+  assert.deepEqual(paths, ['.gitignore', 'README.md', 'secret.log', 'src/a.ts']);
 });
 
 test('marks 51 MB file not openable', async () => {

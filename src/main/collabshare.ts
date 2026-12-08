@@ -1,9 +1,8 @@
 // Which of the host's files a collaborative session shares, and the guard every guest request for a path goes through.
-// Left out: what .gitignore ignores, .env files (any folder), .git/. Big, media and binary files are listed but
-// can't be opened: guests see them in the tree only.
+// Every file the Explorer shows is shared, gitignored ones too. Left out: .env files (any folder), .git/, and the
+// Explorer's skipped folders (node_modules, dist...). Big, media and binary files are listed but can't be opened.
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
-import { execFile } from 'node:child_process';
 
 export interface SharedEntry { path: string; size: number; openable: boolean }
 
@@ -17,13 +16,6 @@ const MEDIA = /\.(png|jpe?g|gif|webp|bmp|ico|icns|avif|svgz|mp4|webm|mov|mkv|avi
 export function excluded(rel: string): boolean {
   const parts = rel.split('/');
   return parts.some(p => p === '.git') || /^\.env(\..*)?$/i.test(parts[parts.length - 1]);
-}
-
-function gitFiles(root: string): Promise<string[] | null> {
-  return new Promise(resolve => {
-    execFile('git', ['ls-files', '-co', '--exclude-standard', '-z'], { cwd: root, maxBuffer: 64 * 1024 * 1024, windowsHide: true },
-      (err, out) => resolve(err ? null : out.split('\0').filter(Boolean)));
-  });
 }
 
 async function walk(root: string, ignoredDirs: ReadonlySet<string>): Promise<string[]> {
@@ -43,10 +35,9 @@ async function walk(root: string, ignoredDirs: ReadonlySet<string>): Promise<str
   return out;
 }
 
-/** The files to share: git's own list (tracked plus untracked, without ignored ones) in a repository, otherwise a
- *  walk that skips `ignoredDirs` (the Explorer's list). */
+/** The files to share: every file under `root`, skipping `ignoredDirs` (the Explorer's list). */
 export async function listShared(root: string, ignoredDirs: ReadonlySet<string> = new Set()): Promise<SharedEntry[]> {
-  const files = (await gitFiles(root)) ?? await walk(root, ignoredDirs);
+  const files = await walk(root, new Set([...ignoredDirs, '.git']));
   const out: SharedEntry[] = [];
   for (const rel of files) {
     if (out.length >= MAX_SHARED_FILES) break;

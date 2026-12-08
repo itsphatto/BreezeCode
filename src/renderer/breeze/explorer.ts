@@ -76,8 +76,11 @@ function togglePathTips(): void {
   store.set('breeze.showPathTips', showPathTips);
   renderTree();
 }
+// A session guest's Explorer shows the host's shared files instead (collab.ts sets this; true when it drew them).
+let collabTreeHook: ((el: HTMLElement) => boolean) | null = null;
 function renderTree(): void {
   const el = $('#tree');
+  if (collabTreeHook?.(el)) return;
   if (!rootInfo) {
     if (restoringWorkspace) { el.innerHTML = skeletonRows(9); return; }
     el.innerHTML = `<div class="side-note">You have not opened a folder yet.<button class="btn btn-primary btn-sm" data-act="file.openFolder">Open Folder</button></div><div id="recentList"></div>`;
@@ -251,6 +254,7 @@ $('#tree').addEventListener('click', e => {
   if (!t || t.dataset.act) return; // data-act buttons are handled by the global listener
   if (t.dataset.recent) { void openRecentFolder(t.dataset.recent); return; }
   const p = t.dataset.path as string;
+  if (t.dataset.collab != null) { collabTreeClick(t.dataset.collab, !!t.dataset.dir); return; } // a session guest's shared file
   treeSel = p;
   if (t.dataset.dir) void toggleDir(p); else openFile(p);
 });
