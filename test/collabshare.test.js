@@ -10,12 +10,12 @@ const { listShared, sharedPath } = require('../src/main/collabshare.js');
 function project() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'collab-'));
   const put = (rel, text = 'x') => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text); };
-  put('src/a.ts'); put('README.md'); put('.env'); put('.env.local'); put('sub/.env'); put('secret.log'); put('.gitignore', '*.log\n');
+  put('src/a.ts'); put('README.md'); put('.env'); put('.env.local'); put('sub/.env'); put('.claude/settings.local.json'); put('secret.log'); put('.gitignore', '*.log\n');
   execFileSync('git', ['init', '-q'], { cwd: root });
   return { root, put };
 }
 
-test('shares gitignored files too, but never .env, .env.local, sub/.env, .git', async () => {
+test('shares gitignored files too, but never .env, .env.local, sub/.env, .git, .claude', async () => {
   const { root } = project();
   const paths = (await listShared(root)).map(e => e.path);
   assert.deepEqual(paths, ['.gitignore', 'README.md', 'secret.log', 'src/a.ts']);
