@@ -126,7 +126,7 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
   };
   const signIn = async () => {
     const s = await deps.signIn();
-    if (!s) throw new CollabError('signed-out', 'Sign in with GitHub to share or join a session');
+    if (!s) throw new CollabError('signed-out', 'Sign in with GitHub or Google to share or join a session. Signed in with Google already? Sign in once more');
     return s;
   };
   const fail = (e: unknown) => ({ error: e instanceof Error ? e.message : String(e), code: e instanceof CollabError ? e.code : 'network' });
