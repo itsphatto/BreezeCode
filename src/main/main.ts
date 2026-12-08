@@ -98,6 +98,7 @@ let win: BrowserWindow | null = null;
 let root: string | null = null;          // absolute path of the open project folder
 let solo = false;                        // root is only the folder of a file opened on its own (setRoot)
 let watcher: { close(): void } | null = null;
+let collabFilesChanged: (() => void) | null = null; // set once collab sessions are registered (registerCollab)
 let liveServer: http.Server | null = null;
 let liveRoot: string | null = null;      // project root used by the local share server
 const liveClients = new Set<http.ServerResponse>();
@@ -850,6 +851,7 @@ function startWatching(retried = false): void {
       win?.webContents.send('fs:changed', changed);
       if (root) for (const rel of changed.slice(0, 20)) agentTrigger({ kind: 'save', project: root, path: rel });
       notifyLiveClients(changed);
+      collabFilesChanged?.(); // a new or deleted file reaches session guests
       pending = new Set();
     }, 60);
   }, err => {
@@ -7044,6 +7046,7 @@ const collab = registerCollab({
     return { provider: 'github', token, user: { provider: 'github', login: u.login, name: u.name || u.login, avatar: u.avatar || '' } };
   },
 });
+collabFilesChanged = collab.filesChanged;
 // breeze:// links open Breeze (the installer registers the scheme too; this covers dev runs and portable copies).
 if (process.defaultApp) app.setAsDefaultProtocolClient('breeze', process.execPath, [path.resolve(process.argv[1] ?? '.')]);
 else app.setAsDefaultProtocolClient('breeze');

@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
 import { HostSession, GuestSession, type Role, type User } from './collabsession';
 import { RelayLink, clog } from './collabwire';
-import { listShared, sharedPath } from './collabshare';
+import { listShared, sharedPath, type SharedEntry } from './collabshare';
 import { EditChannel, type TextEdit } from './collabdoc';
 
 export const INVITE_PREFIX = 'breeze://join/';
@@ -89,8 +89,12 @@ export async function insideRoot(root: string, abs: string): Promise<string | nu
 }
 const mtimeOf = async (abs: string) => { try { return (await fsp.stat(abs)).mtimeMs; } catch { return null; } };
 
-export function registerCollab(deps: CollabDeps): { invite: (id: string) => void } {
+export function registerCollab(deps: CollabDeps): { invite: (id: string) => void; filesChanged: () => void } {
   let host: HostSession | null = null;
+  let hostRoot = '';
+  let relistTimer: NodeJS.Timeout | undefined;
+  let lastTree = ''; // the list guests have, so a save (no new file) doesn't send it again
+  const treeKey = (list: SharedEntry[]) => list.map(e => `${e.path}|${e.openable}`).join('\n');
   let guest: GuestSession | null = null;
   let shared = new Set<string>();
   let pendingInvite: string | null = null;
@@ -187,6 +191,8 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
       },
     });
     host = h;
+    hostRoot = root;
+    lastTree = treeKey(list);
     h.on('join-request', r => emit({ type: 'join-request', ...r }));
     h.on('participants', l => emit({ type: 'participants', list: l }));
     h.on('remote-edit', remoteEdit);
@@ -250,6 +256,20 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
   });
 
   return {
+    // The host's folder changed on disk: a new file shows up for guests (and a deleted one goes) a moment later.
+    filesChanged() {
+      if (!host) return;
+      clearTimeout(relistTimer);
+      relistTimer = setTimeout(async () => {
+        const h = host, root = hostRoot;
+        if (!h) return;
+        const list = await listShared(root, deps.ignoredDirs);
+        if (host !== h) return;
+        shared = new Set(list.map(e => e.path));
+        const key = treeKey(list);
+        if (key !== lastTree) { lastTree = key; h.updateList(list); }
+      }, 500);
+    },
     // The page takes the invite with collab:pendingInvite: at start-up when it's ready, or when told here.
     invite(id: string) {
       pendingInvite = id;

@@ -270,6 +270,30 @@ collabTreeHook = el => {
   for (const row of $$<HTMLElement>('[data-depth]', el)) row.style.paddingLeft = `${4 + Number(row.dataset.depth) * 12}px`;
   return true;
 };
+// Guest: a path of this side's own project that the host shares too (same place from the project root).
+const collabSharedLocal = (path: string): string | null => {
+  if (collab.mode !== 'guest' || !collab.role || collabRelOf(path) || isUntitled(path)) return null;
+  const rel = path.replace(/\\/g, '/');
+  return collab.entries.some(e => e.path === rel && e.openable) ? rel : null;
+};
+collabOpenHook = path => {
+  const rel = collabSharedLocal(path);
+  if (!rel) return false;
+  void collabOpen(rel).then(() => renderTree());
+  return true;
+};
+// Guest, once let in: own tabs of files the host shares become the shared ones (ones with unsaved changes stay).
+function collabSwapLocalTabs(): void {
+  const swap = openTabs.filter(p => collabSharedLocal(p) && !isDirty(buffers.get(p)));
+  if (!swap.length) return;
+  const wasActive = active && swap.includes(active) ? active : null;
+  closeTabs(swap);
+  void (async () => {
+    for (const p of swap) if (p !== wasActive) await collabOpen(p);
+    if (wasActive) await collabOpen(wasActive);
+    renderTree();
+  })();
+}
 function collabTreeClick(rel: string, dir: boolean): void {
   if (dir) {
     if (!collabExpanded.delete(rel)) collabExpanded.add(rel);
@@ -348,12 +372,16 @@ function collabEvent(ev: CollabEvent): void {
       collab.readOnly = ev.role === 'read';
       collabStatus();
       return;
-    case 'tree':
+    case 'tree': {
+      const first = !collab.entries.length;
       collab.entries = ev.entries;
-      toast('You\'re in. The host\'s files are in the Explorer');
+      renderTree(); // later lists: a file the host made or deleted, shown live
+      if (!first) return;
+      toast('You\'re in. Every file you open is the shared one');
       showView('files', true);
-      renderTree();
+      collabSwapLocalTabs();
       return;
+    }
     case 'remote-edit': {
       if (collabLoading.has(ev.rel)) return;
       const b = collabBufferFor(ev.rel);

@@ -3,7 +3,10 @@ type Spot = { line: number; col: number; len?: number };
 function openFile(path: string, at?: Spot): void {
   void actuallyOpen(path, at);
 }
+// A session guest opening one of their own files that the host shares too gets the shared one (collab.ts sets this).
+let collabOpenHook: ((path: string) => boolean) | null = null;
 async function actuallyOpen(path: string, at?: Spot): Promise<void> {
+  if (collabOpenHook?.(path)) return;
   const b = await loadBuffer(path);
   if (!b) return;
   if (scmPageOpen) scmEmptyDetail(); // a diff or pull request on the Source Control page covers the editor: the file must show
