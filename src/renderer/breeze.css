@@ -5980,7 +5980,13 @@ body.layout-animating .center.term-side > .terminal > .term-main {
   height: var(--term-h);
   overflow: auto;
   padding: 6px 14px;
-  font: var(--code-size, 13px)/1.6 var(--font-code);
+  font: var(--code-size, 13px)/1.5 var(--font-code);
+  /* Terminals keep every letter on one grid: no ligatures (Fira Code's -> or != would merge two cells into one
+     glyph), no kerning, and tabs every 8 columns, as in Windows Terminal and VS Code's terminal. */
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+  font-kerning: none;
+  tab-size: 8;
   color: var(--text-2);
   border-top: 1px solid var(--line);
   cursor: text;
@@ -6028,7 +6034,8 @@ body.resizing-h .term-body {
 .ansi-bg-bright-cyan { background-color: rgba(34, 211, 238, 0.22); border-radius: 2px; }
 .ansi-bg-bright-white { background-color: rgba(var(--ink), 0.25); border-radius: 2px; }
 
-.ansi-bold { font-weight: 700; color: var(--text); }
+.ansi-bold { font-weight: 700; }
+.ansi-bold:not([class*="ansi-fg-"]) { color: var(--text); } /* bold with no colour of its own brightens; bold red stays red */
 .ansi-dim { opacity: 0.65; }
 .ansi-italic { font-style: italic; }
 .ansi-underline { text-decoration: underline; text-underline-offset: 2px; }
@@ -6069,36 +6076,42 @@ body.resizing-h .term-body {
   color: var(--term-blue);
 }
 
+/* The exit badges are blocks: whatever comes next (the next prompt) starts on the line below, never glued to the badge. */
 .term-exit-ok {
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
   align-items: center;
   gap: 4px;
   color: var(--term-green);
   font-size: 11px;
-  padding: 1px 7px;
-  margin: 3px 0;
+  line-height: 18px;
+  padding: 0 7px;
+  margin: 4px 0;
   border-radius: 4px;
   background: color-mix(in srgb, var(--term-green) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--term-green) 22%, transparent);
 }
 .term-exit-err {
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
   align-items: center;
   gap: 4px;
   color: var(--term-red);
   font-size: 11px;
-  padding: 1px 7px;
-  margin: 3px 0;
+  line-height: 18px;
+  padding: 0 7px;
+  margin: 4px 0;
   border-radius: 4px;
   background: color-mix(in srgb, var(--term-red) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--term-red) 22%, transparent);
 }
 
 /* Windows Terminal PowerShell Prompt */
+/* The prompt is the same size as the command and output, so "PS C:\dir> npm start" sits on one baseline. */
 .term-body .ps {
   display: inline-flex;
-  align-items: center;
-  font-size: 12px;
+  align-items: baseline;
+  font-size: inherit;
   font-family: var(--font-code);
   user-select: none;
   white-space: nowrap;
@@ -6139,10 +6152,14 @@ body.resizing-h .term-body {
   font-weight: 500;
 }
 
-.term-prompt-line {
-  margin-top: 6px;
-  margin-bottom: 2px;
-  margin-right: 8px;
+/* An echoed prompt in the output is plain text on the line, like PowerShell's "PS C:\dir> ": its spaces are real
+   characters (no flex gaps or margins), so the command after it starts on the next letter cell. */
+.term-out-pane .term-prompt-line {
+  display: inline;
+  margin: 0;
+}
+.term-out-pane .term-prompt-line .ps-prefix {
+  margin-right: 0;
 }
 
 .term-out-pane {
@@ -12861,10 +12878,26 @@ body.vibing .ide {
   line-height: inherit;
 }
 
+/* No bold: the coloured copy over the input must keep the input's letter widths, or the caret drifts off the text. */
 .term-ghost .term-cmd-name,
 .term-out-pane .term-cmd-name {
   color: #eab308;
-  font-weight: 600;
+}
+
+.term-ghost .term-cmd-op,
+.term-out-pane .term-cmd-op {
+  color: var(--text-3);
+}
+
+.term-ghost .term-cmd-var,
+.term-out-pane .term-cmd-var {
+  color: #7dd3fc;
+}
+
+.term-ghost .term-cmd-comment,
+.term-out-pane .term-cmd-comment {
+  color: var(--text-3);
+  font-style: italic;
 }
 
 .term-ghost .term-cmd-flag,
@@ -18487,6 +18520,7 @@ body.layout-animating #previewPane {
 :root[data-theme="light"] :is(.term-ghost .term-cmd-str) { color: #126832; }
 :root[data-theme="light"] :is(.term-out-pane, .term-ghost) .term-cmd-num { color: #a8380a; }
 :root[data-theme="light"] :is(.term-out-pane, .term-ghost) .term-cmd-flag { color: #be185d; }
+:root[data-theme="light"] :is(.term-out-pane, .term-ghost) .term-cmd-var { color: #0369a1; }
 /* The suggested rest of a command stays lighter than what was typed, but readable. */
 :root[data-theme="light"] .term-ghost .term-ghost-text { color: var(--text-3); }
 :root[data-theme="light"] .term-body .ps .ps-dot { color: #0e7490; }

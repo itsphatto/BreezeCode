@@ -67,7 +67,7 @@ function renderPs(): void {
 function createPromptElement(cwd: string): HTMLElement {
   const span = document.createElement('span');
   span.className = 'ps term-prompt-line';
-  span.innerHTML = createPromptHtml(cwd);
+  span.innerHTML = `${createPromptHtml(cwd)} `; // "PS C:\dir> " and then the command, one space apart as in PowerShell
   return span;
 }
 
@@ -464,13 +464,13 @@ function highlightPlainCli(text: string): string {
     else if (lower === 'err!' || lower === 'error') lvlClass = 'term-kw-error';
     return `<span class="term-npm">${npmWord}</span>${space}<span class="${lvlClass}">${lvl}</span>`;
   });
-  // Secondary keywords: standalone or subsequent "invalid", "notice", "http"
-  out = out.replace(/\b(?:invalid|notice|http)\b(?!s?:\/\/)(?![^<]*>)/gi, '<span class="term-kw-cyan">$&</span>');
-  // General warning / error / success tokens
-  out = out.replace(/\b(?:FATAL|FAIL|ERROR|Error|ERR!|error|fatal error)\b:?(?![^<]*>)/g, '<span class="term-kw-error">$&</span>');
-  out = out.replace(/\b(?:WARN|WARNING|Warning|warning|warn)\b:?(?![^<]*>)/g, '<span class="term-kw-warning">$&</span>');
+  // Log levels are coloured where a log level sits: at the start of a line ("error: …", "WARN …"), in a [TAG], or as a
+  // "word:" label. The same word inside a sentence ("…where the warning was created") stays plain, as in VS Code.
+  const level = (words: string) => new RegExp(String.raw`(?:(?<=^[ \t]*[\[(]?)|(?<=\[))(?:${words})\b:?(?![^<]*>)|\b(?:${words})(?=:)(?![^<]*>)`, 'gm');
+  out = out.replace(level('FATAL|FAIL|FAILED|ERROR|Error|ERR!|error|fatal error'), m => `<span class="term-kw-error">${m}</span>`);
+  out = out.replace(level('WARN|WARNING|Warning|warning|warn'), m => `<span class="term-kw-warning">${m}</span>`);
   out = out.replace(/(?:\b(?:SUCCESS|SUCCESSFUL|PASS|passed|compiled successfully|Done in)\b|✓)(?![^<]*>)/g, '<span class="term-kw-success">$&</span>');
-  out = out.replace(/\b(?:INFO|Info|NOTE|Note|note|info)\b:?(?![^<]*>)/g, '<span class="term-kw-info">$&</span>');
+  out = out.replace(level('INFO|Info|NOTE|Note|note|info'), m => `<span class="term-kw-info">${m}</span>`);
   return out;
 }
 
@@ -598,37 +598,37 @@ function parseAnsiToHtml(raw: string): string {
   return html;
 }
 
-// Command syntax highlighter (command, flags, strings, numbers, arguments)
-function formatCommandSyntax(cmd: string): string {
-  if (!cmd) return '';
-  const trimmed = cmd.trimStart();
-  const leading = cmd.slice(0, cmd.length - trimmed.length);
-  const tokenRegex = /--?[a-zA-Z0-9_-]+|"[^"]*"|'[^']*'|\S+/g;
-  let match: RegExpExecArray | null;
-  let lastIndex = 0;
-  let isFirst = true;
-  let html = esc(leading);
-  while ((match = tokenRegex.exec(trimmed)) !== null) {
-    const gap = trimmed.slice(lastIndex, match.index);
-    if (gap) html += esc(gap);
-    const token = match[0];
-    if (isFirst) {
-      html += `<span class="term-cmd-name">${esc(token)}</span>`;
-      isFirst = false;
-    } else if (token.startsWith('-')) {
-      html += `<span class="term-cmd-flag">${esc(token)}</span>`;
-    } else if ((token.startsWith('"') && token.endsWith('"')) || (token.startsWith("'") && token.endsWith("'"))) {
-      html += `<span class="term-cmd-str">${esc(token)}</span>`;
-    } else if (/^\d+$/.test(token)) {
-      html += `<span class="term-cmd-num">${esc(token)}</span>`;
-    } else {
-      html += `<span class="term-cmd-arg">${esc(token)}</span>`;
-    }
-    lastIndex = tokenRegex.lastIndex;
+// A typed command split into coloured pieces, the way PowerShell's PSReadLine and shell highlighters read a line: the
+// program name (also after |, &&, ||, ; and &), -flags, "strings", $variables, numbers, operators and redirections,
+// and a # comment. Every character of `cmd` lands in exactly one piece, so the ghost overlay above the input lines up.
+const CMD_TOKEN = /(\s+)|("(?:[^"`]|`[\s\S])*"?|'[^']*'?)|(\d?>>?(?:&\d)?|&&|\|\||[|;&<])|(\$\{[^}]*\}?|\$[\w:?]*)|([^\s|;&<>"']+)/g;
+function commandTokens(cmd: string): { text: string; cls: string }[] {
+  const toks: { text: string; cls: string }[] = [];
+  let last = 0, expectCmd = true;
+  for (const m of cmd.matchAll(CMD_TOKEN)) {
+    if (m.index > last) toks.push({ text: cmd.slice(last, m.index), cls: '' });
+    const t = m[0];
+    let cls = '';
+    if (m[1]) cls = '';
+    else if (m[5] && t.startsWith('#') && (m.index === 0 || /\s/.test(cmd[m.index - 1]))) {
+      toks.push({ text: cmd.slice(m.index), cls: 'term-cmd-comment' });
+      last = cmd.length;
+      break;
+    } else if (m[2]) { cls = 'term-cmd-str'; expectCmd = false; }
+    else if (m[3]) { cls = 'term-cmd-op'; expectCmd = !t.includes('>') && t !== '<'; }
+    else if (m[4]) { cls = 'term-cmd-var'; expectCmd = false; }
+    else if (expectCmd) { cls = 'term-cmd-name'; expectCmd = false; }
+    else if (/^--?[A-Za-z]/.test(t)) cls = 'term-cmd-flag';
+    else if (/^-?\d+(?:\.\d+)?$/.test(t)) cls = 'term-cmd-num';
+    else cls = 'term-cmd-arg';
+    toks.push({ text: t, cls });
+    last = m.index + t.length;
   }
-  const trailing = trimmed.slice(lastIndex);
-  if (trailing) html += esc(trailing);
-  return html;
+  if (last < cmd.length) toks.push({ text: cmd.slice(last), cls: '' });
+  return toks;
+}
+function formatCommandSyntax(cmd: string): string {
+  return commandTokens(cmd).map(t => (t.cls ? `<span class="${t.cls}">${esc(t.text)}</span>` : esc(t.text))).join('');
 }
 
 const cleanOut = (text: string) => text.replaceAll(ANSI, '').replaceAll(/\r(?!\n)/g, '');
@@ -653,6 +653,13 @@ function termDrop(el: HTMLElement): void {
   const pane = el.parentNode;
   if (pane) termPaneChars.set(pane, Math.max(0, (termPaneChars.get(pane) ?? 0) - (termNodeChars.get(el) ?? 0)));
   el.remove();
+}
+// Whether the pane's output ends mid-line: a program that printed "done" with no newline. A new prompt starts below it.
+function termMidLine(pane: HTMLElement): boolean {
+  const last = pane.lastElementChild as HTMLElement | null;
+  if (!last || last.matches('.term-exit-ok, .term-exit-err, .term-prompt-line')) return false;
+  const text = last.textContent ?? '';
+  return text !== '' && !text.endsWith('\n');
 }
 function termAppend(el: HTMLElement, session: TermSession = activeTermSession): void {
   const pane = session?.paneEl || termOut;
@@ -846,6 +853,7 @@ async function runCommand(cmd: string): Promise<void> {
   // ssh's far side has a terminal, where Enter is \r (a Windows server never runs a line ending in \n); its echo comes back
   if (session.proc != null && session.remote) { background(api.term.write(session.proc, cmd + '\r')); return; }
   if (session.proc != null) { background(api.term.write(session.proc, cmd + '\n')); termWrite(cmd + '\n', 'cmd', session); return; }
+  if (termMidLine(session.paneEl || termOut)) termWrite('\n', '', session);
   termAppend(createPromptElement(session.cwd), session);
   termWriteCommand(cmd, session);
   if (!cmd.trim()) return;
@@ -1095,9 +1103,10 @@ class BoxTerminal {
   async run(cmd: string): Promise<void> {
     // A program waiting for input gets the line.
     if (this.proc != null) { background(api.term.write(this.proc, cmd + '\n')); this.write(cmd + '\n', 'cmd'); return; }
+    if (termMidLine(this.out)) this.write('\n');
     const prompt = document.createElement('span');
     prompt.className = 'ps term-prompt-line';
-    prompt.innerHTML = createPromptHtml(this.cwd);
+    prompt.innerHTML = `${createPromptHtml(this.cwd)} `;
     this.append(prompt);
     const line = document.createElement('span');
     line.className = 'cmd';
