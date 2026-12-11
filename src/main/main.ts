@@ -3765,7 +3765,7 @@ const effortArg = (effort: unknown) => EFFORT_ARGS[String(effort || '').toLowerC
 // Command-line flags for a CLI agent, and the prompt it reads from stdin.
 // What to start an agent CLI with: its arguments, what it reads on stdin, and the files this run created.
 interface CliSpec { args: string[]; prompt?: string; deny?: string[]; mcpFile?: string | null; env?: Record<string, string> }
-interface StreamCtx { dsh?: ReturnType<typeof dshReader>; done: boolean; lastError: string; stderr: string; lastText: string; writes?: Map<string, string>; shells?: Set<string>; retryModel?: (errText: string) => boolean; retry?: string; session?: string; tokens?: number; final?: Loose; ctxUsed?: number; ctxWindow?: number; codexBefore?: CodexUsage | null; subagents?: Set<string>; subSaid?: Set<string>; subModels?: Map<string, string> }
+interface StreamCtx { limitResetsAt?: number; dsh?: ReturnType<typeof dshReader>; done: boolean; lastError: string; stderr: string; lastText: string; writes?: Map<string, string>; shells?: Set<string>; retryModel?: (errText: string) => boolean; retry?: string; session?: string; tokens?: number; final?: Loose; ctxUsed?: number; ctxWindow?: number; codexBefore?: CodexUsage | null; subagents?: Set<string>; subSaid?: Set<string>; subModels?: Map<string, string> }
 // `breezeUrl`: this run's address on Breeze's own MCP server (ask_user and the rest), or null when it couldn't start.
 function cliArgs(agent: string, mode: string, prompt: string, session: string | null | undefined, team: Loose, shell: boolean, pick?: { model?: string; effort?: string } | null, breezeUrl?: string | null): CliSpec {
   if (agent === 'claude') return claudeArgs(mode, prompt, session, team, shell, pick, breezeUrl);
@@ -4040,7 +4040,12 @@ function claudeEvent(runId: number, d: Loose, ctx: StreamCtx, mode: string): voi
   else if (d.type === 'assistant') { claudeContextUse(runId, d, ctx); for (const c of d.message?.content || []) claudeContent(runId, c, ctx); }
   else if (d.type === 'user') claudeToolResults(runId, d, ctx);
   else if (d.type === 'result') { claudeContextWindow(runId, d, ctx); claudeResult(runId, d, ctx, mode); }
-  else if (d.type === 'rate_limit_event' && d.rate_limit_info?.unifiedWindows) saveState({ claudeLimits: d.rate_limit_info.unifiedWindows });
+  else if (d.type === 'rate_limit_event') {
+    const info = d.rate_limit_info;
+    if (info?.unifiedWindows) saveState({ claudeLimits: info.unifiedWindows });
+    // A refused request names when the limit lifts (seconds); the page uses it to continue by itself.
+    if (info?.status === 'rejected' && Number(info.resetsAt) > 0) ctx.limitResetsAt = Number(info.resetsAt) * 1000;
+  }
 }
 
 // Codex's config may name a model the signed-in account can't use (e.g. a ChatGPT plan without API models).
@@ -4219,7 +4224,7 @@ function streamCli(runId: number, run: Run, child: ChildProcess, parse: (runId: 
       emit(id, { t: 'done', ok: true, tokens: ctx.tokens });
       return;
     }
-    emit(id, { t: 'error', text: ctx.lastError || (run.agent === 'dsh' && dshFailure(ctx.stderr)) || ctx.stderr.trim().split('\n').slice(-6).join('\n') || `The agent exited with code ${code}` });
+    emit(id, { t: 'error', resetsAt: ctx.limitResetsAt, text: ctx.lastError || (run.agent === 'dsh' && dshFailure(ctx.stderr)) || ctx.stderr.trim().split('\n').slice(-6).join('\n') || `The agent exited with code ${code}` });
     emit(id, { t: 'done', ok: false });
   });
 }

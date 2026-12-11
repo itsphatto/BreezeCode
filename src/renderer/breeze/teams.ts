@@ -499,9 +499,38 @@ function dropUnwrittenDrafts(r: Run): void {
   if (dropped) { renderTabs(); renderEditor(); }
 }
 
+// Claude Code's usage-limit messages ("You've hit your limit · resets 3pm", "5-hour limit reached", "usage limit reached").
+const USAGE_LIMIT = /hit your (?:\w+ )?limit|(?:usage|rate|5-hour|five-hour|weekly|session) limit (?:reached|hit|exceeded)|limit reached/i;
+const LIMIT_WAIT_MS = 5 * 60 * 60 * 1000; // a limit window lasts 5 hours when Claude does not say when it ends
 function onAgentError(r: Run, ev: AgentEvent, tab: AgentTabState): void {
   if (r.lastMsg && ev.text?.trim() === r.lastText.trim()) r.lastMsg.remove();
   errorCard(ev.text ?? 'Unknown error', ev.hint, tab);
+  if (r.agent === 'claude' && USAGE_LIMIT.test(ev.text ?? '')) continueCard(ev.resetsAt, tab);
+}
+
+// After a usage limit: a box, checked by default, that sends "continue" once the limit has lifted. Unchecking it (or
+// sending a message of your own first) cancels it. It lives in this page, so reloading Breeze forgets it.
+function continueCard(resetsAt: number | undefined, tab: AgentTabState): void {
+  const known = !!resetsAt && resetsAt > Date.now();
+  const at = known ? resetsAt! + 30_000 : Date.now() + LIMIT_WAIT_MS; // a little after, so the limit is surely lifted
+  const when = known ? `when the limit resets (${new Date(resetsAt!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})` : 'after 5 hours';
+  const el = addMsg(`<div class="card limit-continue"><label class="lc-row"><input type="checkbox" checked><span>Automatically continue ${esc(when)}</span></label></div>`, tab);
+  const box = $<HTMLInputElement>('input', el);
+  const row = $('.lc-row', el);
+  let timer = 0;
+  const arm = () => {
+    clearTimeout(timer);
+    // setTimeout holds up to ~24 days; a sleeping laptop fires it late, which is fine.
+    timer = window.setTimeout(() => {
+      if (!box.checked || !el.isConnected) return;
+      row.lastElementChild!.textContent = 'Continuing…';
+      box.disabled = true;
+      enqueueMsg(tab, { text: 'continue', attachments: [] });
+      void flushQueue(tab);
+    }, Math.max(0, at - Date.now()));
+  };
+  box.onchange = () => { if (box.checked) arm(); else clearTimeout(timer); };
+  arm();
 }
 
 // The local agent asks before a command Breeze can't tell is harmless; the run waits for the answer.

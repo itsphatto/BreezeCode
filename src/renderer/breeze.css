@@ -10409,6 +10409,26 @@ body.vibing .ide {
   font: 12.5px/1.5 var(--font-ui);
 }
 
+.card.limit-continue {
+  padding: 10px 14px;
+}
+
+.card.limit-continue .lc-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.card.limit-continue input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent, #6366f1);
+  cursor: pointer;
+}
+
 .card.plan {
   border-color: rgba(167, 139, 250, .5);
   background: linear-gradient(180deg, rgba(167, 139, 250, .1), rgba(167, 139, 250, .02));
