@@ -23576,6 +23576,15 @@ body > .board-preview.full {
 :is(.composer-box, .board-box, .card, .menu, .toast, .input, .select) { box-shadow: var(--edge-shadow); }
 :is(.composer-box, .input, .select):focus-within { border-color: var(--line-hi); }
 
+/* Help → Memory Usage (commands.ts showMemory): RAM per process, biggest first. */
+.modal-mem { width: min(560px, calc(100vw - 64px)); }
+.mem-scroll { max-height: 50vh; overflow: auto; margin: 10px 0 14px; }
+.mem-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.mem-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.mem-table td:first-child { overflow-wrap: anywhere; }
+.mem-kind { color: var(--text-2); white-space: nowrap; }
+.mem-mb { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
 /* ================= Power saver =================
    <html data-power="saver"> (power.ts): on battery, on low-end hardware, or as Settings → General → Performance says.
    Everything here is scoped to that attribute, so a plugged-in machine draws exactly as before.
@@ -23624,15 +23633,6 @@ body > .board-preview.full {
 :root[data-power="saver"] .cmd-body {
   transition-duration: 1ms !important;
 }
-
-/* Help → Memory Usage (commands.ts showMemory): RAM per process, biggest first. */
-.modal-mem { width: min(560px, calc(100vw - 64px)); }
-.mem-scroll { max-height: 50vh; overflow: auto; margin: 10px 0 14px; }
-.mem-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.mem-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
-.mem-table td:first-child { overflow-wrap: anywhere; }
-.mem-kind { color: var(--text-2); white-space: nowrap; }
-.mem-mb { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* ----- Wellbeing: the break timer in the search bar, and its pop-up ----- */
 .cmd-timer {

@@ -11,9 +11,10 @@ const css = read('src/renderer/breeze.css');
 const page = read('src/renderer/breeze.html');
 const power = read('src/renderer/breeze/power.ts');
 const r = name => read(`src/renderer/breeze/${name}.ts`);
-// The stylesheet without its comments, and the power saver's own section of it.
-const rules = css.replace(/\/\*[\s\S]*?\*\//g, '');
-const saver = rules.slice(rules.indexOf(':root[data-power="saver"]'));
+// The stylesheet without its comments, and the power saver's own section of it: from its header to the next one.
+const strip = text => text.replace(/\/\*[\s\S]*?\*\//g, '');
+const rules = strip(css);
+const saver = strip(css.slice(css.indexOf('/* ================= Power saver')).split(/\n(?=\/\* (?:=====|-----))/)[0]).trim();
 
 test('main answers the power calls and keeps the choice', () => {
   for (const ch of ['power:get', 'power:setMode']) assert.ok(main.includes(`handle('${ch}'`), ch);
@@ -96,10 +97,11 @@ test('the editor draws at most once a frame', () => {
 });
 
 test('saver styles: blur and glass kept, loops stopped', () => {
-  // Blur stays on in the saver (a design choice): the section must not strip it or swap the glass.
-  assert.doesNotMatch(saver, /--(glass|settings)-blur:/);
-  assert.doesNotMatch(saver, /backdrop-filter:/);
-  assert.doesNotMatch(saver, /--glass:/);
+  // Blur stays on in the saver (a design choice): no saver rule, in its section or elsewhere, may strip it or swap
+  // the glass.
+  const saverRules = [...rules.matchAll(/([^{}]*data-power[^{}]*)\{([^{}]*)\}/g)];
+  assert.ok(saverRules.length >= 5);
+  for (const [, selector, body] of saverRules) assert.doesNotMatch(body, /backdrop-filter:|--glass:|--(glass|settings)-blur:/, selector.trim());
   // Loops stop through one custom property: a `:root[data-power] *` rule was tried on every element on every restyle.
   assert.match(saver, /^:root\[data-power="saver"\] \{\n  --loop: 1;\n\}/);
   assert.doesNotMatch(saver, /:root\[data-power="saver"\] \*/);
