@@ -26,6 +26,7 @@ function hub({ max = 8 } = {}) {
     const id = 'p' + (++n);
     const link = new EventEmitter();
     link.id = id;
+    link.user = u;
     link.send = msg => { if (peers.has(id)) for (const t of targets(id, msg.to)) deliver(t, 'text', { ...msg, from: id }); };
     link.sendBin = (to, payload) => { if (peers.has(id)) for (const t of targets(id, to)) deliver(t, 'bin', id, payload); };
     link.close = () => {
@@ -42,7 +43,16 @@ function hub({ max = 8 } = {}) {
     });
     return link;
   }
-  return { connect };
+  // The host's connection drops and comes back. Like the real relay, this greets the host again and then reports the
+  // guests still waiting (use it only while no guest is let in).
+  let away = null;
+  const hostDrop = () => { away = host; host = null; };
+  const hostReturn = () => {
+    host = away;
+    deliver(host, 'text', { t: 'welcome', peer: host, user: peers.get(host).user });
+    for (const [id, l] of peers) if (id !== host) deliver(host, 'text', { t: 'peer-joined', peer: id, user: l.user });
+  };
+  return { connect, hostDrop, hostReturn };
 }
 
 function setup({ files = { 'a.ts': 'hello world' }, max } = {}) {
@@ -65,7 +75,7 @@ function setup({ files = { 'a.ts': 'hello world' }, max } = {}) {
     g.on('tree', t => { g.tree = t; });
     return g;
   };
-  return { host, guest, requests, saved };
+  return { host, guest, requests, saved, relay: h };
 }
 
 async function joined(s, login = 'g', role = 'edit') {
@@ -236,12 +246,41 @@ test('host leaving makes guests host-gone', async () => {
   assert.ok(g.statuses.includes('ended') || g.statuses.includes('host-gone'));
 });
 
-test('a repeated join request asks the host once', async () => {
+test('a guest who knocked while the host was away is asked about when it returns', async () => {
   const s = setup();
+  await settle();
+  s.relay.hostDrop();
   const g = s.guest();
   await settle();
-  g.link.send({ t: 'join-request' });
-  g.link.send({ t: 'join-request' });
+  assert.equal(s.requests.length, 0);
+  s.relay.hostReturn();
+  await settle();
+  assert.equal(s.requests.length, 1);
+  s.host.approve(s.requests[0].peer, 'edit');
+  await settle();
+  assert.deepEqual(g.statuses, ['waiting', 'joined']);
+});
+
+test('an account let in before gets back in when the host returns', async () => {
+  const s = setup();
+  const first = await joined(s);
+  first.leave();
+  await settle();
+  s.relay.hostDrop();
+  const again = s.guest('g');
+  await settle();
+  s.relay.hostReturn();
+  await settle();
+  assert.deepEqual(again.statuses, ['waiting', 'joined']);
+  assert.equal(s.requests.length, 1);
+});
+
+test('a host that reconnects is not asked about the same guest twice', async () => {
+  const s = setup();
+  s.guest();
+  await settle();
+  s.relay.hostDrop();
+  s.relay.hostReturn();
   await settle();
   assert.equal(s.requests.length, 1);
 });

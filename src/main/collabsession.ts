@@ -208,22 +208,23 @@ export class HostSession extends Side {
         this.peopleChanged();
         this.emit('ready', this.me);
         return;
-      case 'peer-joined':
-        if (typeof m.peer === 'string' && m.user && typeof m.user === 'object') this.pending.set(m.peer, m.user as User);
+      // The relay's report is the join request. The guest's own 'join-request' is lost while the host is away, and
+      // the relay reports whoever is still waiting when the host returns.
+      case 'peer-joined': {
+        if (typeof m.peer !== 'string' || !m.user || typeof m.user !== 'object') return;
+        const peer = m.peer, user = m.user as User;
+        this.pending.set(peer, user);
+        if (this.asked.has(peer)) return;
+        if (this.kicked.has(userKey(user))) { this.approve(peer, null); return; }
+        const again = this.approved.get(userKey(user));
+        if (again) { this.approve(peer, again); return; }
+        this.asked.add(peer);
+        this.emit('join-request', { peer, user });
         return;
+      }
       case 'peer-left':
         if (typeof m.peer === 'string') { this.pending.delete(m.peer); this.asked.delete(m.peer); this.dropGuest(m.peer); }
         return;
-      case 'join-request': {
-        const user = this.pending.get(from);
-        if (!user || this.asked.has(from)) return;
-        if (this.kicked.has(userKey(user))) { this.approve(from, null); return; }
-        const again = this.approved.get(userKey(user));
-        if (again) { this.approve(from, again); return; }
-        this.asked.add(from);
-        this.emit('join-request', { peer: from, user });
-        return;
-      }
     }
     const guest = this.guests.get(from);
     if (!guest) return;
@@ -419,7 +420,7 @@ export class GuestSession extends Side {
         // A new connection (first, or after a drop): the host answers from whatever id it has now.
         this.me = String(m.peer);
         this.host = '';
-        this.link.send({ t: 'join-request' });
+        this.link.send({ t: 'join-request' }); // for hosts up to v1.2.5, which ask only on this message
         this.setStatus('waiting');
         return;
       case 'host-gone':

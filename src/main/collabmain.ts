@@ -28,10 +28,11 @@ class CollabError extends Error {
   constructor(code: string, message: string) { super(message); this.code = code; }
 }
 
-/** The session id in a breeze://join/<id> link (or a bare id), or null. */
+/** The session id in an invite (breeze://join/<id>, the https://…/j/<id> page, or a bare id), or null. Only the id
+ *  is used: a guest always connects to the configured relay, never to the link's host. */
 export function inviteId(s: unknown): string | null {
   if (typeof s !== 'string') return null;
-  const id = s.startsWith(INVITE_PREFIX) ? s.slice(INVITE_PREFIX.length).replace(/\/+$/, '') : s;
+  const id = s.trim().replace(/^(breeze:\/\/join\/|https?:\/\/[^\s?#]+\/j\/)([^/?#]*)\/?([?#]\S*)?$/, '$2');
   return SESSION_ID.test(id) ? id : null;
 }
 /** The invite in a command line, if Breeze was started (or started again) from a breeze:// link. */

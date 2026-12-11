@@ -37,6 +37,10 @@ test('invite links', () => {
   assert.equal(inviteId(`breeze://join/${ID}`), ID);
   assert.equal(inviteId(`breeze://join/${ID}/`), ID);
   assert.equal(inviteId(ID), ID);
+  assert.equal(inviteId(`https://relay.example.workers.dev/j/${ID}`), ID);
+  assert.equal(inviteId(` http://localhost:8787/j/${ID}/?utm=chat `), ID);
+  assert.equal(inviteId(`https://relay.example/s/${ID}`), null);
+  assert.equal(inviteId(`https://relay.example/j/${ID}/more`), null);
   assert.equal(inviteId('breeze://join/../../x'), null);
   assert.equal(inviteId(42), null);
   assert.equal(inviteFrom(['Breeze.exe', '--flag', `breeze://join/${ID}`]), ID);

@@ -215,11 +215,13 @@ test('Session Lifecycle: abrupt disconnect emits error and marks session stopped
   assert.equal(errors[0].exitCode, 1);
 });
 
-test('AntigravityAgentService.getAvailableModels returns authentic Antigravity models', () => {
-  const models = AntigravityAgentService.getAvailableModels();
-  assert.ok(Array.isArray(models), 'Models must be an array');
-  assert.ok(models.length >= 3, 'Should discover multiple Antigravity models');
-  assert.ok(models.includes('claude-sonnet-4-6') || models.includes('gemini-3.8-flash-high'), 'Should include flagship Antigravity models');
+// Fixed input, never the installed agy: what it lists depends on the account and changes over time.
+test('AntigravityAgentService reads model ids from `agy models`, else uses its defaults', () => {
+  const { DEFAULT_MODELS } = AntigravityAgentService;
+  const out = 'Fetching available models...\r\nmodel-a-high  Model A (High)\r\n  model-b\n\n';
+  assert.deepEqual(AntigravityAgentService.parseModels(out), ['model-a-high', 'model-b']);
+  assert.deepEqual(AntigravityAgentService.parseModels('Fetching available models...\n'), DEFAULT_MODELS);
+  assert.deepEqual(AntigravityAgentService.getAvailableModels('no-such-agy-binary'), DEFAULT_MODELS);
 });
 
 test('Parsing: handles agy native stream-json events (init, step_update, result)', () => {
