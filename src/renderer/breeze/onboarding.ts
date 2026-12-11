@@ -330,7 +330,10 @@ const COPY_PROPS = ['display', 'position', 'top', 'right', 'bottom', 'left', 'z-
   'flex-basis', 'align-items', 'align-self', 'align-content', 'justify-content', 'justify-items', 'justify-self', 'row-gap', 'column-gap', 'order',
   'grid-template-columns', 'grid-template-rows', 'grid-auto-flow', 'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-linecap',
   'stroke-linejoin', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-opacity', 'object-fit', 'object-position', 'image-rendering', 'isolation',
-  'mix-blend-mode', 'direction', 'unicode-bidi'];
+  'mix-blend-mode', 'direction', 'unicode-bidi',
+  // Get started and Continue are always their own layer (.btn.ob-start), which sits on the device-pixel grid apart from
+  // a painted copy: at 125% the copy landed a pixel narrower and the button snapped wider as it took over.
+  'will-change'];
 // A heading's letter boxes (letterBoxes) all style alike, so theirs is read once per class: read one by one, they were
 // most of the click's work going back to the name step (30ms).
 function copyStyles(src: Element, dst: Element, memo = new Map<string, string>()): void {

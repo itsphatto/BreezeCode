@@ -2,6 +2,7 @@
 // It passes messages between the host and guests and stores nothing (no file text, no tokens).
 //   GET /s/<sessionId>?role=host|guest  → WebSocket; its first message is { t: 'hello', provider, token }
 //   GET /j/<sessionId>                                                     → "Open in Breeze" page
+import { ICON } from './icon.ts';
 import { Room, unframe, type Role, type User } from './room.ts';
 
 interface Env { SESSION: DurableObjectNamespace }
@@ -30,11 +31,27 @@ export default {
 
 function joinPage(id: string): Response {
   const link = `breeze://join/${id}`;
-  const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Join a Breeze session</title>
-<style>body{font:16px system-ui,sans-serif;background:#0d1117;color:#e6edf3;display:grid;place-items:center;height:100vh;margin:0}
-a{display:inline-block;margin-top:16px;padding:12px 20px;border-radius:10px;background:#3b82f6;color:#fff;text-decoration:none}</style>
-<main><h1>You're invited to a Breeze session</h1><p>Breeze Code needs to be installed.</p><a href="${link}">Open in Breeze</a></main>
+  // Colours and fonts follow src/renderer/breeze.css.
+  const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Join a Breeze session</title><link rel="icon" href="${ICON}">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..600&family=Unbounded:wght@500&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#1d1d1f;color:#f5f5f7;font:17px/1.55 "Instrument Sans",system-ui,sans-serif}
+main{width:100%;max-width:560px;padding:56px 48px 40px;text-align:center;background:#232325;border:1px solid rgba(255,255,255,.12);border-radius:24px;box-shadow:0 24px 64px rgba(0,0,0,.4)}
+img{display:block;width:88px;height:88px;margin:0 auto 28px}
+h1{margin:0 0 14px;font:500 28px/1.4 Unbounded,"Instrument Sans",system-ui,sans-serif;text-wrap:balance}
+p{margin:0;color:#aaa;text-wrap:balance}
+a{color:#7b9bd5;white-space:nowrap}
+.open{display:block;margin:36px 0 28px;padding:16px 24px;border-radius:12px;background:#0a6cd8;color:#f5f5f7;font-weight:600;text-decoration:none;transition:filter .15s}
+.open:hover{filter:brightness(1.12)}
+a:focus-visible{outline:2px solid #8fc3ff;outline-offset:3px}
+.get{padding-top:24px;border-top:1px solid rgba(255,255,255,.12);font-size:15px}
+</style>
+<main><img src="${ICON}" alt="Breeze Code"><h1>You're invited to a Breeze session</h1><p>Code together, live, in Breeze Code.</p>
+<a class="open" href="${link}">Open in Breeze</a>
+<p class="get">Don't have it yet? <a href="https://github.com/itsphatto/BreezeCode/releases/latest">Download Breeze Code</a>, then open this link again.</p></main>
 <script>location.href=${JSON.stringify(link)}</script>`;
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
