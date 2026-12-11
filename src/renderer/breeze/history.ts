@@ -14,15 +14,55 @@ const SPACE_CHATS: ChatStore = { name: 'space' };
 // every box's chat whenever one box finishes, so a chat that hasn't changed since isn't filed again.
 const archivedAs = new WeakMap<AgentTabState, string>();
 
-// A chat's words without its markup: two saves with the same text are the same conversation, however the page drew them.
-const messageText = (html: string) => html.replaceAll(/<[^>]*>/g, '');
-// What a tab showed when a saved chat was opened in it, and when that chat was last really changed. The page edits the
-// saved messages as it opens them (a live card becomes "Earlier session"), and a chat from Claude Code's or Codex's own
-// log has no saved copy to compare with: both would otherwise look changed the moment they are filed again.
-const openedAs = new WeakMap<AgentTabState, { at: number; text: string }>();
-const tabChatHtml = (tab: AgentTabState) => [...tab.panel.children].filter(c => !c.classList.contains('thinking') && !c.classList.contains('team-strip') && !c.classList.contains('followup-card')).map(c => c.outerHTML).join('');
-function noteChatOpened(tab: AgentTabState, at: number): void {
-  openedAs.set(tab, { at, text: messageText(tabChatHtml(tab)) });
+// Agent sessions a Breeze chat has carried on. The side bar hides a Claude Code / Codex log whose session a Breeze chat
+// holds (it is that chat, listed once). Only the newest chats are kept (HISTORY_MAX), so when one falls off the end the
+// log it was hiding would pop into the list and push every row down: the sessions are remembered here instead.
+const CARRIED_KEY = 'breeze.board.carriedSessions';
+const carriedSessions = () => store.get<string[]>(CARRIED_KEY, []);
+function rememberSessions(ids: string[]): void {
+  const have = carriedSessions();
+  const add = ids.filter(x => x && !have.includes(x));
+  if (add.length) store.set(CARRIED_KEY, [...have, ...add].slice(-3000));
+}
+function forgetSessions(ids: string[]): void {
+  const have = carriedSessions();
+  if (ids.some(x => have.includes(x))) store.set(CARRIED_KEY, have.filter(x => !ids.includes(x)));
+}
+
+// What was said in a chat: its messages' words, not the cards, badges and tool lines around them. The page redraws
+// those as it opens a saved chat (a live card becomes "Earlier session", "✓ Done" loses its words, a gone subagent's
+// row is dropped, a select gets its button), so comparing them would call every reopened chat changed.
+const messagesIn = (parts: Element[]) => parts.flatMap(c => (c.matches('.msg') ? [c] : [...c.querySelectorAll('.msg')])).map(m => m.textContent ?? '').join('\u0000');
+function savedMessages(html: string): string {
+  const t = document.createElement('template'); // parsed inert: nothing in it loads or runs
+  t.innerHTML = html;
+  return messagesIn([...t.content.children]);
+}
+// What a tab said when a saved chat was opened in it, and when that chat was last really changed. A chat from Claude
+// Code's or Codex's own log has no saved copy to compare with: it would otherwise look new the moment it is filed.
+const openedAs = new WeakMap<AgentTabState, { at: number; text: string; folder?: string | null }>();
+const tabChatParts = (tab: AgentTabState) => [...tab.panel.children].filter(c => !c.classList.contains('thinking') && !c.classList.contains('team-strip') && !c.classList.contains('followup-card'));
+const tabChatHtml = (tab: AgentTabState) => tabChatParts(tab).map(c => c.outerHTML).join('');
+function noteChatOpened(tab: AgentTabState, at: number, folder?: string | null): void {
+  openedAs.set(tab, { at, text: messagesIn(tabChatParts(tab)), folder });
+}
+
+// The history is cut to HISTORY_MAX chats made in Breeze and HISTORY_BYTES of text. A chat opened from a Claude Code or
+// Codex log (`log:` id) does not count towards the number: it is listed from its log anyway, and dropping it from here
+// would change its row (the log's own time replaces the one filed here), so it goes only when the text is over its limit,
+// and first of all. A chat made in Breeze exists nowhere else, so it is the last to go.
+function trimHistory(list: ChatEntry[], keep: string): ChatEntry[] {
+  const out = [...list];
+  const isLog = (e: ChatEntry) => e.id.startsWith('log:');
+  while (out.filter(e => !isLog(e)).length > HISTORY_MAX) out.splice(out.map(isLog).lastIndexOf(false), 1);
+  let bytes = out.reduce((n, e) => n + e.html.length, 0);
+  while (out.length > 1 && bytes >= HISTORY_BYTES) {
+    let i = out.map(e => isLog(e) && e.id !== keep).lastIndexOf(true);
+    if (i < 0) i = out.length - 1;
+    bytes -= out[i].html.length;
+    out.splice(i, 1);
+  }
+  return out;
 }
 
 function archiveChatTab(s: Surface, tab: AgentTabState): void {
@@ -41,17 +81,22 @@ function archiveChatTab(s: Surface, tab: AgentTabState): void {
   const id = tab.historyId;
   const old = chatHistory(s);
   // A chat stays under the folder it began in, even if another folder is open by now.
-  const folder = old.find(e => e.id === id)?.folder ?? s.folder ?? rootInfo?.root ?? null;
+  // (A log chat keeps the folder its log names: filing it under this folder's name would move its row to another group.)
+  const folder = old.find(e => e.id === id)?.folder ?? openedAs.get(tab)?.folder ?? s.folder ?? rootInfo?.root ?? null;
   // `at` orders the side bar (newest first), so it moves only when the conversation did. Opening a chat or switching
   // away files the tab again (a fresh tab has no record of what it filed) with the same messages: that must not
   // stamp it "just now" and shuffle the list under the pointer.
   const prev = old.find(e => e.id === id);
-  const text = messageText(html), base = openedAs.get(tab);
-  const unchanged = (!!prev && (prev.html === html || messageText(prev.html) === text)) || base?.text === text;
+  const text = messagesIn(tabChatParts(tab)), base = openedAs.get(tab);
+  const unchanged = (!!prev && (prev.html === html || savedMessages(prev.html) === text)) || base?.text === text;
   const entry: ChatEntry = { id, title, at: unchanged ? prev?.at ?? base?.at ?? Date.now() : Date.now(), html, agent, session: tab.sessions[tab.agentId] ?? null, sessions: { ...tab.sessions }, folder };
-  let bytes = 0;
-  const list = [entry, ...old.filter(e => e.id !== id)].filter(e => (bytes += e.html.length) < HISTORY_BYTES).slice(0, HISTORY_MAX);
+  // Unchanged, it keeps its place in the list too (the history menus show the list as kept); a new message brings it first.
+  const kept = unchanged && prev ? old.map(e => (e.id === id ? entry : e)) : [entry, ...old.filter(e => e.id !== id)];
+  const list = trimHistory(kept, id);
   store.set(historyKey(s), list);
+  // All of them (the older ones were filed before this was kept), except a log chat's own session: that log is the chat
+  // itself, and has to be listed again if the chat falls off the end.
+  rememberSessions(old.concat(entry).flatMap(e => [...(e.session ? [e.session] : []), ...Object.values(e.sessions ?? {})].filter(x => !e.id.endsWith(`:${x}`))));
   archivedAs.set(tab, filed);
   // Done replying: the new part goes to the folder's second brain (main summarizes it in the background).
   if (folder && !tabBusy(tab)) background(api.brain.syncChat(folder, { key: id, title, text: chatPlainText(html) }));
@@ -195,7 +240,7 @@ function openChat(s: Surface, e: ChatEntry): void {
   setSavedHtml(tab.panel, e.html);
   $$('[data-live]', tab.panel).forEach(el => { el.outerHTML = '<div class="resolved">Earlier session</div>'; });
   $$('.team-claiming', tab.panel).forEach(el => el.classList.add('settled')); // saved mid-claim: stop its spinners
-  noteChatOpened(tab, e.at);
+  noteChatOpened(tab, e.at, e.folder);
   switchAgentTab(s, tab.id);
   resetTeam();
   s.prompt.focus();

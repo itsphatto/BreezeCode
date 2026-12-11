@@ -893,7 +893,7 @@ function fillBox(key: string, agent: string, saved?: { historyId?: string; sessi
   const tab = createAgentTab(s, `Box ${boxNumber(key)}`, entry?.html);
   tab.agentId = agent;
   tab.historyId = entry?.id;
-  if (entry) noteChatOpened(tab, entry.at);
+  if (entry) noteChatOpened(tab, entry.at, entry.folder);
   tab.sessions = { ...(saved?.sessions ?? {}) };
   activeTabId[s.name] = tab.id;
   tab.panel.classList.add('active');
@@ -1265,7 +1265,7 @@ function reopenInBox(e: ChatEntry, into?: string, place?: { by: string; side: Dr
     box.tab.title = e.title; // so it is filed back under its own name, not "Box N"
     $$('[data-live]', box.tab.panel).forEach(el => { el.outerHTML = '<div class="resolved">Earlier session</div>'; });
     $$('.team-claiming', box.tab.panel).forEach(el => el.classList.add('settled'));
-    noteChatOpened(box.tab, e.at); // after the edits above: opening a chat is not a change to it
+    noteChatOpened(box.tab, e.at, e.folder); // after the edits above: opening a chat is not a change to it
     saveBoard();
     renderBoardStatus();
     renderBoardSide();
@@ -1299,11 +1299,18 @@ function boardSideEntries(): ChatEntry[] {
   for (const e of away) ids.add(e.id);
   const ours = [...here, ...away, ...chatHistory(SPACE_CHATS).filter(e => !ids.has(e.id))];
   // A log chat Breeze already has (it ran there, or was carried on in a box) is listed once, as Breeze's.
-  const known = new Set(ours.flatMap(e => [e.id, ...(e.session ? [e.session] : []), ...Object.values(e.sessions ?? {})]));
+  const known = new Set([...ours.flatMap(e => [e.id, ...(e.session ? [e.session] : []), ...Object.values(e.sessions ?? {})]), ...carriedSessions()]);
   const hidden = new Set(store.get<string[]>(LOG_HIDDEN_KEY, []));
   const names = store.get<Record<string, string>>(LOG_NAMES_KEY, {});
   const logs = boardLogs.filter(e => !known.has(e.id) && !known.has(e.log!.session) && !hidden.has(e.id));
-  return [...ours, ...logs.map(e => (names[e.id] ? { ...e, title: names[e.id] } : e))];
+  // One row per chat. The same Claude Code session can sit in two log files (a copied or moved session), and two rows with
+  // one id make the list's slide (flip, keyed by id) measure and animate the wrong row: rows jump up and settle back.
+  const newest = new Map<string, ChatEntry>();
+  for (const e of [...ours, ...logs.map(e => (names[e.id] ? { ...e, title: names[e.id] } : e))]) {
+    const was = newest.get(e.id);
+    if (!was || e.at > was.at) newest.set(e.id, e);
+  }
+  return [...newest.values()];
 }
 // Every chat filed under `folder`, as plain text, for the second brain's Summarize (brain.ts): Breeze's own chats
 // from their saved HTML (parsed, never run), Claude Code's and Codex's from their logs.
@@ -1462,8 +1469,14 @@ function renderBoardSide(): void {
   for (const [k, v] of groups) {
     if (!v.length) groups.delete(k);
     else if (k === PINNED_GROUP) v.sort((a, b) => pins.indexOf(a.id) - pins.indexOf(b.id));
-    else v.sort((a, b) => b.at - a.at);
+    // Chats with the very same time (sessions copied together) keep one fixed order: left to the list's own order they swap
+    // places when one is opened, because opening files it from the logs part of the list into the saved part.
+    else v.sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   }
+  // The other folders by their newest chat, as said above, not by where their chats sit in the saved lists: those
+  // move as chats are filed, and a whole group would jump with them.
+  const firsts = [...groups].filter(([k]) => k !== PINNED_GROUP && k !== rootInfo?.root);
+  for (const [k] of firsts.sort((a, b) => b[1][0].at - a[1][0].at)) { const v = groups.get(k)!; groups.delete(k); groups.set(k, v); }
   const html = !groups.size ? `<div class="box-side-empty">${q ? 'No chats match' : 'Your chats show up here'}</div>` : [...groups].map(([folder, chats]) => {
     const folded = !q && boardSideFolded.has(folder);
     const pinGroup = folder === PINNED_GROUP;
@@ -1574,6 +1587,8 @@ function deleteBoardChat(id: string): void {
     return;
   }
   const s = sideStore(id);
+  const gone = chatHistory(s).find(e => e.id === id);
+  if (gone) forgetSessions([...(gone.session ? [gone.session] : []), ...Object.values(gone.sessions ?? {})]); // a log it hid is listed again
   store.set(historyKey(s), chatHistory(s).filter(e => e.id !== id));
   const box = boxWithChat(id);
   if (box) box.tab.historyId = undefined; // still open: filed again as a new chat if it changes
