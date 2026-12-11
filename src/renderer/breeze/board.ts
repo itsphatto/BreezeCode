@@ -893,6 +893,7 @@ function fillBox(key: string, agent: string, saved?: { historyId?: string; sessi
   const tab = createAgentTab(s, `Box ${boxNumber(key)}`, entry?.html);
   tab.agentId = agent;
   tab.historyId = entry?.id;
+  if (entry) noteChatOpened(tab, entry.at);
   tab.sessions = { ...(saved?.sessions ?? {}) };
   activeTabId[s.name] = tab.id;
   tab.panel.classList.add('active');
@@ -1264,6 +1265,7 @@ function reopenInBox(e: ChatEntry, into?: string, place?: { by: string; side: Dr
     box.tab.title = e.title; // so it is filed back under its own name, not "Box N"
     $$('[data-live]', box.tab.panel).forEach(el => { el.outerHTML = '<div class="resolved">Earlier session</div>'; });
     $$('.team-claiming', box.tab.panel).forEach(el => el.classList.add('settled'));
+    noteChatOpened(box.tab, e.at); // after the edits above: opening a chat is not a change to it
     saveBoard();
     renderBoardStatus();
     renderBoardSide();

@@ -21990,6 +21990,13 @@ html::view-transition-new(scm-side) {
   animation: none;
 }
 
+/* The old picture of the window must not sit whole under the new one: under Glass or a picture the two see-through
+   copies stack into a darker, more solid window for the length of the morph (the dim flash when a chat is opened or
+   a tab is added). The boxes still morph as their own named pieces. */
+:root.board-morph::view-transition-old(root) {
+  display: none;
+}
+
 :root.board-morph::view-transition-group(*) {
   overflow: clip;
   border-radius: var(--r);

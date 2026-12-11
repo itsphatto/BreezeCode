@@ -14,10 +14,21 @@ const SPACE_CHATS: ChatStore = { name: 'space' };
 // every box's chat whenever one box finishes, so a chat that hasn't changed since isn't filed again.
 const archivedAs = new WeakMap<AgentTabState, string>();
 
+// A chat's words without its markup: two saves with the same text are the same conversation, however the page drew them.
+const messageText = (html: string) => html.replaceAll(/<[^>]*>/g, '');
+// What a tab showed when a saved chat was opened in it, and when that chat was last really changed. The page edits the
+// saved messages as it opens them (a live card becomes "Earlier session"), and a chat from Claude Code's or Codex's own
+// log has no saved copy to compare with: both would otherwise look changed the moment they are filed again.
+const openedAs = new WeakMap<AgentTabState, { at: number; text: string }>();
+const tabChatHtml = (tab: AgentTabState) => [...tab.panel.children].filter(c => !c.classList.contains('thinking') && !c.classList.contains('team-strip') && !c.classList.contains('followup-card')).map(c => c.outerHTML).join('');
+function noteChatOpened(tab: AgentTabState, at: number): void {
+  openedAs.set(tab, { at, text: messageText(tabChatHtml(tab)) });
+}
+
 function archiveChatTab(s: Surface, tab: AgentTabState): void {
   if (s.name === 'ide' && !rootInfo) return;
   if (tab.panel.querySelector('.empty') && !tab.panel.querySelector('.msg')) return;
-  const html = [...tab.panel.children].filter(c => !c.classList.contains('thinking') && !c.classList.contains('team-strip') && !c.classList.contains('followup-card')).map(c => c.outerHTML).join('');
+  const html = tabChatHtml(tab);
   if (!html?.includes('class="msg')) return;
   const first = tab.panel.querySelector('.msg.user .body')?.textContent ?? '';
   // The tab's own name (typed, or the agent's), else the first request. A board box's "Box 3" is no name either.
@@ -31,7 +42,13 @@ function archiveChatTab(s: Surface, tab: AgentTabState): void {
   const old = chatHistory(s);
   // A chat stays under the folder it began in, even if another folder is open by now.
   const folder = old.find(e => e.id === id)?.folder ?? s.folder ?? rootInfo?.root ?? null;
-  const entry: ChatEntry = { id, title, at: Date.now(), html, agent, session: tab.sessions[tab.agentId] ?? null, sessions: { ...tab.sessions }, folder };
+  // `at` orders the side bar (newest first), so it moves only when the conversation did. Opening a chat or switching
+  // away files the tab again (a fresh tab has no record of what it filed) with the same messages: that must not
+  // stamp it "just now" and shuffle the list under the pointer.
+  const prev = old.find(e => e.id === id);
+  const text = messageText(html), base = openedAs.get(tab);
+  const unchanged = (!!prev && (prev.html === html || messageText(prev.html) === text)) || base?.text === text;
+  const entry: ChatEntry = { id, title, at: unchanged ? prev?.at ?? base?.at ?? Date.now() : Date.now(), html, agent, session: tab.sessions[tab.agentId] ?? null, sessions: { ...tab.sessions }, folder };
   let bytes = 0;
   const list = [entry, ...old.filter(e => e.id !== id)].filter(e => (bytes += e.html.length) < HISTORY_BYTES).slice(0, HISTORY_MAX);
   store.set(historyKey(s), list);
@@ -178,6 +195,7 @@ function openChat(s: Surface, e: ChatEntry): void {
   setSavedHtml(tab.panel, e.html);
   $$('[data-live]', tab.panel).forEach(el => { el.outerHTML = '<div class="resolved">Earlier session</div>'; });
   $$('.team-claiming', tab.panel).forEach(el => el.classList.add('settled')); // saved mid-claim: stop its spinners
+  noteChatOpened(tab, e.at);
   switchAgentTab(s, tab.id);
   resetTeam();
   s.prompt.focus();
