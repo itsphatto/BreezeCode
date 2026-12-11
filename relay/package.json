@@ -1,0 +1,16 @@
+{
+  "name": "breeze-relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/",
+    "check": "tsc --noEmit -p .",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261201.1",
+    "@types/node": "^24.19.4",
+    "typescript": "^5.9.0",
+    "wrangler": "^4.50.0"
+  }
+}

@@ -1,0 +1,359 @@
+/* ================= Collaborative sessions ================= */
+// Share the open folder with other Breeze users, or join someone else's session (main: collabmain.ts). The host's
+// buffers stay as they are and send their edits on; a guest's shared files open as tabs under collab:<path>. Edits
+// from others come in as 'remote-edit' and are applied here without going back out. Loaded after tabs.ts and
+// commands' globals; nothing here runs other files' code at load time except subscribing to main's events.
+
+interface CollabState {
+  mode: 'host' | 'guest' | null;
+  role: CollabRole | 'host' | null;
+  readOnly: boolean;                 // a guest that may only read (or isn't let in yet)
+  people: CollabParticipant[];
+  shared: Set<string>;               // host: the shared paths
+  entries: CollabEntry[];            // guest: the host's file list
+  link: string;
+  httpsLink: string;
+}
+const collab: CollabState = { mode: null, role: null, readOnly: false, people: [], shared: new Set(), entries: [], link: '', httpsLink: '' };
+
+let collabApplying = false;                       // applying someone else's edit: don't send it back
+const collabWatched = new WeakSet<CodeSurface>(); // surfaces whose caret is sent to the session
+const collabLoading = new Set<string>();          // host: files catching up with the session's text (see collabAdopt)
+const collabCarets = new Map<string, RemoteCaret[]>();
+// Per shared file, the page's side of the stream to main (collabcore.ts EditChannel): typing that crosses someone
+// else's edit on its way is shifted, not misplaced.
+const collabChannels = new Map<string, EditChannel>();
+const collabChannel = (rel: string) => { let c = collabChannels.get(rel); if (!c) { c = new EditChannel(false); collabChannels.set(rel, c); } return c; };
+
+const collabRelFor = (b: EditorBuffer): string | null =>
+  collab.mode === 'guest' ? collabRelOf(b.path) : collab.mode === 'host' && collab.shared.has(b.path) ? b.path : null;
+const collabBufferFor = (rel: string): EditorBuffer | undefined =>
+  buffers.get(collab.mode === 'guest' ? collabBufferPath(rel) : rel);
+
+// docsync.ts calls this for every change to a buffer's text (typing, commands, undo, reloads).
+function collabSync(b: EditorBuffer, before: string, after: string, edits: readonly TextEdit[] | null): void {
+  if (collabApplying || !collab.mode || b.kind !== 'text') return;
+  const rel = collabRelFor(b);
+  if (!rel || before === after || collabLoading.has(rel)) return;
+  // A guest who may only read changed the text anyway (a command, Format, Replace All): put the session's text back.
+  if (collab.mode === 'guest' && collab.readOnly) { void collabResync(b, rel); return; }
+  const es = edits ? [...edits] : [textEdit(before, after)];
+  void api.collab.edit(rel, es, collabChannel(rel).send(es));
+  // Others' carets after this edit, until the session sends fresh ones.
+  const carets = collabCarets.get(rel);
+  if (carets && b.ta) {
+    const moved = carets.map(c => ({ ...c, anchor: shiftOffset(c.anchor, es, true), head: shiftOffset(c.head, es, true) }));
+    collabCarets.set(rel, moved);
+    b.ta.setRemoteCarets(moved);
+  }
+}
+collabHook = collabSync;
+
+// Someone else's edit: into the buffer and its surface, with the local selection kept on its text. Not recorded
+// in this side's undo history, which is cleared instead (its whole-text snapshots would undo the other person's work).
+function collabApplyRemote(b: EditorBuffer, edits: readonly TextEdit[]): void {
+  const before = b.text;
+  const after = applyTextEdits(before, edits);
+  if (after === before) return;
+  const wasDirty = isDirty(b);
+  shiftMarks(b.path, before, after, edits);
+  shiftBreakpoints(b.path, before, after, edits);
+  collabApplying = true;
+  try {
+    b.text = after;
+    if (b.ta) {
+      const s = shiftOffset(b.ta.selectionStart, edits), e = shiftOffset(b.ta.selectionEnd, edits);
+      const top = b.ta.scrollTop;
+      b.ta.value = after;
+      b.ta.setSelectionRange(s, e, b.ta.selectionDirection);
+      b.ta.scrollTop = top;
+    }
+    docSync(b, before, after, edits);
+  } finally { collabApplying = false; }
+  b.undo = [];
+  b.redo = [];
+  if (wasDirty !== isDirty(b)) { renderTabs(); renderTree(); }
+  if (b.path === splitPath) renderSplit();
+  if (b.path === active) queueRender();
+  scheduleLint(b);
+  lspChanged(b);
+}
+
+// Sends the caret of a shared file's surface to the session (a few times a second at most).
+function collabWatch(b: EditorBuffer): void {
+  const ta = b.ta;
+  if (!ta || collabWatched.has(ta)) return;
+  collabWatched.add(ta);
+  let timer = 0;
+  const send = () => {
+    timer = 0;
+    const rel = collab.mode ? collabRelFor(b) : null;
+    if (!rel) return;
+    const back = ta.selectionDirection === 'backward';
+    void api.collab.cursor(rel, back ? ta.selectionEnd : ta.selectionStart, back ? ta.selectionStart : ta.selectionEnd);
+  };
+  ta.addEventListener('selectionchange', () => { if (collab.mode && !timer) timer = window.setTimeout(send, 60); });
+  // A read-only guest (or one whose host is away) can't change the text.
+  ta.addEventListener('beforeinput', e => {
+    if (collab.mode === 'guest' && collabRelOf(b.path) && collab.readOnly) { e.preventDefault(); toast(collabReadOnlyWhy()); }
+  });
+}
+const collabReadOnlyWhy = () => 'You can only read in this session';
+
+// Brings a buffer to the session's text and starts its stream to main afresh. Others' edits that arrive meanwhile
+// are already in that text, so they're skipped (and so is typing in that moment, which the session's text replaces).
+async function collabResync(b: EditorBuffer, rel: string): Promise<void> {
+  if (collabLoading.has(rel)) return;
+  collabLoading.add(rel);
+  try {
+    const text = await api.collab.docText(rel);
+    collabChannels.set(rel, new EditChannel(false));
+    if (text != null && text !== b.text) collabApplyRemote(b, [textEdit(b.text, text)]);
+  } finally { collabLoading.delete(rel); }
+}
+
+// Host: a shared file opened (or open) while sharing catches up with the session's text, which may hold others' edits
+// the disk doesn't have yet.
+async function collabAdopt(b: EditorBuffer): Promise<void> {
+  if (collab.mode !== 'host' || b.kind !== 'text' || !collab.shared.has(b.path)) return;
+  collabWatch(b);
+  await collabResync(b, b.path);
+}
+collabLoadHook = collabAdopt;
+
+/* ----- Host ----- */
+async function collabShare(): Promise<void> {
+  if (collab.mode) { collabPanel(); return; }
+  if (!rootInfo) { toast('Open a folder to share it'); return; }
+  const r = await api.collab.share();
+  if ('error' in r) { toast(r.error); return; }
+  collab.mode = 'host';
+  collab.role = 'host';
+  collab.readOnly = false;
+  collab.shared = new Set(r.shared);
+  collab.link = r.link;
+  collab.httpsLink = r.httpsLink;
+  for (const b of buffers.values()) void collabAdopt(b);
+  void navigator.clipboard.writeText(r.httpsLink).catch(() => undefined);
+  toast('Session started. Invite link copied');
+  collabStatus();
+  collabPanel();
+}
+
+async function collabEnd(): Promise<void> {
+  if (collab.mode !== 'host') return;
+  await api.collab.end();
+  collabReset();
+  toast('Session ended');
+}
+
+// Join requests wait in a small card in the corner, one per person, so a dialog that's open stays open.
+function collabAsk(peer: string, user: CollabUser): void {
+  let box = document.getElementById('collabAsks');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'collabAsks';
+    box.className = 'collab-asks';
+    document.body.append(box);
+  }
+  const card = document.createElement('div');
+  card.className = 'collab-ask';
+  card.innerHTML = `${user.avatar ? `<img src="${escAttr(user.avatar)}" alt="">` : ''}<div class="collab-ask-text"><b>${esc(user.name)}</b> (@${esc(user.login)}) wants to join</div>
+    <div class="row end"><button class="btn" data-r="">Deny</button><button class="btn" data-r="read">Allow (read-only)</button><button class="btn btn-primary" data-r="edit">Allow (edit)</button></div>`;
+  card.querySelectorAll<HTMLButtonElement>('button').forEach(btn => btn.onclick = () => {
+    const role = btn.dataset.r as CollabRole | '';
+    void api.collab.approve(peer, role || null);
+    card.remove();
+  });
+  card.dataset.peer = peer;
+  box.append(card);
+  sfx.play('approve');
+}
+
+/* ----- Guest ----- */
+async function collabJoin(link?: string): Promise<void> {
+  if (collab.mode) { collabPanel(); return; }
+  const l = link ?? await askName('Join a session', '', 'Join');
+  if (!l) return;
+  const r = await api.collab.join(l.trim());
+  if ('error' in r) { toast(r.error); return; }
+  collab.mode = 'guest';
+  collab.role = null;
+  collab.readOnly = true;
+  toast('Waiting for the host to let you in');
+  collabStatus();
+}
+
+async function collabLeave(): Promise<void> {
+  if (collab.mode !== 'guest') return;
+  await api.collab.leave();
+  collabReset();
+  toast('You left the session');
+}
+
+async function collabOpen(rel: string): Promise<void> {
+  const path = collabBufferPath(rel);
+  if (!buffers.has(path)) {
+    const r = await api.collab.open(rel);
+    if ('error' in r) { toast(r.error); return; }
+    if (!buffers.has(path)) {
+      const b: EditorBuffer = { path, size: r.text.length, kind: 'text', eol: '\n', text: r.text, saved: r.text, ta: null, undo: [], redo: [], lastEdit: null, docSkip: true };
+      b.ta = createSurface(b);
+      buffers.set(path, b);
+      collabWatch(b);
+      scheduleLint(b, 0);
+      await collabResync(b, rel); // edits made while the tab was being built
+    }
+  }
+  openFile(path);
+}
+
+// A guest's Ctrl+S: the host saves the file.
+function collabSave(b: EditorBuffer): boolean {
+  if (collab.mode !== 'guest' || !collabRelOf(b.path)) return false;
+  void api.collab.save(collabRelOf(b.path)!);
+  b.saved = b.text;
+  renderTabs();
+  return true;
+}
+
+// The session is over for this side: guests' tabs close, carets go, the status bar goes back to Share.
+function collabReset(): void {
+  const guestTabs = [...buffers.values()].filter(b => collabRelOf(b.path));
+  for (const b of guestTabs) b.saved = b.text;
+  if (guestTabs.length) closeTabs(guestTabs.map(b => b.path));
+  for (const b of buffers.values()) b.ta?.setRemoteCarets([]);
+  collabCarets.clear();
+  collabChannels.clear();
+  collabLoading.clear();
+  document.getElementById('collabAsks')?.remove();
+  Object.assign(collab, { mode: null, role: null, readOnly: false, people: [], shared: new Set(), entries: [], link: '', httpsLink: '' });
+  collabStatus();
+}
+
+/* ----- Status bar and panel ----- */
+function collabStatus(): void {
+  const btn = document.getElementById('sbCollab');
+  if (!btn) return;
+  const label = btn.querySelector('span')!;
+  const n = collab.people.length;
+  label.textContent = collab.mode === 'host' ? (n > 1 ? `${n} in session` : 'Sharing')
+    : collab.mode === 'guest' ? (collab.role ? `${n || 1} in session` : 'Joining…') : 'Share';
+  btn.classList.toggle('live', !!collab.mode);
+  btn.title = collab.mode ? 'Collaborative session' : 'Share this folder with others';
+}
+
+function collabPeopleHtml(): string {
+  const host = collab.mode === 'host';
+  return collab.people.map(p => `<li class="collab-person">
+      <span class="collab-dot" style="--who:${escAttr(p.color)}"></span>
+      ${p.avatar ? `<img src="${escAttr(p.avatar)}" alt="">` : ''}
+      <span class="collab-name">${esc(p.name)} <span class="sub">@${esc(p.login)}</span></span>
+      ${p.role === 'host' ? '<span class="collab-badge">Host</span>' : p.role === 'read' ? '<span class="collab-badge">Read-only</span>' : ''}
+      ${host && p.role !== 'host' ? `<button class="btn" data-kick="${escAttr(p.peer)}">Kick</button>` : ''}
+    </li>`).join('');
+}
+
+function collabTreeHtml(): string {
+  const kids = collabTree(collab.entries.map(e => e.path));
+  const openable = new Map(collab.entries.map(e => [e.path, e.openable]));
+  const branch = (dir: string, depth: number): string => (kids.get(dir) ?? []).map(e => e.dir
+    ? `<details><summary style="--d:${depth}">${esc(e.name)}</summary>${branch(e.path, depth + 1)}</details>`
+    : `<button class="collab-file" style="--d:${depth}" data-rel="${escAttr(e.path)}" ${openable.get(e.path) ? '' : 'disabled title="This file can\'t be opened in a session"'}>${esc(e.name)}</button>`).join('');
+  return branch('', 0);
+}
+
+function collabPanel(): void {
+  if (!collab.mode) { void collabShare(); return; }
+  const host = collab.mode === 'host';
+  const actions = host
+    ? '<button class="btn" id="collabCopy">Copy invite link</button><button class="btn btn-danger" id="collabEnd">End session</button>'
+    : '<button class="btn btn-danger" id="collabLeave">Leave session</button>';
+  const files = !host && collab.role ? `<h4>Shared files</h4><div class="collab-tree">${collabTreeHtml()}</div>` : '';
+  openModal(`<div class="collab-panel"><h3>Collaborative session</h3>
+      <p class="sub">${host ? 'People with the link can ask to join. You let each one in.' : collab.role ? `You can ${collab.role === 'edit' ? 'edit' : 'read'} the host's files.` : 'Waiting for the host to let you in.'}</p>
+      <ul class="collab-people">${collabPeopleHtml()}</ul>${files}
+      <div class="row end">${actions}<button class="btn btn-primary" data-close>Done</button></div></div>`, m => {
+    m.querySelector<HTMLButtonElement>('#collabCopy')?.addEventListener('click', () => {
+      void navigator.clipboard.writeText(collab.httpsLink).then(() => toast('Invite link copied'));
+    });
+    m.querySelector<HTMLButtonElement>('#collabEnd')?.addEventListener('click', () => { closeModal(); void collabEnd(); });
+    m.querySelector<HTMLButtonElement>('#collabLeave')?.addEventListener('click', () => { closeModal(); void collabLeave(); });
+    m.querySelectorAll<HTMLButtonElement>('[data-kick]').forEach(b => b.onclick = () => { void api.collab.kick(b.dataset.kick!); b.disabled = true; });
+    m.querySelectorAll<HTMLButtonElement>('.collab-file').forEach(b => b.onclick = () => { closeModal(); void collabOpen(b.dataset.rel!); });
+  });
+}
+
+/* ----- Events from main ----- */
+function collabEvent(ev: CollabEvent): void {
+  switch (ev.type) {
+    case 'join-request': collabAsk(ev.peer, ev.user); return;
+    case 'participants':
+      collab.people = ev.list;
+      // Someone who left or was let in elsewhere no longer needs an answer.
+      document.querySelectorAll<HTMLElement>('#collabAsks .collab-ask').forEach(c => { if (ev.list.some(p => p.peer === c.dataset.peer)) c.remove(); });
+      collabStatus();
+      return;
+    case 'role':
+      collab.role = ev.role;
+      collab.readOnly = ev.role === 'read';
+      collabStatus();
+      return;
+    case 'tree':
+      collab.entries = ev.entries;
+      toast('You\'re in. Pick a file to open');
+      collabPanel();
+      return;
+    case 'remote-edit': {
+      if (collabLoading.has(ev.rel)) return;
+      const b = collabBufferFor(ev.rel);
+      if (b?.kind === 'text') collabApplyRemote(b, collabChannel(ev.rel).receive(ev.edits, ev.ack));
+      return;
+    }
+    case 'file-gone': {
+      const b = collabBufferFor(ev.rel);
+      toast(`${baseName(ev.rel)} grew too big to share, so it closed`);
+      if (b) { b.saved = b.text; closeTabs([b.path]); }
+      collabChannels.delete(ev.rel);
+      return;
+    }
+    case 'notice': toast(ev.text); return;
+    case 'cursors': {
+      collabCarets.set(ev.rel, ev.list);
+      collabBufferFor(ev.rel)?.ta?.setRemoteCarets(ev.list);
+      return;
+    }
+    case 'invite': void api.collab.pendingInvite().then(id => { if (id) void collabJoin(id); }); return;
+    case 'status': collabOnStatus(ev.status, ev.detail); return;
+  }
+}
+
+function collabOnStatus(status: CollabStatus, detail?: string): void {
+  switch (status) {
+    case 'joined': return;
+    case 'waiting': collabStatus(); return;
+    case 'host-gone': toast('The host disconnected. Your edits will reach them when they\'re back'); return;
+    case 'host-back': toast('The host is back'); return;
+    case 'denied': toast('The host didn\'t let you in'); break;
+    case 'kicked': toast('The host removed you from the session'); break;
+    case 'ended': toast('The session ended'); break;
+    case 'failed': toast(`The session stopped: ${detail || 'connection lost'}`); break;
+  }
+  collabReset();
+}
+
+// Main asks for a shared file's text when someone opens it (the open buffer's, which may be ahead of the disk) and
+// for a save when a guest presses Ctrl+S (the buffer saves itself, so its tab and the engine stay right).
+api.collab.on(collabEvent);
+api.collab.onBufferRequest(({ id, rel }) => {
+  const b = buffers.get(rel);
+  void api.collab.reply(id, b?.kind === 'text' && !b.untitled ? b.text : null);
+});
+api.collab.onSaveRequest(({ id, rel }) => {
+  const b = buffers.get(rel);
+  if (b?.kind !== 'text') { void api.collab.reply(id, 'not-open'); return; }
+  void saveFile(rel).then(ok => api.collab.reply(id, ok), () => api.collab.reply(id, false));
+});
+// Started from a breeze://join/ link.
+void api.collab.pendingInvite().then(id => { if (id) void collabJoin(id); });
+document.getElementById('sbCollab')?.addEventListener('click', () => collabPanel());

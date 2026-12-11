@@ -228,7 +228,7 @@ app.setPath('sessionData', SESSION_DATA);
 // The first one that exists wins; Chromium's switches (and a development run's ".") are skipped.
 function launchTarget(argv: string[], cwd: string = process.cwd()): { abs: string; isDir: boolean } | null {
   for (const arg of argv.slice(app.isPackaged ? 1 : 2)) {
-    if (arg.startsWith('-')) continue;
+    if (arg.startsWith('-') || arg.startsWith('breeze:')) continue;
     const abs = path.resolve(cwd, arg);
     try { return { abs, isDir: fs.statSync(abs).isDirectory() }; } catch { /* not a path */ }
   }
@@ -259,6 +259,8 @@ app.on('second-instance', (_e, argv, cwd) => {
   showMain(); // still behind the launch splash: skip straight to the app
   if (win.isMinimized()) win.restore();
   win.focus();
+  const invite = inviteFrom(argv);
+  if (invite) { collab.invite(invite); return; }
   const target = launchTarget(argv, cwd);
   if (!target) return;
   launch = target;
@@ -4721,10 +4723,21 @@ const breezeMcp = new BreezeMcpServer({
 // rollout log; Breeze's local loop drops old replies to fit. Antigravity reports nothing. Each project keeps its own in
 // <project>/.breezecode (brain.json, and brain.md for any agent to read), private to this computer; userData keeps
 // what was seen and the brains of folders that can't be written.
-// Its links (every memory compared with every other) are worked out by the Rust engine when the page or an agent asks.
+// Its links (every memory compared with every other) are worked out by the Rust engine when the page or an agent asks,
+// and when the brain is saved.
 const secondBrain = new BrainStore(path.join(app.getPath('userData'), 'second-brain.json'), process.platform, {
   writeDelay: 1500,
   linker: (input, maxPerNode, minJaccard) => searchEngine().links(input.mems, input.fileIds, maxPerNode, minJaccard),
+  // Saving (links, brain.json, brain.md) happens in the engine too. While quitting the engine is already stopped, so the
+  // last save starts one of its own for that one request.
+  saver: {
+    save: req => searchEngine().request('brainSave', req),
+    saveSync: req => {
+      const out = execFileSync(engineExe(), [], { input: `${JSON.stringify({ ...req, id: 1, op: 'brainSave' })}\n`, windowsHide: true, timeout: 20_000, maxBuffer: 1 << 20 });
+      const reply = JSON.parse(out.toString('utf8').split('\n')[0]);
+      if (!reply?.ok) throw new Error(String(reply?.error ?? 'The engine could not save the second brain'));
+    },
+  },
 });
 app.on('will-quit', () => secondBrain.flush());
 // Opening a folder makes its .breezecode, kept out of git through the repository's own .git/info/exclude (the
@@ -6961,3 +6974,38 @@ handle('discord:set', async (_e, a) => {
 });
 handle('discord:clear', async () => { discord.clear(); });
 app.on('before-quit', () => discord.close());
+
+/* ================= Collaborative sessions ================= */
+// Share the open folder with other Breeze users through the relay (relay/, collab.relayUrl), or join someone's session
+// from a breeze://join/<id> link. The session logic is in collabmain.ts and collabsession.ts.
+import { registerCollab, inviteFrom } from './collabmain';
+function collabRelayUrl(): string {
+  let file: Loose = {};
+  try { file = JSON.parse(fs.readFileSync(path.join(ROOT, 'breeze.config.json'), 'utf8')); } catch { /* not configured */ }
+  return String(process.env.BREEZE_COLLAB_RELAY_URL || file.collab?.relayUrl || '').trim();
+}
+const collab = registerCollab({
+  handle, win: () => win, root: () => root, relayUrl: collabRelayUrl, ignoredDirs: IGNORED_DIRS,
+  // Only GitHub sign-ins keep a token Breeze can hand the relay to check (a Google sign-in keeps none).
+  signIn: async () => {
+    const u = loadState().user as Account | undefined;
+    if (!u || u.provider !== 'GitHub') return null;
+    const token = await githubToken(accountId(u));
+    if (!token) return null;
+    return { provider: 'github', token, user: { provider: 'github', login: u.login, name: u.name || u.login, avatar: u.avatar || '' } };
+  },
+});
+// breeze:// links open Breeze (the installer registers the scheme too; this covers dev runs and portable copies).
+if (process.defaultApp) app.setAsDefaultProtocolClient('breeze', process.execPath, [path.resolve(process.argv[1] ?? '.')]);
+else app.setAsDefaultProtocolClient('breeze');
+{
+  const startInvite = inviteFrom(process.argv);
+  if (startInvite) collab.invite(startInvite);
+}
+app.on('open-url', (e, url) => {
+  const id = inviteFrom([url]);
+  if (!id) return;
+  e.preventDefault();
+  collab.invite(id);
+  if (win) { showMain(); win.focus(); }
+});

@@ -1,0 +1,260 @@
+// Collaborative sessions in the main process: the 'collab:*' IPC channels, one session at a time (host or guest), and
+// the round trips to the page for a shared file's buffer text and saves. main.ts passes in what it owns.
+import * as crypto from 'node:crypto';
+import * as fsp from 'node:fs/promises';
+import * as path from 'node:path';
+import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
+import { HostSession, GuestSession, type Role, type User } from './collabsession';
+import { RelayLink, clog } from './collabwire';
+import { listShared, sharedPath } from './collabshare';
+import { EditChannel, type TextEdit } from './collabdoc';
+
+export const INVITE_PREFIX = 'breeze://join/';
+const SESSION_ID = /^[0-9a-f]{32}$/;
+const PAGE_REPLY_MS = 5000;
+
+export interface CollabDeps {
+  handle: (channel: string, fn: (e: IpcMainInvokeEvent, ...args: any[]) => unknown) => void;
+  win: () => BrowserWindow | null;
+  root: () => string | null;
+  relayUrl: () => string;
+  /** The active account's sign-in for the relay to check, or null (signed out, or an account without a kept token). */
+  signIn: () => Promise<{ provider: 'github' | 'google'; token: string; user: User } | null>;
+  ignoredDirs: ReadonlySet<string>;
+}
+
+class CollabError extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) { super(message); this.code = code; }
+}
+
+/** The session id in an invite (breeze://join/<id>, the https://…/j/<id> page, or a bare id), or null. Only the id
+ *  is used: a guest always connects to the configured relay, never to the link's host. */
+export function inviteId(s: unknown): string | null {
+  if (typeof s !== 'string') return null;
+  const id = s.trim().replace(/^(breeze:\/\/join\/|https?:\/\/[^\s?#]+\/j\/)([^/?#]*)\/?([?#]\S*)?$/, '$2');
+  return SESSION_ID.test(id) ? id : null;
+}
+/** The invite in a command line, if Breeze was started (or started again) from a breeze:// link. */
+export function inviteFrom(argv: readonly string[]): string | null {
+  for (const a of argv) if (a.startsWith(INVITE_PREFIX)) return inviteId(a);
+  return null;
+}
+
+export function relaySocketUrl(relay: string, id: string, role: 'host' | 'guest'): string {
+  const base = relay.replace(/\/+$/, '').replace(/^http/, 'ws');
+  return `${base}/s/${id}?role=${role}`;
+}
+
+
+/** Edits from the page, checked: sorted, not overlapping, in range of nothing larger than the text could be. */
+export function cleanEdits(v: unknown): TextEdit[] | null {
+  if (!Array.isArray(v) || v.length > 10000) return null;
+  const out: TextEdit[] = [];
+  let last = -1;
+  for (const e of v) {
+    if (!e || typeof e !== 'object') return null;
+    const { start, end, text } = e as Record<string, unknown>;
+    if (!Number.isInteger(start) || !Number.isInteger(end) || typeof text !== 'string') return null;
+    if ((start as number) < 0 || (end as number) < (start as number) || (start as number) < last) return null;
+    last = end as number;
+    out.push({ start: start as number, end: end as number, text });
+  }
+  return out;
+}
+
+// A file's text as the editor holds it: no byte order mark, \n line breaks. Null for a binary file.
+async function diskText(abs: string): Promise<string | null> {
+  const buf = await fsp.readFile(abs);
+  if (buf.subarray(0, 8000).includes(0)) return null;
+  const t = buf.toString('utf8');
+  return (t.charCodeAt(0) === 0xFEFF ? t.slice(1) : t).replace(/\r\n/g, '\n');
+}
+// Writes `text` back keeping the file's own line breaks and byte order mark.
+async function writeKeepingStyle(abs: string, text: string): Promise<void> {
+  let bom = false, crlf = false;
+  try {
+    const old = await fsp.readFile(abs, 'utf8');
+    bom = old.charCodeAt(0) === 0xFEFF;
+    crlf = old.includes('\r\n');
+  } catch { /* new file */ }
+  await fsp.writeFile(abs, (bom ? '﻿' : '') + (crlf ? text.replace(/\n/g, '\r\n') : text), 'utf8');
+}
+/** The shared file's real path, or null when it (or a folder above it) is a link that leads outside the project. */
+export async function insideRoot(root: string, abs: string): Promise<string | null> {
+  try {
+    const [r, a] = await Promise.all([fsp.realpath(root), fsp.realpath(abs)]);
+    const back = path.relative(r, a);
+    return back && !back.startsWith('..') && !path.isAbsolute(back) ? a : null;
+  } catch { return null; }
+}
+const mtimeOf = async (abs: string) => { try { return (await fsp.stat(abs)).mtimeMs; } catch { return null; } };
+
+export function registerCollab(deps: CollabDeps): { invite: (id: string) => void } {
+  let host: HostSession | null = null;
+  let guest: GuestSession | null = null;
+  let shared = new Set<string>();
+  let pendingInvite: string | null = null;
+  const replies = new Map<number, (v: unknown) => void>();
+  let nextReply = 1;
+  // Per shared file: the stream to the page (see EditChannel) and, host side, the disk's mtime when the session's
+  // text last matched the disk, so a save never writes over a change made on disk meanwhile (a git checkout).
+  const channels = new Map<string, EditChannel>();
+  const diskSeen = new Map<string, number | null>();
+  const channel = (rel: string) => { let c = channels.get(rel); if (!c) { c = new EditChannel(true); channels.set(rel, c); } return c; };
+
+  const emit = (ev: Record<string, unknown>) => {
+    clog('to-page', ev.type, ev.rel ?? '', ev.type === 'cursors' ? (ev.list as unknown[]).length : ev.type === 'status' ? ev.status : '');
+    deps.win()?.webContents.send('collab:event', ev);
+  };
+  // Someone else's edit, to the page, numbered on the file's channel.
+  const remoteEdit = ({ rel, edits }: { rel: string; edits: TextEdit[] }) => emit({ type: 'remote-edit', rel, edits, ack: channel(rel).send(edits) });
+  // Asks the page something about a shared file; null when it doesn't answer in time.
+  const askPage = (ch: string, payload: Record<string, unknown>): Promise<unknown> => new Promise(resolve => {
+    const id = nextReply++;
+    const timer = setTimeout(() => { replies.delete(id); resolve(null); }, PAGE_REPLY_MS);
+    replies.set(id, v => { clearTimeout(timer); replies.delete(id); resolve(v); });
+    const w = deps.win();
+    if (!w) { replies.get(id)!(null); return; }
+    w.webContents.send(ch, { id, ...payload });
+  });
+
+  const busy = () => { if (host || guest) throw new CollabError('busy', 'A session is already running'); };
+  const relay = () => {
+    const url = deps.relayUrl();
+    if (!/^https?:\/\//.test(url)) throw new CollabError('not-configured', 'Collaborative sessions need a relay (collab.relayUrl in breeze.config.json)');
+    return url;
+  };
+  const signIn = async () => {
+    const s = await deps.signIn();
+    if (!s) throw new CollabError('signed-out', 'Sign in with GitHub to share or join a session');
+    return s;
+  };
+  const fail = (e: unknown) => ({ error: e instanceof Error ? e.message : String(e), code: e instanceof CollabError ? e.code : 'network' });
+  const guarded = (fn: (...a: any[]) => unknown) => async (_e: IpcMainInvokeEvent, ...a: any[]) => {
+    try { return await fn(...a); } catch (e) { return fail(e); }
+  };
+  const stopAll = () => { channels.clear(); diskSeen.clear(); shared = new Set(); };
+
+  deps.handle('collab:reply', (_e, id, value) => { replies.get(Number(id))?.(value); });
+  deps.handle('collab:state', () => ({
+    mode: host ? 'host' : guest ? 'guest' : null,
+    participants: host?.participants ?? null,
+    shared: host ? [...shared] : null,
+  }));
+  // The session's text of a file (null: no one has it open), and a fresh start for its stream: the page takes this
+  // text as its own, and edits sent before this answer are in it.
+  deps.handle('collab:docText', (_e, rel) => {
+    if (typeof rel !== 'string') return null;
+    channels.set(rel, new EditChannel(true));
+    return (host ? host.docText(rel) : guest?.docText(rel)) ?? null;
+  });
+  deps.handle('collab:pendingInvite', () => { const id = pendingInvite; pendingInvite = null; return id; });
+
+  deps.handle('collab:share', guarded(async () => {
+    busy();
+    const root = deps.root();
+    if (!root) throw new CollabError('no-folder', 'Open a folder to share it');
+    const url = relay();
+    const s = await signIn();
+    const list = await listShared(root, deps.ignoredDirs);
+    const id = crypto.randomBytes(16).toString('hex');
+    stopAll();
+    shared = new Set(list.map(e => e.path));
+    const real = async (rel: string) => { const abs = sharedPath(root, rel, shared); return abs ? insideRoot(root, abs) : null; };
+    const h = new HostSession({
+      link: new RelayLink(relaySocketUrl(url, id, 'host'), { t: 'hello', provider: s.provider, token: s.token }),
+      root, user: s.user, list,
+      readText: async rel => {
+        const abs = await real(rel);
+        if (!abs) return null;
+        diskSeen.set(rel, await mtimeOf(abs));
+        const open = await askPage('collab:bufferRequest', { rel });
+        if (typeof open === 'string') return open;
+        try { return await diskText(abs); } catch { return null; }
+      },
+      save: async (rel, text) => {
+        const abs = await real(rel);
+        if (!abs) return;
+        // The page saves an open buffer itself (its undo, dirty mark and engine stay right) and may decline (the file
+        // changed on disk and the host chose not to overwrite). Only a file the page doesn't have open is written here.
+        if (await askPage('collab:saveRequest', { rel }) !== 'not-open') return;
+        if (await mtimeOf(abs) !== diskSeen.get(rel)) {
+          emit({ type: 'notice', text: `${path.basename(rel)} changed on disk, so a guest's save was skipped` });
+          return;
+        }
+        await writeKeepingStyle(abs, text);
+        diskSeen.set(rel, await mtimeOf(abs));
+      },
+    });
+    host = h;
+    h.on('join-request', r => emit({ type: 'join-request', ...r }));
+    h.on('participants', l => emit({ type: 'participants', list: l }));
+    h.on('remote-edit', remoteEdit);
+    h.on('cursors', r => emit({ type: 'cursors', ...r }));
+    h.on('closed', ({ code, reason }) => {
+      if (host !== h) return;
+      host = null;
+      stopAll();
+      emit({ type: 'status', status: 'failed', detail: reason || `closed (${code})` });
+    });
+    return { sessionId: id, link: INVITE_PREFIX + id, httpsLink: `${url.replace(/\/+$/, '')}/j/${id}`, shared: [...shared] };
+  }));
+  deps.handle('collab:approve', (_e, peer, role) => host?.approve(String(peer), role === 'edit' || role === 'read' ? role as Role : null));
+  deps.handle('collab:kick', (_e, peer) => host?.kick(String(peer)));
+  deps.handle('collab:end', () => { host?.end(); host = null; stopAll(); });
+
+  deps.handle('collab:join', guarded(async (link) => {
+    busy();
+    const id = inviteId(link);
+    if (!id) throw new CollabError('bad-link', 'That isn\'t a Breeze session link');
+    const url = relay();
+    const s = await signIn();
+    stopAll();
+    const g = new GuestSession({ link: new RelayLink(relaySocketUrl(url, id, 'guest'), { t: 'hello', provider: s.provider, token: s.token }) });
+    guest = g;
+    g.on('status', (status, detail) => {
+      emit({ type: 'status', status, detail });
+      if (['denied', 'kicked', 'ended', 'failed'].includes(status) && guest === g) { guest = null; stopAll(); }
+    });
+    g.on('role', role => emit({ type: 'role', role }));
+    g.on('tree', entries => emit({ type: 'tree', entries }));
+    g.on('participants', l => emit({ type: 'participants', list: l }));
+    g.on('remote-edit', remoteEdit);
+    g.on('cursors', r => emit({ type: 'cursors', ...r }));
+    g.on('file-gone', rel => { channels.delete(rel); emit({ type: 'file-gone', rel }); });
+    return { sessionId: id };
+  }));
+  deps.handle('collab:leave', () => { guest?.leave(); guest = null; stopAll(); });
+
+  deps.handle('collab:open', guarded(async rel => {
+    if (!guest) throw new CollabError('no-session', 'Not in a session');
+    return { text: await guest.open(String(rel)) };
+  }));
+  deps.handle('collab:close', (_e, rel) => { channels.delete(String(rel)); guest?.close(String(rel)); });
+  deps.handle('collab:save', (_e, rel) => guest?.save(String(rel)));
+  // The page's edits, made after it had applied `seen` of this side's: shifted over the ones it hadn't seen yet.
+  deps.handle('collab:edit', (_e, rel, edits, seen) => {
+    const list = cleanEdits(edits);
+    clog('page-edit', rel, 'n', Array.isArray(edits) ? edits.length : typeof edits, 'clean', !!list, 'seen', seen, 'mode', host ? 'host' : guest ? 'guest' : 'none', 'sharedHas', host ? shared.has(String(rel)) : '-', 'docText', (host ? host.docText(String(rel)) : guest?.docText(String(rel)))?.length ?? null);
+    if (!list || typeof rel !== 'string' || !Number.isInteger(seen)) return;
+    if (host && !shared.has(rel)) return;
+    const mine = channel(rel).receive(list, seen);
+    if (host) host.localEdit(rel, mine);
+    else guest?.localEdit(rel, mine);
+  });
+  deps.handle('collab:cursor', (_e, rel, anchor, head) => {
+    const r = typeof rel === 'string' ? rel : null;
+    const a = Number.isInteger(anchor) ? anchor : 0, h = Number.isInteger(head) ? head : a;
+    clog('page-cursor', r, a, h);
+    (host ?? guest)?.localCursor(r, a, h);
+  });
+
+  return {
+    // The page takes the invite with collab:pendingInvite: at start-up when it's ready, or when told here.
+    invite(id: string) {
+      pendingInvite = id;
+      emit({ type: 'invite' });
+    },
+  };
+}

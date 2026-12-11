@@ -557,6 +557,7 @@ async function saveFile(path: string | null = active): Promise<boolean> {
   const b = path ? buffers.get(path) : undefined;
   if (b?.big) return saveBig(b);
   if (b?.kind !== 'text') return false;
+  if (collabSave(b)) return true; // a session guest's file: the host saves it
   nbFlush(b);
   dfFlush(b);
   if (b.untitled) return saveUntitled(b);

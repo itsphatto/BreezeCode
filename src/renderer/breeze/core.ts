@@ -213,6 +213,23 @@ interface SshLocalDone { action: 'setup' | 'off'; ok: boolean; cancelled?: boole
 
 interface MemRow { group: 'electron' | 'child'; label: string; mb: number; pids: number[]; }
 interface MemReport { totalMb: number; rows: MemRow[]; childrenKnown: boolean; }
+type CollabRole = 'edit' | 'read';
+interface CollabFail { error: string; code: string }
+interface CollabParticipant { peer: string; name: string; login: string; avatar: string; color: string; role: CollabRole | 'host' }
+interface CollabUser { provider: string; login: string; name: string; avatar: string }
+interface CollabEntry { path: string; size: number; openable: boolean }
+type CollabStatus = 'waiting' | 'joined' | 'denied' | 'kicked' | 'host-gone' | 'host-back' | 'ended' | 'failed';
+type CollabEvent =
+  | { type: 'join-request'; peer: string; user: CollabUser }
+  | { type: 'participants'; list: CollabParticipant[] }
+  | { type: 'status'; status: CollabStatus; detail?: string }
+  | { type: 'role'; role: CollabRole }
+  | { type: 'tree'; entries: CollabEntry[] }
+  | { type: 'remote-edit'; rel: string; edits: TextEdit[]; ack: number }
+  | { type: 'file-gone'; rel: string }
+  | { type: 'notice'; text: string }
+  | { type: 'cursors'; rel: string; list: RemoteCaret[] }
+  | { type: 'invite' };
 interface BreezeApi {
   version?: string;
   platform?: string;
@@ -282,6 +299,27 @@ interface BreezeApi {
     stop(rel: string): Promise<void>;
     onMessage(cb: (rel: string, msg: NbMessage) => void): () => void;
     onState(cb: (rel: string, state: 'idle' | 'busy' | 'dead') => void): () => void;
+  };
+  // Collaborative sessions (collab.ts, main collabmain.ts). Failures come back as { error, code }.
+  collab: {
+    share(): Promise<CollabFail | { sessionId: string; link: string; httpsLink: string; shared: string[] }>;
+    approve(peer: string, role: CollabRole | null): Promise<void>;
+    kick(peer: string): Promise<void>;
+    end(): Promise<void>;
+    join(link: string): Promise<CollabFail | { sessionId: string }>;
+    leave(): Promise<void>;
+    open(rel: string): Promise<CollabFail | { text: string }>;
+    close(rel: string): Promise<void>;
+    save(rel: string): Promise<void>;
+    edit(rel: string, edits: readonly TextEdit[], seen: number): Promise<void>;
+    cursor(rel: string | null, anchor: number, head: number): Promise<void>;
+    state(): Promise<{ mode: 'host' | 'guest' | null; participants: CollabParticipant[] | null; shared: string[] | null }>;
+    pendingInvite(): Promise<string | null>;
+    docText(rel: string): Promise<string | null>;
+    reply(id: number, value: unknown): Promise<void>;
+    on(cb: (ev: CollabEvent) => void): () => void;
+    onBufferRequest(cb: (r: { id: number; rel: string }) => void): () => void;
+    onSaveRequest(cb: (r: { id: number; rel: string }) => void): () => void;
   };
   doc: {
     open(rel: string): Promise<DocOpen>;
