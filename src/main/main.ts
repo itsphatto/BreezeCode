@@ -7003,6 +7003,8 @@ const DISCORD_ICON_URL = (key: string) => `https://raw.githubusercontent.com/leo
 const DISCORD_LOGO_URL = 'https://breezecode.site/favicon-192.png';
 // Developer mode's flipped logo, straight from the repository (it shows once IconDev.png is on main).
 const DISCORD_DEV_LOGO_URL = 'https://raw.githubusercontent.com/itsphatto/BreezeCode/main/assets/brand/IconDev.png';
+// The button under the presence card.
+const DISCORD_GET_URL = 'https://breezecode.site';
 const discordText = (s: unknown, max = 120) => (typeof s === 'string' && s.trim() ? s.trim().slice(0, max) : undefined);
 handle('discord:set', async (_e, a) => {
   if (!/^\d{15,22}$/.test(discordClientId())) throw new Error('Discord presence needs a Discord application id. Add "discord": { "clientId": "…" } to breeze.config.json or set BREEZE_DISCORD_CLIENT_ID.');
@@ -7014,6 +7016,7 @@ handle('discord:set', async (_e, a) => {
     : { largeImageKey: a?.dev ? DISCORD_DEV_LOGO_URL : 'breeze', largeImageText: 'Breeze Code' };
   const user = await discord.set({
     details: discordText(a?.details), state: discordText(a?.state), startTimestamp: Number(a?.start) || undefined, ...images,
+    buttons: [{ label: 'Get Breeze Code', url: DISCORD_GET_URL }],
   });
   return { user: user?.global_name || user?.username || null };
 });

@@ -11,6 +11,7 @@ interface Frame { evt?: string; nonce?: string; message?: string; data?: any; [k
 export interface Activity {
   details?: string; state?: string; startTimestamp?: number; largeImageKey?: string; largeImageText?: string;
   smallImageKey?: string; smallImageText?: string;
+  buttons?: { label: string; url: string }[];   // Discord shows at most two
 }
 
 const OP = { HANDSHAKE: 0, FRAME: 1, CLOSE: 2, PING: 3, PONG: 4 };
@@ -138,6 +139,7 @@ class DiscordRpc {
     if (a.startTimestamp) activity.timestamps = { start: a.startTimestamp };
     if (a.largeImageKey) activity.assets = { large_image: a.largeImageKey, large_text: a.largeImageText || undefined };
     if (a.largeImageKey && a.smallImageKey) Object.assign(activity.assets, { small_image: a.smallImageKey, small_text: a.smallImageText || undefined });
+    if (a.buttons?.length) activity.buttons = a.buttons.slice(0, 2).map(({ label, url }) => ({ label: label.slice(0, 32), url }));
     return this.request('SET_ACTIVITY', { pid: this.pid, activity });
   }
 
