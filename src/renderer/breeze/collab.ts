@@ -123,7 +123,7 @@ collabLoadHook = collabAdopt;
 
 /* ----- Host ----- */
 async function collabShare(): Promise<void> {
-  if (collab.mode) { collabPanel(); return; }
+  if (collab.mode) { collabQuick(); return; }
   if (!rootInfo) { toast('Open a folder to share it'); return; }
   const r = await api.collab.share();
   if ('error' in r) { toast(r.error); return; }
@@ -134,10 +134,25 @@ async function collabShare(): Promise<void> {
   collab.link = r.link;
   collab.httpsLink = r.httpsLink;
   for (const b of buffers.values()) void collabAdopt(b);
-  void navigator.clipboard.writeText(r.httpsLink).catch(() => undefined);
-  toast('Session started. Invite link copied');
   collabStatus();
-  collabPanel();
+  collabCopyLink('Session started. Invite link copied');
+}
+
+// The invite link to the clipboard, with a toast saying so (no dialog in the way).
+function collabCopyLink(msg = 'Invite link copied'): void {
+  if (!collab.httpsLink) return;
+  void navigator.clipboard.writeText(collab.httpsLink).then(() => toast(msg), () => toast('Couldn\'t copy the invite link'));
+}
+
+// The status bar button during a session: the host copies the link again, a guest goes to the shared files.
+// The full panel (people, Kick, End) stays on the "collab.panel" command.
+function collabQuick(): void {
+  if (collab.mode === 'host') { collabCopyLink(); return; }
+  if (collab.mode === 'guest') {
+    if (!collab.role) { toast('Waiting for the host to let you in'); return; }
+    showView('files', true);
+    renderTree();
+  }
 }
 
 async function collabEnd(): Promise<void> {
@@ -172,7 +187,7 @@ function collabAsk(peer: string, user: CollabUser): void {
 
 /* ----- Guest ----- */
 async function collabJoin(link?: string): Promise<void> {
-  if (collab.mode) { collabPanel(); return; }
+  if (collab.mode) { collabQuick(); return; }
   const l = link ?? await askName('Join a session', '', 'Join');
   if (!l) return;
   const r = await api.collab.join(l.trim());
@@ -228,7 +243,65 @@ function collabReset(): void {
   collabLoading.clear();
   document.getElementById('collabAsks')?.remove();
   Object.assign(collab, { mode: null, role: null, readOnly: false, people: [], shared: new Set(), entries: [], link: '', httpsLink: '' });
+  collabExpanded.clear();
   collabStatus();
+  renderTree();
+}
+
+/* ----- Guest: the host's files in the Explorer ----- */
+const collabExpanded = new Set<string>();
+collabTreeHook = el => {
+  if (collab.mode !== 'guest' || !collab.role || !collab.entries.length) return false;
+  const kids = collabTree(collab.entries.map(e => e.path));
+  const openable = new Map(collab.entries.map(e => [e.path, e.openable]));
+  const activeRel = active ? collabRelOf(active) : null;
+  const rows: string[] = [];
+  const walk = (dir: string, depth: number) => {
+    for (const e of kids.get(dir) ?? []) {
+      const open = e.dir && collabExpanded.has(e.path);
+      const cls = ['tree-item', e.path === activeRel ? 'on' : '', !e.dir && !openable.get(e.path) ? 'git-ignored' : ''].filter(Boolean).join(' ');
+      rows.push(`<div class="${cls}" data-depth="${depth}" data-path="${escAttr(collabBufferPath(e.path))}" data-collab="${escAttr(e.path)}" ${e.dir ? 'data-dir="1" ' : ''}draggable="false">
+        <span class="chev ${e.dir ? (open ? 'open' : '') : 'none'}">${CHEV}</span><span class="ico">${e.dir ? folderIcon(e.name, open) : fileIcon(e.path)}</span><span class="nm">${e.dir ? `<span class="nm-base">${esc(e.name)}</span>` : fileNameHtml(e.name)}</span></div>`);
+      if (open) walk(e.path, depth + 1);
+    }
+  };
+  walk('', 0);
+  el.innerHTML = rows.join('');
+  for (const row of $$<HTMLElement>('[data-depth]', el)) row.style.paddingLeft = `${4 + Number(row.dataset.depth) * 12}px`;
+  return true;
+};
+// Guest: a path of this side's own project that the host shares too (same place from the project root).
+const collabSharedLocal = (path: string): string | null => {
+  if (collab.mode !== 'guest' || !collab.role || collabRelOf(path) || isUntitled(path)) return null;
+  const rel = path.replace(/\\/g, '/');
+  return collab.entries.some(e => e.path === rel && e.openable) ? rel : null;
+};
+collabOpenHook = path => {
+  const rel = collabSharedLocal(path);
+  if (!rel) return false;
+  void collabOpen(rel).then(() => renderTree());
+  return true;
+};
+// Guest, once let in: own tabs of files the host shares become the shared ones (ones with unsaved changes stay).
+function collabSwapLocalTabs(): void {
+  const swap = openTabs.filter(p => collabSharedLocal(p) && !isDirty(buffers.get(p)));
+  if (!swap.length) return;
+  const wasActive = active && swap.includes(active) ? active : null;
+  closeTabs(swap);
+  void (async () => {
+    for (const p of swap) if (p !== wasActive) await collabOpen(p);
+    if (wasActive) await collabOpen(wasActive);
+    renderTree();
+  })();
+}
+function collabTreeClick(rel: string, dir: boolean): void {
+  if (dir) {
+    if (!collabExpanded.delete(rel)) collabExpanded.add(rel);
+    renderTree();
+    return;
+  }
+  if (!collab.entries.find(e => e.path === rel)?.openable) { toast('This file can\'t be opened in a session'); return; }
+  void collabOpen(rel).then(() => renderTree());
 }
 
 /* ----- Status bar and panel ----- */
@@ -299,11 +372,16 @@ function collabEvent(ev: CollabEvent): void {
       collab.readOnly = ev.role === 'read';
       collabStatus();
       return;
-    case 'tree':
+    case 'tree': {
+      const first = !collab.entries.length;
       collab.entries = ev.entries;
-      toast('You\'re in. Pick a file to open');
-      collabPanel();
+      renderTree(); // later lists: a file the host made or deleted, shown live
+      if (!first) return;
+      toast('You\'re in. Every file you open is the shared one');
+      showView('files', true);
+      collabSwapLocalTabs();
       return;
+    }
     case 'remote-edit': {
       if (collabLoading.has(ev.rel)) return;
       const b = collabBufferFor(ev.rel);
@@ -356,4 +434,4 @@ api.collab.onSaveRequest(({ id, rel }) => {
 });
 // Started from a breeze://join/ link.
 void api.collab.pendingInvite().then(id => { if (id) void collabJoin(id); });
-document.getElementById('sbCollab')?.addEventListener('click', () => collabPanel());
+document.getElementById('sbCollab')?.addEventListener('click', () => { if (collab.mode) collabQuick(); else void collabShare(); });

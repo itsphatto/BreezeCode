@@ -1,6 +1,6 @@
 /* ================= Settings ================= */
 // One pop-up for everything: the gear opens it (in the IDE and on Home) and turns while it is open.
-type SettingsTab = 'general' | 'appearance' | 'controls' | 'agents' | 'ssh' | 'misc' | 'discord' | 'help' | 'dev';
+type SettingsTab = 'general' | 'appearance' | 'controls' | 'agents' | 'ssh' | 'wellbeing' | 'misc' | 'discord' | 'help' | 'dev';
 // The controller Discord puts beside a game's elapsed time (Lucide's gamepad-2), for the Discord tab's preview.
 // The same language art main.js hands Discord, so the preview shows what friends see.
 const DC_ICON_URL = 'https://raw.githubusercontent.com/leonardssh/vscord/main/assets/icons/';
@@ -13,6 +13,7 @@ const SETTINGS_TABS: [SettingsTab, string, string][] = [
   ['ssh', 'SSH', 'globe'],
   ['discord', 'Discord', 'discord'],
   ['help', 'Help & About', 'info'],
+  ['wellbeing', 'Wellbeing', 'timer'],
   ['misc', 'Miscellaneous', 'more'],
   ['dev', 'Developer', 'code'],
 ];
@@ -1084,6 +1085,7 @@ function settingsBody(tab: SettingsTab): string {
         ${agents.some(a => a.found) ? `<h5>Usage</h5><div class="usage-list" id="sUsage">${usageHtml(usageAgents())}</div>` : ''}`;
     }
     case 'ssh': return sshSettingsHtml();
+    case 'wellbeing': return wellbeingSettingsHtml();
     case 'misc': return `<h4>Miscellaneous</h4>
       <h5>Vibe Code Mode</h5>
       ${settingRow('Vibe Code Mode', 'Play your feed while agents work.', switchHtml('sVibe', appState.vibeArmed, 'Vibe Code Mode'))}
@@ -1091,7 +1093,6 @@ function settingsBody(tab: SettingsTab): string {
       <div class="social-grid ${appState.vibeArmed ? '' : 'off'}" id="sFeeds"${appState.vibeArmed ? '' : ' inert'}></div>
       <h5>Super Error Alert</h5>
       ${settingRow('Super Error Alert', 'When a file you run or compile fails, the window’s corners flash red and a siren sounds for 3 seconds.', switchHtml('sErrAlert', appState.superErrorAlert, 'Super Error Alert'))}
-      ${wellbeingSettingsHtml()}
       <h5>Code</h5>
       ${settingRow('Enter code', appState.devMode ? 'Developer is unlocked.' : '', '<div class="set-code"><input class="input" id="sCode" aria-label="Code" placeholder="Code" autocomplete="off" spellcheck="false"><button class="btn btn-sm" id="sCodeGo" disabled>Enter</button></div>')}`;
     case 'discord': {
@@ -1215,7 +1216,7 @@ document.addEventListener('pointerdown', e => {
 const SETTINGS_GROUPS: [string, SettingsTab[]][] = [
   ['', ['general', 'appearance', 'controls', 'agents']],
   ['Remote', ['ssh']],
-  ['Apps', ['discord', 'misc']],
+  ['Apps', ['discord', 'wellbeing', 'misc']],
   ['Support', ['help', 'dev']],
 ];
 let settingsQuery = '';

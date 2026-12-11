@@ -93,12 +93,13 @@
     /(\b\d+ deletions?\(-\))/.source, // 2 error
     /\b(npm)(\s+)(warn(?:ing)?|WARN|notice|invalid|ERR!|error|ERROR|info|http)(?!\w)/.source, // 3, 4, 5
     /(https?:\/\/[^\s<>"'`)]*[^\s<>"'`).,;:!?])/.source, // 6 web address
-    /(\b(?:FATAL|FAIL|ERROR|Error|error|fatal error)\b:?|\bERR!)/.source, // 7
-    /(\b(?:WARN|WARNING|Warning|warning|warn)\b:?)/.source, // 8
+    // Log levels only where a log level sits (line start, a [TAG], or a "word:" label), not inside a sentence.
+    /((?:(?<=^[ \t]*[[(]?)|(?<=\[))(?:FATAL|FAIL|FAILED|ERROR|Error|error|fatal error|ERR!)\b:?|\b(?:FATAL|ERROR|Error|error|fatal error)(?=:))/.source, // 7
+    /((?:(?<=^[ \t]*[[(]?)|(?<=\[))(?:WARN|WARNING|Warning|warning|warn)\b:?|\b(?:WARN|WARNING|Warning|warning|warn)(?=:))/.source, // 8
     /(\b(?:SUCCESS|SUCCESSFUL|PASS|passed|compiled successfully|Done in)\b|✓)/.source, // 9
-    /(\b(?:INFO|Info|NOTE|Note|note|info)\b:?)/.source, // 10
-    /(\b(?:[Ii]nvalid|INVALID|[Nn]otice|NOTICE|[Hh]ttp|HTTP)\b)/.source, // 11
-  ].join('|'), 'g');
+    /((?:(?<=^[ \t]*[[(]?)|(?<=\[))(?:INFO|Info|NOTE|Note|note|info)\b:?|\b(?:INFO|Info|NOTE|Note|note|info)(?=:))/.source, // 10
+    /((?<=^[ \t]*)(?:[Ii]nvalid|INVALID|[Nn]otice|NOTICE)\b)/.source, // 11
+  ].join('|'), 'gm');
   const DIFFSTAT = /^( *\S(?:.*?\S)?)( +\| +)(\d+ )(\+*)(-*)$/;
   function keywords(text: string): Node[] {
     const nodes: Node[] = [];
@@ -149,16 +150,23 @@
   // A command split into coloured pieces, the same tokens as the main terminal's formatCommandSyntax.
   function commandTokens(cmd: string): { text: string; cls: string }[] {
     const toks: { text: string; cls: string }[] = [];
-    let last = 0, first = true;
-    for (const m of cmd.matchAll(/--?[a-zA-Z0-9_-]+|"[^"]*"|'[^']*'|\S+/g)) {
+    let last = 0, expectCmd = true;
+    for (const m of cmd.matchAll(/(\s+)|("(?:[^"`]|`[\s\S])*"?|'[^']*'?)|(\d?>>?(?:&\d)?|&&|\|\||[|;&<])|(\$\{[^}]*\}?|\$[\w:?]*)|([^\s|;&<>"']+)/g)) {
       if (m.index > last) toks.push({ text: cmd.slice(last, m.index), cls: '' });
       const t = m[0];
-      const quoted = t.length > 1 && ((t[0] === '"' && t.endsWith('"')) || (t[0] === "'" && t.endsWith("'")));
-      const cls = first ? 'term-cmd-name'
-        : t.startsWith('-') ? 'term-cmd-flag'
-        : quoted ? 'term-cmd-str'
-        : /^\d+$/.test(t) ? 'term-cmd-num' : 'term-cmd-arg';
-      first = false;
+      let cls = '';
+      if (m[1]) cls = '';
+      else if (m[5] && t.startsWith('#') && (m.index === 0 || /\s/.test(cmd[m.index - 1]))) {
+        toks.push({ text: cmd.slice(m.index), cls: 'term-cmd-comment' });
+        last = cmd.length;
+        break;
+      } else if (m[2]) { cls = 'term-cmd-str'; expectCmd = false; }
+      else if (m[3]) { cls = 'term-cmd-op'; expectCmd = !t.includes('>') && t !== '<'; }
+      else if (m[4]) { cls = 'term-cmd-var'; expectCmd = false; }
+      else if (expectCmd) { cls = 'term-cmd-name'; expectCmd = false; }
+      else if (/^--?[A-Za-z]/.test(t)) cls = 'term-cmd-flag';
+      else if (/^-?\d+(?:\.\d+)?$/.test(t)) cls = 'term-cmd-num';
+      else cls = 'term-cmd-arg';
       toks.push({ text: t, cls });
       last = m.index + t.length;
     }

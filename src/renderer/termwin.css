@@ -117,6 +117,7 @@
   --cmd-flag: #f472b6;
   --cmd-str: #34d399;
   --cmd-num: #fdba74;
+  --cmd-var: #7dd3fc;
   --ps: #f5f5f7;
   --brand: #2f7bff; /* the logo's blue (assets/brand/Icon.png), a touch lighter to read on black */
   --ansi-0: var(--text-3); --ansi-1: var(--term-red); --ansi-2: var(--term-green); --ansi-3: var(--term-yellow);
@@ -158,6 +159,7 @@
   --cmd-flag: #be185d;
   --cmd-str: #137036;
   --cmd-num: #a8380a;
+  --cmd-var: #0369a1;
   --ps: #3b3731;
   --brand: #005cff;
   color-scheme: light;
@@ -334,6 +336,11 @@ body {
   overflow-y: auto;
   padding: 8px 14px 14px;
   font: var(--code-size)/var(--code-line) var(--font-code, "Google Sans Code", Consolas, monospace);
+  /* One letter per cell, as in Windows Terminal: no ligatures, no kerning, tabs every 8 columns. */
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+  font-kerning: none;
+  tab-size: 8;
   cursor: text;
 }
 
@@ -460,7 +467,10 @@ body.focused .tw-caret {
 
 .term-url:hover { color: var(--term-blue); }
 
-.term-cmd-name { color: var(--cmd-name); font-weight: 600; }
+.term-cmd-name { color: var(--cmd-name); }
+.term-cmd-op { color: var(--text-3); }
+.term-cmd-var { color: var(--cmd-var); }
+.term-cmd-comment { color: var(--text-3); font-style: italic; }
 .term-cmd-flag { color: var(--cmd-flag); }
 .term-cmd-str { color: var(--cmd-str); }
 .term-cmd-num { color: var(--cmd-num); }

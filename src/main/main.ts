@@ -99,6 +99,7 @@ let win: BrowserWindow | null = null;
 let root: string | null = null;          // absolute path of the open project folder
 let solo = false;                        // root is only the folder of a file opened on its own (setRoot)
 let watcher: { close(): void } | null = null;
+let collabFilesChanged: (() => void) | null = null; // set once collab sessions are registered (registerCollab)
 let liveServer: http.Server | null = null;
 let liveRoot: string | null = null;      // project root used by the local share server
 const liveClients = new Set<http.ServerResponse>();
@@ -851,6 +852,7 @@ function startWatching(retried = false): void {
       win?.webContents.send('fs:changed', changed);
       if (root) for (const rel of changed.slice(0, 20)) agentTrigger({ kind: 'save', project: root, path: rel });
       notifyLiveClients(changed);
+      collabFilesChanged?.(); // a new or deleted file reaches session guests
       pending = new Set();
     }, 60);
   }, err => {
@@ -6538,6 +6540,47 @@ function addAccount(user: Account): void {
 function forgetSignIn(id: string): void {
   setSecret(`token:${id}`, null);
   setSecret(`ghrefresh:${id}`, null);
+  setSecret(`google:${id}`, null);
+}
+// Google: the access token (about an hour) and the refresh token, kept apart from `token:` so nothing that wants a
+// GitHub token ever gets a Google one. Only collab sessions use it (the relay checks who you are with it).
+interface GoogleSaved { access: string; refresh: string | null; expiresAt: number | null }
+function saveGoogleToken(id: string, tok: Loose, keepRefresh: string | null = null): void {
+  if (!tok?.access_token) return;
+  const saved: GoogleSaved = {
+    access: tok.access_token,
+    refresh: tok.refresh_token || keepRefresh, // a renewal answer leaves the refresh token out: keep the old one
+    expiresAt: tok.expires_in ? Date.now() + tok.expires_in * 1000 : null,
+  };
+  setSecret(`google:${id}`, JSON.stringify(saved));
+}
+// The Google account's access token, renewed first when it has expired or is about to. One renewal at a time.
+const googleRefreshing = new Map<string, Promise<string | null>>();
+async function googleToken(id: string): Promise<string | null> {
+  let saved: GoogleSaved | null = null;
+  try { saved = JSON.parse(getSecret(`google:${id}`) || 'null'); } catch { /* none saved */ }
+  if (!saved?.access) return null; // signed in before Breeze kept Google tokens: a new sign-in is needed
+  if (!saved.expiresAt || saved.expiresAt > Date.now() + 5 * 60 * 1000) return saved.access;
+  if (!saved.refresh) return null;
+  if (!googleRefreshing.has(id)) {
+    const { clientId, clientSecret } = authConfig().google;
+    const refresh = saved.refresh;
+    googleRefreshing.set(id, (async () => {
+      try {
+        const r = await fetch('https://oauth2.googleapis.com/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ client_id: clientId, ...(clientSecret ? { client_secret: clientSecret } : {}), grant_type: 'refresh_token', refresh_token: refresh }),
+          signal: AbortSignal.timeout(15000),
+        });
+        const t = await r.json();
+        if (t.access_token) { saveGoogleToken(id, t, refresh); return t.access_token as string; }
+        if (t.error === 'invalid_grant') setSecret(`google:${id}`, null); // revoked or expired: sign in again
+        return null;
+      } catch { return null; } finally { googleRefreshing.delete(id); }
+    })());
+  }
+  return googleRefreshing.get(id)!;
 }
 // GitHub can hand out user tokens that expire after eight hours, with a refresh token (good for six months) to get
 // the next one. Both are kept, so the sign-in lasts as long as Breeze is used at least every six months.
@@ -6755,7 +6798,8 @@ function waitForGoogleCode({ clientId, challenge, state }: { clientId: string; c
       const auth = new URL('https://accounts.google.com/o/oauth2/v2/auth');
       auth.search = new URLSearchParams({
         client_id: clientId, redirect_uri: redirect, response_type: 'code', scope: 'openid email profile',
-        code_challenge: challenge, code_challenge_method: 'S256', state, prompt: 'select_account',
+        // offline + consent: Google hands out a refresh token every time, so a collab session can renew the hour-long token.
+        access_type: 'offline', code_challenge: challenge, code_challenge_method: 'S256', state, prompt: 'select_account consent',
       }).toString();
       openInBrowser(auth.href);
       authEmit({ t: 'waiting', provider: 'Google' });
@@ -6782,6 +6826,7 @@ async function googleSignIn({ clientId, clientSecret }: { clientId: string; clie
   if (!ur.ok) throw new Error('Google signed you in but did not share your profile. Try again.');
   const u = await ur.json();
   const user = { provider: 'Google', name: u.name || u.email, login: u.email, email: u.email || null, avatar: u.picture || null };
+  saveGoogleToken(accountId(user), tok);
   return user;
 }
 
@@ -6971,6 +7016,8 @@ const DISCORD_ICON_URL = (key: string) => `https://raw.githubusercontent.com/leo
 const DISCORD_LOGO_URL = 'https://breezecode.site/favicon-192.png';
 // Developer mode's flipped logo, straight from the repository (it shows once IconDev.png is on main).
 const DISCORD_DEV_LOGO_URL = 'https://raw.githubusercontent.com/itsphatto/BreezeCode/main/assets/brand/IconDev.png';
+// The button under the presence card.
+const DISCORD_GET_URL = 'https://breezecode.site';
 const discordText = (s: unknown, max = 120) => (typeof s === 'string' && s.trim() ? s.trim().slice(0, max) : undefined);
 handle('discord:set', async (_e, a) => {
   if (!/^\d{15,22}$/.test(discordClientId())) throw new Error('Discord presence needs a Discord application id. Add "discord": { "clientId": "…" } to breeze.config.json or set BREEZE_DISCORD_CLIENT_ID.');
@@ -6982,6 +7029,7 @@ handle('discord:set', async (_e, a) => {
     : { largeImageKey: a?.dev ? DISCORD_DEV_LOGO_URL : 'breeze', largeImageText: 'Breeze Code' };
   const user = await discord.set({
     details: discordText(a?.details), state: discordText(a?.state), startTimestamp: Number(a?.start) || undefined, ...images,
+    buttons: [{ label: 'Get Breeze Code', url: DISCORD_GET_URL }],
   });
   return { user: user?.global_name || user?.username || null };
 });
@@ -6999,15 +7047,22 @@ function collabRelayUrl(): string {
 }
 const collab = registerCollab({
   handle, win: () => win, root: () => root, relayUrl: collabRelayUrl, ignoredDirs: IGNORED_DIRS,
-  // Only GitHub sign-ins keep a token Breeze can hand the relay to check (a Google sign-in keeps none).
+  // The relay checks the token with GitHub or Google and keeps only the public profile.
   signIn: async () => {
     const u = loadState().user as Account | undefined;
-    if (!u || u.provider !== 'GitHub') return null;
+    if (!u) return null;
+    if (u.provider === 'Google') {
+      const token = await googleToken(accountId(u));
+      if (!token) return null;
+      return { provider: 'google', token, user: { provider: 'google', login: String(u.login).toLowerCase(), name: u.name || u.login, avatar: u.avatar || '' } };
+    }
+    if (u.provider !== 'GitHub') return null;
     const token = await githubToken(accountId(u));
     if (!token) return null;
     return { provider: 'github', token, user: { provider: 'github', login: u.login, name: u.name || u.login, avatar: u.avatar || '' } };
   },
 });
+collabFilesChanged = collab.filesChanged;
 // breeze:// links open Breeze (the installer registers the scheme too; this covers dev runs and portable copies).
 if (process.defaultApp) app.setAsDefaultProtocolClient('breeze', process.execPath, [path.resolve(process.argv[1] ?? '.')]);
 else app.setAsDefaultProtocolClient('breeze');

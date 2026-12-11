@@ -1,6 +1,6 @@
 /* ================= Wellbeing: the break timer ================= */
-// Settings → Miscellaneous. A countdown sits in the search bar's pill (IDE and board). When it reaches zero the pill
-// opens out like the search does, but holds a message and Snooze / Stop, while everything behind it blurs lightly.
+// Settings → Wellbeing. A countdown sits in the search bar's pill (IDE and board). When it reaches zero the pill opens
+// out like the search does, but holds a message and Snooze / Stop, while everything behind it blurs lightly.
 // Snooze asks again in a few minutes. Stop ends this break: on Repeat the next round starts, on One time the timer is off.
 // The end time is saved, so a reload keeps counting (or is already due).
 interface WellbeingState { on: boolean; seconds: number; repeat: boolean; endsAt: number | null; span: number }
@@ -134,13 +134,14 @@ function wbRing(): void {
   panel.querySelector<HTMLElement>('.btn-primary')?.focus();
 }
 
-// Settings → Miscellaneous → Wellbeing.
+// Settings → Wellbeing.
 const wbHint = () => (wb.on ? (wbDue() ? 'Break time now.' : `${wbClock(wbLeft())} left.`) : 'Off.');
 const wbSelect = (id: string, n: number, unit: string, step: number, cur: number, aria: string) =>
   `<select class="select" id="${id}" aria-label="${aria}">${Array.from({ length: Math.floor(n / step) + 1 }, (_, i) => i * step)
     .map(v => `<option value="${v}"${v === cur ? ' selected' : ''}>${v} ${unit}</option>`).join('')}</select>`;
 function wellbeingSettingsHtml(): string {
-  return `<h5>Wellbeing</h5>
+  return `<h4>Wellbeing</h4>
+    <h5>Break timer</h5>
     ${settingRow('Break timer', `A countdown in the search bar. When it ends, the bar opens and reminds you to take a break. ${wbHint()}`,
       `<button class="btn btn-sm" id="sWbToggle">${wb.on ? 'Stop' : 'Start'}</button>`)}
     ${settingRow('Every', 'Time between breaks.',

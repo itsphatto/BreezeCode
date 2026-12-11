@@ -168,13 +168,26 @@ export class HostSession extends Side {
     this.approved.set(userKey(user), role);
     this.link.send({ t: 'admit', to: peer });
     this.link.send({ t: 'accept', to: peer, role });
+    this.sendTree(peer);
+    this.peopleChanged();
+    const all = [...this.awareness.getStates().keys()];
+    if (all.length) this.link.sendBin(peer, this.awarenessUpdate(all));
+  }
+
+  /** The host's file list changed (a file made, deleted or renamed): every guest gets the new list. */
+  updateList(list: SharedEntry[]): void {
+    this.opts.list = list;
+    this.entries.clear();
+    this.shared.clear();
+    for (const e of list) { this.entries.set(e.path, e); this.shared.add(e.path); }
+    for (const peer of this.guests.keys()) this.sendTree(peer);
+  }
+
+  private sendTree(peer: string): void {
     const list = this.opts.list;
     for (let i = 0; i < list.length || i === 0; i += TREE_PART) {
       this.link.send({ t: 'tree', to: peer, entries: list.slice(i, i + TREE_PART), done: i + TREE_PART >= list.length });
     }
-    this.peopleChanged();
-    const all = [...this.awareness.getStates().keys()];
-    if (all.length) this.link.sendBin(peer, this.awarenessUpdate(all));
   }
 
   kick(peer: string): void {
