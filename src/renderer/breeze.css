@@ -1847,9 +1847,7 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   text-align: left;
 }
 
-/* The card's glass blur sits on a layer behind its rows, not on the card. A backdrop-filter on the card would make it
-   the list's backdrop root: the list's edge layers would see only the card's translucent white with nothing behind it,
-   and draw it a second time as an opaque white band. */
+/* The card's glass blur sits on a layer behind its rows, not on the card (see the layer below). */
 .onboard .ob-tools.ob-tools {
   position: relative;
   isolation: isolate;
@@ -1859,8 +1857,8 @@ body.menu-up :focus-visible:not(#menuRoot *) {
 }
 
 /* The layer draws the card's white and edge too, so the card itself paints nothing: the step's morph and fades run on
-   this layer and on the rows (onboarding.ts), never on the card or list as a whole. Fading or clipping either would
-   cut the glass and the list's edge blur off from the sky until the animation ended, and they came in late. */
+   this layer and on the rows (onboarding.ts), never on the card as a whole. Fading or clipping the card would cut the
+   glass off from the sky until the animation ended, and it came in late. */
 .onboard .ob-tools::before {
   content: "";
   position: absolute;
@@ -1874,8 +1872,7 @@ body.menu-up :focus-visible:not(#menuRoot *) {
 }
 
 /* The list reaches into the card's 14px padding (and pads itself back) so its scroll clip doesn't cut the buttons'
-   shadows off in a hard line at its right edge, and down to its border so the bottom edge blur runs all the way to
-   it. Any further and its edge layers poke out past the card's border. */
+   shadows off in a hard line at its right edge, and down to its border so the bottom fade runs all the way to it. */
 .ob-tool-list {
   min-height: 0;
   overflow-y: auto;
@@ -1892,34 +1889,6 @@ body.menu-up :focus-visible:not(#menuRoot *) {
 
 .ob-tool .btn:hover::after {
   opacity: 0;
-}
-
-/* The list scrolls inside its card; its edges blur away while there's more that way, like Settings' pane, so the last
-   row doesn't look cut off. */
-@supports (animation-timeline: scroll()) {
-  /* Its edge layers (filter and scroll timing with the others, further down). 14px of padding at the sides and below,
-     none above. The bottom one rounds off with the card's corners. */
-  .ob-tool-list::before,
-  .ob-tool-list::after {
-    content: "";
-    position: sticky;
-    z-index: 4;
-    display: block;
-    height: 40px;
-    margin-inline: -14px;
-    pointer-events: none;
-  }
-
-  .ob-tool-list::before {
-    top: 0;
-    margin-block: 0 -40px;
-  }
-
-  .ob-tool-list::after {
-    bottom: -14px;
-    margin-block: -26px -14px;
-    border-radius: 0 0 13px 13px;
-  }
 }
 
 .ob-tool-group {
@@ -6070,7 +6039,8 @@ body.resizing-h .term-body {
 }
 
 .term-exit-ok {
-  display: inline-flex;
+  display: flex; /* a line of its own: inline, the next prompt sat beside it */
+  width: fit-content;
   align-items: center;
   gap: 4px;
   color: var(--term-green);
@@ -6082,7 +6052,8 @@ body.resizing-h .term-body {
   border: 1px solid color-mix(in srgb, var(--term-green) 22%, transparent);
 }
 .term-exit-err {
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
   align-items: center;
   gap: 4px;
   color: var(--term-red);
@@ -9492,18 +9463,13 @@ body.vibing .ide {
   padding: 0 6px 12px;
 }
 
-/* A git action dims the rows, not the list: a fading list cuts its scroll-edge layers (its ::before/::after) off from
-   the panel behind, so the edge blur vanished for the length of a commit and snapped back after. */
-:where(.scm) > * {
-  transition: opacity .2s; /* :where: a row's own transition still wins */
+.scm {
+  transition: opacity .2s;
 }
 
 .scm.busy {
-  pointer-events: none;
-}
-
-.scm.busy > * {
   opacity: .6;
+  pointer-events: none;
 }
 
 .commit-box {
@@ -11255,44 +11221,20 @@ body.vibing .ide {
   display: flex;
 }
 
-/* The pixel pet along the bottom of Home (homepets.ts). Clicks pass through the canvas; Home's own listeners pick the
-   pet up, so the grab cursors are set on the whole page while it is hovered or carried. */
-.home-pets {
-  position: absolute;
-  inset: 0;
-  /* Over the sticky prompt bar (z-index 5), whose fade band would otherwise hide the legs of a pet standing on it. */
-  z-index: 6;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-/* The board's lone new chat (boardwaves.ts): water that ripples ASCII characters where you click, and the pet. Both sit
-   behind the box's content: the box isolates, so z-index -1 lands over its background and under everything else. */
+/* Home and the board's new chats (boardwaves.ts): water that ripples ASCII characters where you click. It sits behind
+   the box's content: the box isolates, so z-index -1 lands over its background and under everything else. */
 .board-box.waves-on,
 .home-layout {
   isolation: isolate;
 }
 
-.ascii-waves,
-.board-pet {
+.ascii-waves {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   z-index: -1;
   pointer-events: none;
-}
-
-:root.pet-grab,
-:root.pet-grab * {
-  cursor: grab !important;
-}
-
-:root.pet-dragging,
-:root.pet-dragging * {
-  cursor: grabbing !important;
-  user-select: none;
 }
 
 /* The welcome in the middle of the page. */
@@ -14600,8 +14542,8 @@ html::view-transition-new(term-panel):only-child {
   visibility: visible;
 }
 
-/* A chat dragged from the board's side bar: solid, no blur. Under a picture backdrop that list is masked (its edge fade
-   and each title's fade), and the chip blurring the masked rows again on every frame it moved made the drag stutter. */
+/* A chat dragged from the board's side bar: solid, no blur. That list is masked (its edge fade and each title's fade),
+   and the chip blurring the masked rows again on every frame it moved made the drag stutter. */
 .drag-file-ghost.flat {
   background: color-mix(in srgb, var(--bg-3) 94%, transparent);
   backdrop-filter: none;
@@ -15652,9 +15594,7 @@ body.layout-animating #previewPane {
   --glass-strong: rgba(24, 24, 30, .45);
 }
 
-/* Its glass blur sits on a layer behind the content, not on the dialog. A backdrop-filter on the dialog would make it
-   the backdrop root of the panes' scroll-edge layers: they would see only its see-through background with nothing
-   behind it, and draw that again as a lighter rectangle at each edge. */
+/* Its glass blur sits on a layer behind the content, not on the dialog (see the layer below). */
 .modal.settings-shell {
   position: relative;
   isolation: isolate;
@@ -16134,202 +16074,10 @@ body.layout-animating #previewPane {
   padding: var(--pad-top) var(--pad-x) var(--pad-bot);
 }
 
-/* The pane blurs and squeezes at its top and bottom edges while there is more to scroll that way: a sticky layer
-   presses the rows toward the edge and blurs them more the nearer they get, until they melt into the background
-   (#squeeze-top and #squeeze-bot, breeze.html), and it follows the scroll position (nothing shows when it all fits).
-   No mask on the pane: a masked pane is all a layer's backdrop-filter sees, so it could only draw a blurred copy over
-   the sharp rows (a ghost), never over the background; unmasked, the blur covers them. */
-
+/* Scrolling lists fade out at their top and bottom edges while there is more to scroll that way, following the scroll
+   position (nothing shows when it all fits). Settings' panes scroll sharp right up to their edges. */
 @supports (animation-timeline: scroll()) {
-  .set-main::before,
-  .set-main::after {
-    content: "";
-    position: sticky;
-    z-index: 4;
-    display: block;
-    height: 40px;
-    margin-inline: calc(var(--pad-x) * -1);
-    pointer-events: none;
-  }
-
-  /* Each layer takes no room: its negative margins cancel its height, and it sits over the pane's padding. */
-  .set-main::before {
-    top: calc(var(--pad-top) * -1);
-    margin-block: calc(var(--pad-top) * -1) calc(var(--pad-top) - 40px);
-  }
-
-  .set-main::after {
-    bottom: calc(var(--pad-bot) * -1);
-    margin-block: calc(var(--pad-bot) - 40px) calc(var(--pad-bot) * -1);
-  }
-
-  /* Settings' side tab, the same way. Its padding is 18px above, 12px at the sides, 24px below, and its 2px flex gap
-     is taken off each layer's inner margin. */
-  .set-nav::before,
-  .set-nav::after {
-    content: "";
-    position: sticky;
-    z-index: 4;
-    display: block;
-    flex: none;
-    height: 40px;
-    margin-inline: -12px;
-    pointer-events: none;
-  }
-
-  .set-nav::before {
-    top: -18px;
-    margin-block: -18px -24px;
-  }
-
-  .set-nav::after {
-    bottom: -24px;
-    margin-block: -18px -24px;
-  }
-
-  /* The same for the side lists (Explorer, Search, Skills & Plugins, Source Control). */
-  #tree::before,
-  #tree::after,
-  #searchResults::before,
-  #searchResults::after,
-  #skillList::before,
-  #skillList::after,
-  #scm::before,
-  #scm::after {
-    content: "";
-    position: sticky;
-    z-index: 4;
-    display: block;
-    height: 40px;
-    margin-inline: -6px;
-    pointer-events: none;
-  }
-
-  #tree::before,
-  #searchResults::before,
-  #skillList::before,
-  #scm::before {
-    top: 0;
-    margin-block: 0 -40px;
-  }
-
-  #tree::after,
-  #searchResults::after,
-  #skillList::after,
-  #scm::after {
-    bottom: -10px;
-    margin-block: -30px -10px;
-  }
-
-  /* Source Control's list has 12px of bottom padding, not 10px. */
-  #scm::after {
-    bottom: -12px;
-    margin-block: -28px -12px;
-  }
-
-  /* And for the chats side bars and the Skills / Plugins / MCP dialog's list. The side list has no padding; the
-     dialog's is 12px above, 14px at the sides, 18px below. */
-  :is(.box-side-list)::before,
-  :is(.ext-body)::before,
-  :is(.box-side-list)::after,
-  :is(.ext-body)::after {
-    content: "";
-    position: sticky;
-    z-index: 4;
-    display: block;
-    height: 40px;
-    pointer-events: none;
-  }
-
-  .box-side-list::before {
-    top: 0;
-    margin-block: 0 -40px;
-  }
-
-  .box-side-list::after {
-    bottom: 0;
-    margin-block: -40px 0;
-  }
-
-  .ext-body::before {
-    top: -12px;
-    margin: -12px -14px -28px;
-  }
-
-  .ext-body::after {
-    bottom: -18px;
-    margin: -22px -14px -18px;
-  }
-
-  :is(.set-main:not(#_pad):not(._pad))::before,
-  :is(.set-nav:not(#_pad):not(._pad))::before,
-  :is(#tree:not(._pad):not(._pad))::before,
-  :is(#searchResults:not(._pad):not(._pad))::before,
-  :is(#skillList:not(._pad):not(._pad))::before,
-  :is(#scm:not(._pad):not(._pad))::before,
-  :is(.box-side-list:not(#_pad):not(._pad))::before,
-  :is(.ext-body:not(#_pad):not(._pad))::before,
-  .ob-tool-list::before {
-    opacity: 0;
-    backdrop-filter: url(#squeeze-top);
-    animation: edgeLayerTop linear both;
-    animation-timeline: scroll();
-    animation-range: 0 48px;
-  }
-
-  :is(.set-main:not(#_pad):not(._pad))::after,
-  :is(.set-nav:not(#_pad):not(._pad))::after,
-  :is(#tree:not(._pad):not(._pad))::after,
-  :is(#searchResults:not(._pad):not(._pad))::after,
-  :is(#skillList:not(._pad):not(._pad))::after,
-  :is(#scm:not(._pad):not(._pad))::after,
-  :is(.box-side-list:not(#_pad):not(._pad))::after,
-  :is(.ext-body:not(#_pad):not(._pad))::after,
-  .ob-tool-list::after {
-    opacity: 0;
-    backdrop-filter: url(#squeeze-bot);
-    animation: edgeLayerBot linear both;
-    animation-timeline: scroll();
-    animation-range: calc(100% - 48px) 100%;
-  }
-
-  /* Settings has no edge blur: its pane and side tab scroll sharp right up to their edges. */
-  :is(.set-main:not(#_pad):not(._pad):not(._pad2))::before,
-  :is(.set-main:not(#_pad):not(._pad):not(._pad2))::after,
-  :is(.set-nav:not(#_pad):not(._pad):not(._pad2))::before,
-  :is(.set-nav:not(#_pad):not(._pad):not(._pad2))::after {
-    backdrop-filter: none;
-    animation: none;
-    opacity: 0;
-  }
-
-  /* Under a dialog the layers go: its blur hides the edges anyway, and the page under a dialog is drawn
-     again on every frame the dialog changes, so they were costing Settings frames as it scrolled. */
-  body.modal-up :is(#tree:not(._pad):not(._pad))::before,
-  body.modal-up :is(#searchResults:not(._pad):not(._pad))::before,
-  body.modal-up :is(#skillList:not(._pad):not(._pad))::before,
-  body.modal-up :is(#scm:not(._pad):not(._pad))::before,
-  body.modal-up :is(.box-side-list:not(#_pad):not(._pad))::before,
-  body.modal-up :is(#tree:not(._pad):not(._pad))::after,
-  body.modal-up :is(#searchResults:not(._pad):not(._pad))::after,
-  body.modal-up :is(#skillList:not(._pad):not(._pad))::after,
-  body.modal-up :is(#scm:not(._pad):not(._pad))::after,
-  body.modal-up :is(.box-side-list:not(#_pad):not(._pad))::after {
-    display: none;
-  }
-
-  /* The Explorer and the Agent Board chat list never blur at their edges: the rows fade out under a mask instead. (Under
-     Glass or a picture the other side lists do the same: there a layer's blurred copy is laid over the original rather
-     than in its place, the panel's colour stacking into a dark band with the sharp rows ghosting through.) */
-  :is(#tree, .box-side-list)::before,
-  :is(#tree, .box-side-list)::after,
-  :root[data-backdrop] :is(#searchResults, #skillList, #scm)::before,
-  :root[data-backdrop] :is(#searchResults, #skillList, #scm)::after {
-    display: none;
-  }
-
-  :is(#tree, .box-side-list),
-  :root[data-backdrop] :is(#searchResults, #skillList, #scm) {
+  :is(#tree, #searchResults, #scm, .box-side-list, .ext-body, .ob-tool-list) {
     mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bot)), transparent);
     animation: edgeFadeTop linear both, edgeFadeBot linear both;
     animation-timeline: scroll(self), scroll(self);
@@ -16349,17 +16097,6 @@ body.layout-animating #previewPane {
 @keyframes edgeFadeBot {
   from { --fade-bot: 32px; }
   to { --fade-bot: 0px; }
-}
-
-/* The layers themselves: there while there is more to scroll that way, gone (their resting opacity) when it all fits. */
-@keyframes edgeLayerTop {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes edgeLayerBot {
-  from { opacity: 1; }
-  to { opacity: 0; }
 }
 
 .set-close {
@@ -21741,13 +21478,6 @@ html::view-transition-new(scm-side) {
   visibility: hidden;
 }
 
-/* Solid themes: the side bar paints the board's colour itself. While it fades or morphs between pages (opacity, or its
-   view-transition name) its blur layers see only what is inside it, and over a see-through side bar they draw a second,
-   squeezed copy on top of the sharp titles. Glass and picture backdrops have no layers (they fade with a mask). */
-:root:not([data-backdrop]) .board-side {
-  background: var(--bg);
-}
-
 .board-side-show {
   -webkit-app-region: no-drag;
 }
@@ -23730,20 +23460,13 @@ body > .board-preview.full {
   transition: height .45s var(--spring);
 }
 .cmd-break-in {
-  padding: 4px 24px 22px;
+  padding: 20px 24px 22px;
   border-top: 1px solid var(--glass-line);
   text-align: center;
   opacity: 0;
   transition: opacity .25s ease;
 }
 .cmd-center.break .cmd-break-in { opacity: 1; transition-delay: .12s; }
-.wb-petbox {
-  position: relative;
-  width: 124px;
-  height: 104px;
-  margin: 0 auto 2px;
-}
-.wb-pet { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .cmd-break-in h3 { margin: 0 0 6px; font-family: var(--font-display, inherit); font-size: 18px; color: var(--text); }
 .cmd-break-in p { margin: 0 0 18px; color: var(--text-2); font-size: 13px; line-height: 1.45; }
 .wb-btns { display: flex; justify-content: center; gap: 8px; }

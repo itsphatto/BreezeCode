@@ -1,6 +1,6 @@
 /* ================= Wellbeing: the break timer ================= */
-// Settings → Wellbeing. A countdown sits in the search bar's pill (IDE and board). When it reaches zero the pill opens
-// out like the search does, but holds the pet, a message and Snooze / Stop, while everything behind it blurs lightly.
+// Settings → Miscellaneous. A countdown sits in the search bar's pill (IDE and board). When it reaches zero the pill
+// opens out like the search does, but holds a message and Snooze / Stop, while everything behind it blurs lightly.
 // Snooze asks again in a few minutes. Stop ends this break: on Repeat the next round starts, on One time the timer is off.
 // The end time is saved, so a reload keeps counting (or is already due).
 interface WellbeingState { on: boolean; seconds: number; repeat: boolean; endsAt: number | null; span: number }
@@ -22,7 +22,7 @@ const wb: WellbeingState = {
 };
 wb.seconds = Math.min(WB_MAX_MIN * 60 + 59, Math.max(5, Math.round(Number(wb.seconds)) || 1800));
 let wbTick = 0;
-let wbOpen: { center: HTMLElement; pet: PetHandle | null; close(): void } | null = null;
+let wbOpen: { center: HTMLElement; close(): void } | null = null;
 const wbSave = () => store.set(WB_KEY, wb);
 const wbDue = () => wb.on && wb.endsAt !== null && wb.endsAt <= Date.now();
 const wbLeft = () => Math.max(0, (wb.endsAt ?? 0) - Date.now());
@@ -94,7 +94,6 @@ function wbRing(): void {
   const msg = WB_MESSAGES[Math.floor(Math.random() * WB_MESSAGES.length)];
   const mins = Math.round((wb.span || wb.seconds) / 60);
   panel.innerHTML = `<div class="cmd-break-in">
-    <div class="wb-petbox"></div>
     <h3>${esc(msg)}</h3>
     <p>${mins >= 1 ? `${mins} minute${mins === 1 ? '' : 's'} of focus. ` : ''}Snooze asks again in 5 minutes.</p>
     <div class="wb-btns">
@@ -106,7 +105,6 @@ function wbRing(): void {
   panel.setAttribute('role', 'alertdialog');
   panel.setAttribute('aria-label', msg);
   panel.style.height = `${panel.querySelector<HTMLElement>('.cmd-break-in')!.scrollHeight}px`;
-  const pet = createPet(panel.querySelector<HTMLElement>('.wb-petbox')!, { className: 'wb-pet', draggable: false, blocks: '.wb-none' });
   const key = (e: KeyboardEvent) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
   };
@@ -121,7 +119,6 @@ function wbRing(): void {
     if (!wbOpen) return;
     wbOpen = null;
     document.removeEventListener('keydown', key, true);
-    pet?.destroy();
     center.classList.remove('break');
     center.querySelector('.cmd-label')?.removeAttribute('aria-hidden');
     panel.removeAttribute('role');
@@ -130,21 +127,20 @@ function wbRing(): void {
     setTimeout(() => { scrim.remove(); if (!center.classList.contains('break')) panel.replaceChildren(); }, 450);
     wbPaint();
   };
-  wbOpen = { center, pet, close };
+  wbOpen = { center, close };
   wbPaint();
   document.addEventListener('keydown', key, true);
   panel.querySelectorAll<HTMLElement>('[data-wb]').forEach(b => b.onclick = () => finish(b.dataset.wb === 'snooze'));
   panel.querySelector<HTMLElement>('.btn-primary')?.focus();
 }
 
-// Settings → Wellbeing.
+// Settings → Miscellaneous → Wellbeing.
 const wbHint = () => (wb.on ? (wbDue() ? 'Break time now.' : `${wbClock(wbLeft())} left.`) : 'Off.');
 const wbSelect = (id: string, n: number, unit: string, step: number, cur: number, aria: string) =>
   `<select class="select" id="${id}" aria-label="${aria}">${Array.from({ length: Math.floor(n / step) + 1 }, (_, i) => i * step)
     .map(v => `<option value="${v}"${v === cur ? ' selected' : ''}>${v} ${unit}</option>`).join('')}</select>`;
 function wellbeingSettingsHtml(): string {
-  return `<h4>Wellbeing</h4>
-    <h5>Break timer</h5>
+  return `<h5>Wellbeing</h5>
     ${settingRow('Break timer', `A countdown in the search bar. When it ends, the bar opens and reminds you to take a break. ${wbHint()}`,
       `<button class="btn btn-sm" id="sWbToggle">${wb.on ? 'Stop' : 'Start'}</button>`)}
     ${settingRow('Every', 'Time between breaks.',

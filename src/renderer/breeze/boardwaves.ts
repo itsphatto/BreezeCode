@@ -1,9 +1,8 @@
-/* ================= ASCII waves: Home, and the board's new chats (with the pet) ================= */
+/* ================= ASCII waves: Home, and the board's new chats ================= */
 // Clear water lies behind Home and behind each new chat on the board (nothing sent in it yet): a click sends a ring of
 // ASCII characters (. : - = + * # % @) out from that spot. It is water, not a drawing: the ring bounces off the text
-// and the prompt box and runs around them, and the page's edges soak it up. The board's lone new chat also has the pet
-// (homepets.ts), which walks its bottom edge and can't be picked up. Nothing runs between clicks; under reduced motion
-// or the power saver clicks make no waves.
+// and the prompt box and runs around them, and the page's edges soak it up. Nothing runs between clicks; under reduced
+// motion or the power saver clicks make no waves.
 
 type WavesHandle = { destroy(): void };
 type WavesOptions = {
@@ -187,7 +186,7 @@ function createAsciiWaves(host: HTMLElement, opts: WavesOptions): WavesHandle | 
     draw(false, acc / STEP_MS);
     if (moving) raf = requestAnimationFrame(loop);
   }
-  // A drop at a spot in the window (a click, or the pet landing there): the water takes it up and rings out.
+  // A drop at a spot in the window: the water takes it up and rings out.
   function ripple(clientX: number, clientY: number): void {
     if (!cols || powerSaver() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const r = canvas.getBoundingClientRect();
@@ -198,8 +197,6 @@ function createAsciiWaves(host: HTMLElement, opts: WavesOptions): WavesHandle | 
     if (!raf) { last = performance.now(); acc = STEP_MS; raf = requestAnimationFrame(loop); }
   }
   host.addEventListener('pointerdown', e => { if (e.button === 0) ripple(e.clientX, e.clientY); }, { passive: true, signal: abort.signal });
-  // The pet landing sends the same ring out from its feet (homepets.ts puff).
-  host.addEventListener('pet-land', e => { const d = (e as CustomEvent<{ x: number; y: number }>).detail; ripple(d.x, d.y); }, { signal: abort.signal });
   const ro = new ResizeObserver(() => fit());
   ro.observe(canvas);
   if (below) ro.observe(below);
@@ -214,36 +211,26 @@ function createAsciiWaves(host: HTMLElement, opts: WavesOptions): WavesHandle | 
   };
 }
 
-// Every new chat on the board (nothing sent yet) gets the waves, each its own; the first message takes them away. The
-// pet only comes while that chat is the board's only box: a second box sends it off.
+// Every new chat on the board (nothing sent yet) gets the waves, each its own; the first message takes them away.
 (() => {
-  const live = new Map<HTMLElement, { waves: WavesHandle | null; pet: PetHandle | null }>();
+  const live = new Map<HTMLElement, WavesHandle | null>();
   const sync = () => {
     const boxes = Array.from(boardGrid.children) as HTMLElement[];
     const fresh = new Set(boxes.filter(b => b.classList.contains('filled') && b.classList.contains('fresh')));
-    const alone = boxes.length === 1;
-    for (const [box, v] of live) {
+    for (const [box, waves] of live) {
       if (fresh.has(box)) continue;
-      v.waves?.destroy(); v.pet?.destroy();
+      waves?.destroy();
       box.classList.remove('waves-on');
       live.delete(box);
     }
     for (const box of fresh) {
-      let v = live.get(box);
-      if (!v) {
-        box.classList.add('waves-on');
-        v = {
-          waves: createAsciiWaves(box, {
-            below: box.querySelector<HTMLElement>('.board-box-head'),
-            // The greeting's logo and words, the prompt and the line under it, the code panel.
-            walls: '.board-hello-row > *, .board-composer .composer-box, .board-composer .cmp-meta, .board-live:not(:empty)',
-          }),
-          pet: null,
-        };
-        live.set(box, v);
-      }
-      if (alone && !v.pet) v.pet = createPet(box, { className: 'board-pet', draggable: false, blocks: '.board-box-head, .board-hello-row, .board-composer, .board-live:not(:empty)' });
-      else if (!alone && v.pet) { v.pet.destroy(); v.pet = null; }
+      if (live.has(box)) continue;
+      box.classList.add('waves-on');
+      live.set(box, createAsciiWaves(box, {
+        below: box.querySelector<HTMLElement>('.board-box-head'),
+        // The greeting's logo and words, the prompt and the line under it, the code panel.
+        walls: '.board-hello-row > *, .board-composer .composer-box, .board-composer .cmp-meta, .board-live:not(:empty)',
+      }));
     }
   };
   // A box changing (fresh → a chat, another box added) shows in its class or the grid's children.
@@ -256,7 +243,7 @@ function createAsciiWaves(host: HTMLElement, opts: WavesOptions): WavesHandle | 
 })();
 
 // Home: the same water behind the start page, bouncing off its headings, links, recent folders, the graph and the
-// prompt box. (The pet there is Home's own, homepets.ts.)
+// prompt box.
 createAsciiWaves($('#homeLayout'), {
   walls: '.home-head h2, .home-head p, .home-cols h3, .home-link, .recent-list > *, .contrib-box, .contrib-years > *, .home-ask-box, .home-ask .cmp-meta, .home-clone:not(.hidden)',
 });
