@@ -508,7 +508,8 @@ function renderAnsiChunk(text: string, style: AnsiStyle): string {
 }
 
 function parseAnsiToHtml(raw: string): string {
-  const text = raw.replaceAll(/\x1b\[[0-9;?]*[ -/]*[@-ln-~]/g, '').replaceAll(/\r(?!\n)/g, '');
+  // A line redrawn with \r (progress bars, winget's spinner) shows its last frame, not every frame run together.
+  const text = raw.replaceAll(/\x1b\[[0-9;?]*[ -/]*[@-ln-~]/g, '').replaceAll(/\r+\n/g, '\n').replaceAll(/[^\n]*\r(?!$)/g, '').replaceAll('\r', '');
   if (!text) return '';
   if (!text.includes('\x1b[')) {
     return highlightPlainCli(esc(text));
@@ -864,6 +865,7 @@ async function runCommand(cmd: string): Promise<void> {
   }
   session.hIdx = session.history.length;
   if (/^\s*(?:cls|clear)\s*$/i.test(cmd)) { if (session.paneEl) { session.paneEl.innerHTML = ''; } return; }
+  session.runCwd = session.cwd; session.pending = null;
   const r = await api.term.run(cmd).catch((err: unknown) => ({ error: errMsg(err) }) as { id?: number; cwd?: string; error?: string });
   if (r.error) termWrite(r.error + '\n', 'err', session);
   if (r.cwd) { session.cwd = r.cwd; renderPs(); }
@@ -929,10 +931,8 @@ api.term.onData((id, chunk) => {
   if (session.remote) {
     termWrite(remoteText(chunk), '', session);
     sshWatchOutput(session, chunk);
-  } else if (id === session.runId) {
-    runOutput(chunk, session);
   } else {
-    termWrite(chunk, '', session);
+    runOutput(chunk, session);
   }
 });
 
@@ -942,6 +942,12 @@ api.term.onExit((id, code) => {
   const runId = session.runId;
   session.proc = null; session.runId = null;
   session.remote = false; // the ssh tab's connection closed: from here it is a terminal on this computer
+  if (session.pending) { // the last line had no newline
+    const rest = session.pending.text;
+    termDrop(session.pending.el);
+    session.pending = null;
+    termLinked(rest, session);
+  }
   if (session === activeTermSession) {
     $('#termPs').classList.remove('busy');
   }
@@ -963,12 +969,6 @@ api.term.onExit((id, code) => {
   if (id !== runId) return;
   if (code === 0) sfx.play('success');
   else if (code && !killed && appState.superErrorAlert) superErrorAlert();
-  if (session.pending) {
-    const rest = session.pending.text;
-    termDrop(session.pending.el);
-    session.pending = null;
-    termLinked(rest, session);
-  }
   if (session === activeTermSession) {
     clearRunDiags();
     if (code) showRunErrors(session.refs);

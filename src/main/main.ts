@@ -25,6 +25,7 @@ import { BoardCoordinator, BoardSet, folderId } from './board';
 import { listChatLogs, readChatLog } from './agentlogs';
 import { parseMentions, shortName } from './mentions';
 import { LspManager, SERVERS, lspInstalls, findOnPath } from './lsp';
+import { useCmd, neededInstalls, psScript } from './termshell';
 import { Kernels } from './kernel';
 import * as skillsLib from './skills';
 import * as mcpLib from './mcp';
@@ -59,7 +60,7 @@ import type { ConflictSession } from './prconflict';
 import type { AddressInfo } from 'node:net';
 import type { WebContents } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
-import type { ChildProcess } from 'node:child_process';
+import type { ChildProcess, ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { Tools, Tool, RunResult } from './toolchains';
 import type { Bp } from './debugTypes';
 import type { GdbBuild } from './debugGdb';
@@ -1483,7 +1484,7 @@ const unquote = (s: string) => (s.length > 1 && (s[0] === '"' || s[0] === "'") &
 // any other command, { error } for a folder that isn't there, or { cwd } with the new folder.
 function changeDir(command: string, from: string): { cwd?: string; error?: string } | null {
   const t = command.trim();
-  if (!/^cd(?:\s|$)/i.test(t)) return null;
+  if (!/^cd(?:\s|$)/i.test(t) || /[;|\n]|&&/.test(t)) return null; // "cd x && npm start" is the shell's to run
   const arg = unquote(t.slice(2).trim());
   // ~ and ~/… are the home folder, as in a shell (cmd.exe has no ~, but nobody means a folder named "~").
   const home = arg === '~' || /^~[\\/]/.test(arg) ? path.join(os.homedir(), arg.slice(1)) : arg;
@@ -1499,7 +1500,19 @@ async function spawnCommand(command: string, cwd: string, send: (text: string) =
   const env = toolEnv(process.env, [...tools.binDirs, ...agentDirs()], process.platform, pathValue);
   env.FORCE_COLOR = '1';
   env.NPM_CONFIG_COLOR = 'always';
-  const child = spawn(command, { shell: true, cwd, env, windowsHide: true });
+  let child: ChildProcessWithoutNullStreams;
+  const shellPath = tools.pwsh?.path || 'powershell.exe';
+  const installs = process.platform === 'win32'
+    ? neededInstalls(command, program => program === 'python' && tools.python ? true
+      // WindowsApps holds Store stubs: a python.exe there that only opens the Store
+      : !!findOnPath([program], program === 'python' ? pathValue.split(';').filter(d => !/\\WindowsApps\\?$/i.test(d)).join(';') : pathValue))
+    : [];
+  if (process.platform !== 'win32' || (!installs.length && useCmd(command, /pwsh(?:\.exe)?$/i.test(shellPath)))) {
+    child = spawn(command, { shell: true, cwd, env, windowsHide: true });
+  } else {
+    child = spawn(shellPath, ['-NoLogo', '-NoProfile', '-Command', psScript(command, installs)], { cwd, env, windowsHide: true });
+    if (installs.length) child.once('close', () => { toolsPromise = null; }); // look for the new program next time
+  }
   child.stdin.on('error', ignoreEpipe);
   // Decoded as a stream, so a character split across two chunks stays whole.
   child.stdout.setEncoding('utf8');
@@ -1744,7 +1757,7 @@ async function termSysInfo(): Promise<[string, string][]> {
   const mib = (b: number) => `${Math.round(b / 1048576)}MiB`;
   const cpus = os.cpus();
   const cpu = cpus.length ? `${cpus[0].model.trim().replace(/\s+/g, ' ')} (${cpus.length})` : '';
-  const shellName = process.platform === 'win32' ? path.basename(process.env.ComSpec || 'cmd.exe') : '/bin/sh';
+  const shellName = process.platform === 'win32' ? 'PowerShell' : '/bin/sh';
   let gpu = '';
   try {
     const info = await Promise.race([app.getGPUInfo('complete'), new Promise(done => setTimeout(() => done(null), 1500))]) as { gpuDevice?: { deviceString?: string; active?: boolean }[] } | null;

@@ -948,10 +948,16 @@ $('#scm').addEventListener('click', e => {
 async function commitNow(): Promise<void> {
   const msg = scmDraft().trim();
   if (!msg) { toast('Write a short message describing this checkpoint'); $('#scmMsg')?.focus(); return; }
+  await saveAll();
+  // An unsaved file would be left out of the commit (a never-saved Untitled one isn't part of the folder).
+  if ([...buffers.values()].some(b => isDirty(b) && !b.untitled)) { toast('Not committed: some files could not be saved'); return; }
+  await refreshGit(); // the saves above, or an agent's `git add`, may not be in the last status yet
   const files = gitState.files ?? [];
   if (!files.length) { toast('Nothing to commit'); return; }
-  await saveAll();
-  const all = !files.some(f => f.x !== ' ' && f.x !== '?');
+  const staged = files.filter(f => f.x !== ' ' && f.x !== '?').length;
+  const left = files.filter(f => f.y !== ' ' || f.x === '?').length;
+  const all = !staged || (left ? await askCommitScope(left) : false);
+  if (all === null) return;
   let hash = '';
   if (!(await gitOp(async () => { hash = await api.git.commit(msg, all); }))) return;
   sfx.play('save');
@@ -965,6 +971,19 @@ async function commitNow(): Promise<void> {
     if (behind) await api.git.sync('pull');
     await api.git.sync('push');
   }, `Checkpoint ${hash} saved and pushed`);
+}
+// Something is staged and something isn't (an agent's `git add`, a failed commit, edits made after staging): committing
+// only the staged part without a word looks like lost work. true: everything, false: staged only, null: cancelled.
+function askCommitScope(left: number): Promise<boolean | null> {
+  return new Promise(res => {
+    const finish = settleOnce(res);
+    openModal(`<h3>Commit all changes?</h3>
+      <p class="sub">${plural(left, 'file')} ${left === 1 ? 'has' : 'have'} changes that aren't staged. Committing only what's staged leaves them out.</p>
+      <div class="row end"><button class="btn" data-close>Cancel</button><button class="btn" id="commitStaged">Staged only</button><button class="btn btn-primary" id="commitAll">Commit all</button></div>`, m => {
+      $('#commitStaged', m).onclick = () => { finish(false); closeModal(); };
+      $('#commitAll', m).onclick = () => { finish(true); closeModal(); };
+    }, () => finish(null));
+  });
 }
 async function newBranch(from?: string): Promise<void> {
   const name = await askName(from ? 'New branch from this checkpoint' : 'New branch', '', 'Create');

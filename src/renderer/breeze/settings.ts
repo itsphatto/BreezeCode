@@ -1093,11 +1093,6 @@ function settingsBody(tab: SettingsTab): string {
       <div class="social-grid ${appState.vibeArmed ? '' : 'off'}" id="sFeeds"${appState.vibeArmed ? '' : ' inert'}></div>
       <h5>Super Error Alert</h5>
       ${settingRow('Super Error Alert', 'When a file you run or compile fails, the window’s corners flash red and a siren sounds for 3 seconds.', switchHtml('sErrAlert', appState.superErrorAlert, 'Super Error Alert'))}
-      <h5>Home pet</h5>
-      ${settingRow('Home pet', 'The little critter along the bottom of Home. Drag it onto anything and it stands there.', switchHtml('sHomePetOn', appState.homePetOn, 'Home pet'))}
-      <div class="set-dim ${appState.homePetOn ? '' : 'off'}" id="sPetPick"${appState.homePetOn ? '' : ' inert'}>
-        ${settingRow('Pet', 'Which critter keeps you company.', `<select class="select" id="sHomePet" aria-label="Pet">${[['crab', 'Crab'], ['frog', 'Frog']].map(([v, l]) => `<option value="${v}"${v === appState.homePet ? ' selected' : ''}>${l}</option>`).join('')}</select>`)}
-      </div>
       <h5>Code</h5>
       ${settingRow('Enter code', appState.devMode ? 'Developer is unlocked.' : '', '<div class="set-code"><input class="input" id="sCode" aria-label="Code" placeholder="Code" autocomplete="off" spellcheck="false"><button class="btn btn-sm" id="sCodeGo" disabled>Enter</button></div>')}`;
     case 'discord': {
@@ -1715,25 +1710,6 @@ function bindSettings(m: HTMLElement, slide = false): void {
     el.setAttribute('aria-checked', String(appState.superErrorAlert));
     if (appState.superErrorAlert) superErrorAlert();
   });
-  // Home pet: swapped in place on Home (homepets.ts).
-  on('sHomePetOn', el => {
-    appState.homePetOn = !appState.homePetOn;
-    saveApp();
-    el.classList.toggle('on', appState.homePetOn);
-    el.setAttribute('aria-checked', String(appState.homePetOn));
-    const pick = $('#sPetPick', pane);
-    pick.classList.toggle('off', !appState.homePetOn);
-    pick.toggleAttribute('inert', !appState.homePetOn);
-    homePetChanged();
-  });
-  const petSel = $<HTMLSelectElement>('#sHomePet', pane);
-  if (petSel) petSel.onchange = () => {
-    const v = petSel.value;
-    if (v !== 'crab' && v !== 'frog') return;
-    appState.homePet = v;
-    saveApp();
-    homePetChanged();
-  };
   const feeds = $('#sFeeds', pane);
   if (feeds) void renderFeedChoices(feeds);
   // Code: the right one unlocks Developer and jumps to it.

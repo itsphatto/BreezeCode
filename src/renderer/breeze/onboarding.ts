@@ -8,15 +8,11 @@ interface AppState {
   superErrorAlert: boolean;
   // Remote Control (Settings → Agents): Claude Code chats are also open in the Claude app and on claude.ai.
   claudeRemote: boolean;
-  // Home pet (Settings → Miscellaneous): the little pixel critter along the bottom of Home (homepets.ts), on or off,
-  // and which one.
-  homePetOn: boolean;
-  homePet: 'crab' | 'frog';
 }
 const savedApp = store.get<Partial<AppState>>('breeze.app', {});
 const appState: AppState = {
   onboarded: false, step: 0, name: null, termsAcceptedAt: null, user: null, agent: null, detect: null, vibeArmed: false, vibeSites: [], vibeSite: null,
-  discord: true, discordDetails: true, devMode: false, superErrorAlert: false, claudeRemote: true, homePetOn: true, homePet: 'crab',
+  discord: true, discordDetails: true, devMode: false, superErrorAlert: false, claudeRemote: true,
   ...savedApp,
 };
 // Breeze Space (and the Breeze Agent workspace before it) is gone: a save from then still names the one it was on.
@@ -178,7 +174,7 @@ const riseAt = (el: Element, at: number, dur = OB_D * .55) => obRun(el, [{ opaci
 const fadeAt = (el: Element, at: number, dur = OB_D * .45) => obRun(el, [{ opacity: 0 }, { opacity: 1 }], { duration: dur, delay: at, easing: OB_FADE });
 // A fading or clipped group cuts the blur of anything inside it off from what's behind until the animation ends, so
 // the blur came in after the rest. The tools card is drawn by its ::before glass layer (breeze.css .ob-tools), which
-// moves in its place; the tools list's rows fade one by one, never the list, so its scroll edges keep blurring.
+// moves in its place; the tools list's rows rise one by one.
 const glassCard = (el: Element) => el.matches('.onboard .ob-tools');
 const fadeParts = (el: Element): Element[] => el.matches('.ob-tool-list') ? [...el.children] : [el];
 // Splits a heading into one box per letter (once), words kept whole so it wraps as before; the heading keeps its

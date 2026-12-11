@@ -211,7 +211,8 @@
       pendingEsc = text.slice(cut);
       text = text.slice(0, cut);
     }
-    text = text.replace(/\r+\n/g, '\n').replace(/\r/g, '');
+    // redrawn lines (progress bars) keep their last frame; one split across chunks gets its own line, not glued on
+    text = text.replace(/\r+\n/g, '\n').replace(/[^\n]*\r(?!$)/g, '').replace(/\r$/, '\n');
     let last = 0;
     for (const m of text.matchAll(ESC)) {
       appendText(text.slice(last, m.index));
