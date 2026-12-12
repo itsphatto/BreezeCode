@@ -10409,8 +10409,13 @@ body.vibing .ide {
   font: 12.5px/1.5 var(--font-ui);
 }
 
-.card.limit-continue {
-  padding: 10px 14px;
+.card.limit-continue .q-head {
+  margin-bottom: 8px;
+}
+
+.card.limit-continue .q-head b,
+.card.limit-continue .lc-row {
+  color: var(--text);
 }
 
 .card.limit-continue .lc-row {

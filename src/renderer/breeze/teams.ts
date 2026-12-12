@@ -514,7 +514,7 @@ function continueCard(resetsAt: number | undefined, tab: AgentTabState): void {
   const known = !!resetsAt && resetsAt > Date.now();
   const at = known ? resetsAt! + 30_000 : Date.now() + LIMIT_WAIT_MS; // a little after, so the limit is surely lifted
   const when = known ? `when the limit resets (${new Date(resetsAt!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})` : 'after 5 hours';
-  const el = addMsg(`<div class="card limit-continue"><label class="lc-row"><input type="checkbox" checked><span>Automatically continue ${esc(when)}</span></label></div>`, tab);
+  const el = addMsg(`<div class="card ask question limit-continue"><div class="q-head"><b>Hit limit</b></div><label class="lc-row"><input type="checkbox" checked><span>Automatically continue ${esc(when)}</span></label></div>`, tab);
   const box = $<HTMLInputElement>('input', el);
   const row = $('.lc-row', el);
   let timer = 0;
