@@ -508,28 +508,38 @@ function onAgentError(r: Run, ev: AgentEvent, tab: AgentTabState): void {
   errorCard(ev.text ?? 'Unknown error', ev.hint, tab);
 }
 
-// After a usage limit: a box, checked by default, that sends "continue" once the limit has lifted. Unchecking it (or
-// sending a message of your own first) cancels it. It lives in this page, so reloading Breeze forgets it.
+// After a usage limit: a switch, on by default, that sends "continue" once the limit has lifted. Turning it off
+// cancels it. It lives in this page, so reloading Breeze forgets it.
 function continueCard(resetsAt: number | undefined, tab: AgentTabState): void {
   const known = !!resetsAt && resetsAt > Date.now();
   const at = known ? resetsAt! + 30_000 : Date.now() + LIMIT_WAIT_MS; // a little after, so the limit is surely lifted
-  const when = known ? `when the limit resets (${new Date(resetsAt!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})` : 'after 5 hours';
-  const el = addMsg(`<div class="card ask question limit-continue"><div class="q-head"><b>Hit limit</b></div><label class="lc-row"><input type="checkbox" checked><span>Automatically continue ${esc(when)}</span></label></div>`, tab);
-  const box = $<HTMLInputElement>('input', el);
-  const row = $('.lc-row', el);
+  const reset = known ? new Date(resetsAt!) : null;
+  // A weekly limit resets days away: name the day whenever it isn't today.
+  const day = reset && reset.toDateString() !== new Date().toDateString() ? 'short' as const : undefined;
+  const when = reset ? `at ${reset.toLocaleString([], { weekday: day, hour: 'numeric', minute: '2-digit' })}` : 'after 5 hours';
+  const text = `Continue automatically ${when}`;
+  const el = addMsg(`<div class="card ask question limit-continue"><div class="q-head"><b>Usage limit reached</b></div><label class="lc-row"><span>${esc(text)}</span><button class="switch switch-sm on" type="button" role="switch" aria-checked="true" aria-label="${escAttr(text)}"><span class="sw-knob"></span></button></label></div>`, tab);
+  const sw = $<HTMLButtonElement>('button.switch', el);
+  const label = $('.lc-row > span', el);
+  const isOn = () => sw.getAttribute('aria-checked') === 'true';
   let timer = 0;
   const arm = () => {
     clearTimeout(timer);
     // setTimeout holds up to ~24 days; a sleeping laptop fires it late, which is fine.
     timer = window.setTimeout(() => {
-      if (!box.checked || !el.isConnected) return;
-      row.lastElementChild!.textContent = 'Continuing…';
-      box.disabled = true;
+      if (!isOn() || !el.isConnected) return;
+      label.textContent = 'Continuing…';
+      sw.disabled = true;
       enqueueMsg(tab, { text: 'continue', attachments: [] });
       void flushQueue(tab);
     }, Math.max(0, at - Date.now()));
   };
-  box.onchange = () => { if (box.checked) arm(); else clearTimeout(timer); };
+  sw.onclick = () => {
+    const on = !isOn();
+    sw.classList.toggle('on', on);
+    sw.setAttribute('aria-checked', String(on));
+    if (on) arm(); else clearTimeout(timer);
+  };
   arm();
 }
 

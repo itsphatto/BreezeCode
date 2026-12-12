@@ -10421,17 +10421,10 @@ body.vibing .ide {
 .card.limit-continue .lc-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 12px;
   cursor: pointer;
   font-size: 13px;
-}
-
-.card.limit-continue input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--accent, #6366f1);
-  cursor: pointer;
 }
 
 .card.plan {
