@@ -504,8 +504,8 @@ const USAGE_LIMIT = /hit your (?:\w+ )?limit|(?:usage|rate|5-hour|five-hour|week
 const LIMIT_WAIT_MS = 5 * 60 * 60 * 1000; // a limit window lasts 5 hours when Claude does not say when it ends
 function onAgentError(r: Run, ev: AgentEvent, tab: AgentTabState): void {
   if (r.lastMsg && ev.text?.trim() === r.lastText.trim()) r.lastMsg.remove();
+  if (r.agent === 'claude' && USAGE_LIMIT.test(ev.text ?? '')) { continueCard(ev.resetsAt, tab); return; }
   errorCard(ev.text ?? 'Unknown error', ev.hint, tab);
-  if (r.agent === 'claude' && USAGE_LIMIT.test(ev.text ?? '')) continueCard(ev.resetsAt, tab);
 }
 
 // After a usage limit: a box, checked by default, that sends "continue" once the limit has lifted. Unchecking it (or
