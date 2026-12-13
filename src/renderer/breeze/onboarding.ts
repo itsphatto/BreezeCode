@@ -69,6 +69,7 @@ function goStep(n: number): void {
   // step shows; a scan landing mid-flight re-centred the whole step in one frame.
   if (n === STEP.name || n === STEP.tools) detectTools().catch(() => { /* the tools card shows the error */ });
   if (n === STEP.home && Date.now() - homeReadyAt > 15_000) renderHome();
+  if (n === STEP.home) setTimeout(() => maybeStartTour(), 1500); // the tutorial, once (tour.ts)
   // Once set up, Home is a screen of its own rather than a setup step, so the progress dots go.
   $('#onboard').classList.toggle('settled', appState.onboarded);
   syncTitleBar(); // Home's title bar is the theme's, setup's is the sky

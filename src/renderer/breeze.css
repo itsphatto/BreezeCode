@@ -484,8 +484,6 @@ body.bd-fade::before {
   background: var(--bd-solid);
   pointer-events: none;
 }
-/* The window's bottom corners are round like the panels above: the status bar's square corners showed against the picture. */
-:root[data-backdrop] .statusbar { border-radius: 0 0 12px 12px; }
 /* The left rail sits on .main, which already paints the base layer: its own --bg on top made a darker block with a
    square corner against the picture or glass. */
 :root[data-backdrop] .activity { background: transparent; }
@@ -4164,6 +4162,46 @@ body.preview-full #winControls {
   color: var(--err-text);
 }
 
+/* Back and Forward (tabs.ts goNav). */
+.nav-btn {
+  -webkit-app-region: no-drag;
+}
+
+.nav-btn:disabled {
+  opacity: .35;
+  pointer-events: none;
+}
+
+/* The folder, on tabs that share a file name (tabs.ts tabDir). It sits flush against the name. */
+.tab .tab-dir {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: -7px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-3);
+}
+
+.tabs .tab:has(.tab-dir) {
+  max-width: 340px;
+}
+
+/* Errors in the file: a red dot by the project name in the search pill, and by the file in its results. */
+.cmd-center.has-err .cmd-label::after,
+.cmd-err {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--err);
+}
+
+.cmd-center.has-err .cmd-label::after {
+  margin-left: 6px;
+}
+
 .tab .gst {
   margin-left: -2px;
   font: 600 10px var(--font-code);
@@ -7726,7 +7764,6 @@ textarea:not(:placeholder-shown) + .ph-rot {
 }
 
 /* Send: a filled square with an arrow; Stop takes its place while the agent works. */
-.composer-box.cmp :is(#homeAskSend),
 .composer-box.cmp :is(.cmp-send, #send) {
   display: grid;
   place-items: center;
@@ -7744,17 +7781,16 @@ textarea:not(:placeholder-shown) + .ph-rot {
   transition: background-color .35s ease, opacity .25s ease, transform .45s var(--spring);
 }
 
-.composer-box.cmp :is(#homeAskSend):hover,
 .composer-box.cmp :is(.cmp-send, #send):hover {
   filter: brightness(1.08);
 }
 
 /* Stop: the blue morphs to red while the agent works. Needs the send rule's weight, which beats #send.stop. */
-.composer-box.cmp :is(#send, #homeAskSend, .cmp-send).stop {
+.composer-box.cmp :is(#send, .cmp-send).stop {
   background: var(--err);
 }
 
-.composer-box.cmp :is(#send, #homeAskSend, .cmp-send) .ico-svg {
+.composer-box.cmp :is(#send, .cmp-send) .ico-svg {
   width: 15px;
   height: 15px;
 }
@@ -8277,7 +8313,6 @@ textarea:not(:placeholder-shown) + .ph-rot {
 .sb-remote {
   padding: 0 10px;
   background: none;
-  color: var(--text);
   transition: background .15s ease;
 }
 
@@ -10958,6 +10993,21 @@ body.vibing .ide {
   font-size: 1.14em;
 }
 
+/* The greeting typing itself in at launch (greetings.ts holdGreeting). The clip hides a letter until it rises into
+   its line, with room left for descenders. */
+.gt-w {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+h2 .gt-w {
+  clip-path: inset(-.2em -.2em -.15em);
+}
+
+.gt {
+  display: inline-block;
+}
+
 .home-cols {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(18em, 1fr));
@@ -11098,6 +11148,11 @@ body.vibing .ide {
   --cg-2: #40c463;
   --cg-3: #30a14e;
   --cg-4: #216e39;
+}
+
+/* Over glass or a picture an empty day is a faint tint, not a black square. */
+:root[data-backdrop] .home-contrib {
+  --cg-0: rgba(var(--ink), .09);
 }
 
 .home-contrib h3 {
@@ -11268,8 +11323,8 @@ body.vibing .ide {
   margin: 0 1px;
 }
 
-/* ---------- Home: the movable graph (homedock.ts) ---------- */
-/* Home's page is a column the layout fills, so the prompt box can reach the bottom however short the page. */
+/* ---------- Home: the page layout ---------- */
+/* Home's page is a column the layout fills. */
 .home-view[data-view="session"]:not(.hidden) {
   display: flex;
 }
@@ -11299,7 +11354,7 @@ body.vibing .ide {
   min-height: 100%;
 }
 
-/* The welcome, prompt box included, sits as one block in the middle of the page, both ways. */
+/* The welcome sits as one block in the middle of the page, both ways. */
 .home-layout > .home-welcome {
   flex: 0 1 auto;
   margin: 0 auto;
@@ -11310,8 +11365,7 @@ body.vibing .ide {
   padding-block: clamp(12px, 3vh, 40px);
 }
 
-/* The copyright, pinned to the panel's bottom right corner however far Home scrolls. It sits in the gap under the prompt
-   box, so a narrow window has room too. Agent fills that corner, so only the start page has it. */
+/* The copyright, pinned to the panel's bottom right corner however far Home scrolls.  Agent fills that corner, so only the start page has it. */
 .home-shell:has(> .home-main > .home-view[data-view="session"].hidden) > .home-copyright {
   display: none;
 }
@@ -11344,49 +11398,6 @@ body.vibing .ide {
 .home-welcome:has(> .home-contrib:not(.hidden) .contrib-years:not(:empty)) {
   width: min(76em, 100%);
 }
-
-/* ---------- Home: the prompt box ---------- */
-/* Pinned to the bottom of the page while the page scrolls, so it's always in reach under a long Home. */
-.home-ask {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
-  margin-top: clamp(24px, 10vh, 120px);
-  padding: 1.1em 0 28px;
-  background: linear-gradient(transparent, var(--bg-1) .8em);
-}
-
-.home-ask-box {
-  padding: .7em .8em .6em;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg);
-}
-
-/* Under Glass or a picture --bg-1 is see-through, so the fade band stacks on the panel and reads as a dark shadow
-   round the box. Drop the band; the box blurs whatever scrolls under it instead. */
-:root[data-backdrop] .home-ask { background: none; }
-:root[data-backdrop] .home-ask-box {
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-}
-
-.home-ask textarea {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 2.2em;
-  max-height: 14em;
-  padding: 2px;
-  border: none;
-  outline: none;
-  resize: none;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  field-sizing: content;
-}
-
 
 /* ---------- Home → Agent: one agent's tokens, and the other agents ---------- */
 /* In the middle of Home, up and down as well as across; a window too short for it scrolls from the top. */
@@ -15660,11 +15671,16 @@ body.layout-animating #previewPane {
 /* Only while a dialog is up (closing Settings drops .settings-up first): otherwise a screen swap's own opacity
    change (.screen-prep) would ease too. */
 :root[data-backdrop="glass"]:not([data-theme="light"]) body.modal-up :is(#ide, #onboard, #board, #debug) {
-  transition: opacity .3s cubic-bezier(.16, 1, .3, 1);
+  transition: opacity .3s cubic-bezier(.16, 1, .3, 1), filter .3s cubic-bezier(.16, 1, .3, 1);
 }
 
 :root[data-backdrop="glass"]:not([data-theme="light"]) body.settings-up :is(#ide, #onboard, #board, #debug) {
   opacity: .2;
+}
+
+/* The page is blurred itself: the panel's backdrop blur left its text readable through Settings. */
+:root[data-backdrop="glass"] body.settings-up :is(#ide, #onboard, #board, #debug) {
+  filter: blur(18px);
 }
 
 :root[data-backdrop="glass"]:not([data-theme="light"]) .scrim:has(> .settings-shell)::before {
@@ -23081,15 +23097,38 @@ body > .board-preview.full {
 /* The IDE's menus end about 400px in, so its pill keeps that much clear on each side and shortens instead of
    covering them (84px at the 900px minimum window). The label clips with its fade. */
 #ide .cmd-center {
-  width: clamp(32px, calc(100% - 816px), 380px);
+  width: clamp(32px, calc(100% - 928px), 380px);
 }
 
 /* The default agent's logo sits just right of the pill, so it follows the pill's width. */
 #cmdAgent {
   position: absolute;
   top: 50%;
-  left: calc(50% + clamp(32px, calc(100% - 816px), 380px) / 2 + 6px);
+  left: calc(50% + clamp(32px, calc(100% - 928px), 380px) / 2 + 6px);
   translate: 0 -50%;
+}
+
+/* Back and Forward sit just left of the pill, which keeps room for them on each side. A window too narrow for them
+   beside the menus drops them; Alt+Left and Alt+Right still work. */
+.nav-btn {
+  position: absolute;
+  top: 50%;
+  width: 26px;
+  translate: 0 -50%;
+}
+
+#navBack {
+  left: calc(50% - clamp(32px, calc(100% - 928px), 380px) / 2 - 60px);
+}
+
+#navForward {
+  left: calc(50% - clamp(32px, calc(100% - 928px), 380px) / 2 - 32px);
+}
+
+@media (max-width: 979px) {
+  .nav-btn {
+    display: none;
+  }
 }
 
 /* Opened on a narrow window it spans the layout buttons and avatar, which would otherwise paint over it. */
@@ -23791,4 +23830,117 @@ body > .board-preview.full {
 :root[data-backdrop="glass"] .cmd-center.break .cmd-box {
   -webkit-backdrop-filter: blur(44px) saturate(170%) url(#frost);
   backdrop-filter: blur(44px) saturate(170%) url(#frost);
+}
+
+/* ================= Tutorial (tour.ts) ================= */
+/* A see-through modal dialog over the whole window: the ring dims everything but its button. */
+dialog.tour {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  -webkit-app-region: no-drag;
+}
+
+dialog.tour::backdrop {
+  background: transparent;
+}
+
+.tour-ring {
+  position: absolute;
+  border: 2px solid var(--on-blue);
+  border-radius: 9px;
+  box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .45);
+}
+
+.tour-bubble {
+  position: absolute;
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 24px));
+  padding: 20px 20px 16px;
+  border: 2px solid #000;
+  border-radius: 28px;
+  background: var(--blue);
+  color: var(--on-blue);
+  animation: tourIn .45s var(--spring) backwards;
+}
+
+/* The tail: a square on its corner, half out of the bubble's edge, pointing at the button. */
+.tour-bubble::before {
+  content: "";
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #000;
+  border-right: 0;
+  border-bottom: 0;
+  background: var(--blue);
+}
+
+.tour-bubble[data-side="top"]::before {
+  top: -10px;
+  left: calc(var(--tail) - 10px);
+  transform: rotate(45deg);
+}
+
+.tour-bubble[data-side="left"]::before {
+  left: -10px;
+  top: calc(var(--tail) - 10px);
+  transform: rotate(-45deg);
+}
+
+.tour-bubble h3 {
+  margin: 0 0 8px;
+  font: 700 19px/1.25 var(--font-display);
+}
+
+.tour-bubble p {
+  margin: 0 0 2px;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.tour-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.tour-btns button {
+  min-width: 96px;
+  height: 32px;
+  padding: 0 14px;
+  border: 2px solid var(--on-blue);
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: 600 13px var(--font-ui);
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+
+.tour-btns button:hover {
+  background: var(--on-blue);
+  color: var(--blue);
+}
+
+.tour-btns button:focus-visible {
+  outline: 2px solid var(--on-blue);
+  outline-offset: 2px;
+}
+
+@keyframes tourIn {
+  from { opacity: 0; transform: scale(.9); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-bubble { animation: none; }
 }

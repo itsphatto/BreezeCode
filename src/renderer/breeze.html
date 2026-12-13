@@ -359,21 +359,6 @@
                   <div class="contrib-years" id="homeContribYears" role="group" aria-label="Contribution year"></div>
                 </div>
               </section>
-              <!-- Ask an agent from Home: opens the folder shown in the chip in the IDE and sends there (homedock.ts). -->
-              <form class="home-ask" id="homeAsk" autocomplete="off">
-                <div class="home-ask-box composer-box cmp" id="homeAskBox">
-                  <div class="composer-attachments hidden" id="homeAskFiles"></div>
-                  <textarea id="homeAskInput" rows="2" spellcheck="true" aria-label="Message to the agent" placeholder="Ask an agent to build something…"></textarea>
-                  <div class="row cmp-row">
-                    <button class="icon-btn cmp-plus" type="button" title="Add files, mentions and more" aria-label="Add files, mentions and more" aria-haspopup="menu"><svg data-i="plus" data-size="16"></svg><span class="spinner sm" aria-hidden="true"></span></button><input class="cmp-attach-pick" type="file" multiple hidden>
-                    <span class="flex-1"></span>
-                    <span class="prompt-models home-ask-models" id="homeAskModels"></span>
-                    <button class="icon-btn cmp-mic" type="button" title="Voice typing" aria-label="Voice typing" aria-pressed="false"><svg data-i="mic" data-size="15"></svg><span class="spinner sm" aria-hidden="true"></span></button>
-                    <button type="submit" class="cmp-send" id="homeAskSend" title="Send (Enter)" aria-label="Send"><svg data-i="arrowUp" data-size="15"></svg></button>
-                  </div>
-                </div>
-                <div class="cmp-meta"><button type="button" class="cmp-folder cmp-folder-btn" id="homeAskDir" title="The folder the agent works in" aria-haspopup="menu"><svg data-i="folder" data-size="13"></svg><span id="homeAskDirName">Choose a folder</span><svg data-i="chevronDown" data-size="11"></svg></button><span class="cmp-env" title="Agents run on this computer"><svg data-i="monitor" data-size="13"></svg><span>Local</span></span><span class="cmp-branch hidden"><svg data-i="gitBranch" data-size="13"></svg><span class="cmp-branch-name"></span></span><span class="flex-1"></span><span class="cmp-ctx hidden" role="meter" aria-label="Usage limit used" aria-valuemin="0" aria-valuemax="100"><span class="cmp-ctx-bar"><i></i></span><span class="cmp-ctx-pct"></span></span></div>
-              </form>
             </div>
             </div>
           </div>
@@ -419,6 +404,8 @@
       <button class="logo logo-home" id="logoHome" title="Home" aria-label="Go to Home"><img src="../../assets/brand/BreezeCode.png" alt=""></button>
       <nav class="menubar" id="menubar" aria-label="Application menu"></nav>
       <span class="spacer"></span>
+      <button class="icon-btn nav-btn" id="navBack" type="button" title="Back (Alt+Left)" aria-label="Back" disabled><svg data-i="arrowLeft" data-size="16"></svg></button>
+      <button class="icon-btn nav-btn" id="navForward" type="button" title="Forward (Alt+Right)" aria-label="Forward" disabled><svg data-i="arrowRight" data-size="16"></svg></button>
       <!-- Search files and commands (F1, Ctrl+P): the pill grows into its own dropdown. palette.ts -->
       <div class="cmd-center" id="cmdCenter">
         <div class="cmd-box" id="cmdBox">
@@ -922,10 +909,10 @@
   <script src="breeze/discord.js" defer></script>
   <script src="breeze/ui.js" defer></script>
   <script src="breeze/whatsnew.js" defer></script>
-  <script src="breeze/homedock.js" defer></script>
   <script src="breeze/boardwaves.js" defer></script>
   <script src="breeze/wellbeing.js" defer></script>
   <script src="breeze/collab.js" defer></script>
+  <script src="breeze/tour.js" defer></script>
   <script src="breeze/init.js" defer></script>
 </body>
 

@@ -194,6 +194,8 @@ const commands: Record<string, () => unknown> = {
   'explorer.refresh': refreshTree,
   'explorer.collapse': () => { expanded.clear(); renderTree(); saveSession(); },
   'help.welcome': () => setActive(null),
+  'go.back': () => background(goNav(-1)),
+  'go.forward': () => background(goNav(1)),
   'help.keys': showShortcuts,
   'help.setup': () => backToOnboarding(STEP.tools),
   'account.signIn': addAccount,
@@ -426,6 +428,9 @@ const MENUS: Menu[] = [
   },
   {
     name: 'Go', items: [
+      { label: 'Back', act: 'go.back', key: 'Alt+Left' },
+      { label: 'Forward', act: 'go.forward', key: 'Alt+Right' },
+      { sep: true },
       { label: 'Go to File', act: 'go.file', key: 'Ctrl+P' },
       { label: 'Go to Line', act: 'go.line', key: 'Ctrl+G', enabled: hasFile },
       { label: 'Next Problem', act: 'go.nextProblem', key: 'F8', enabled: hasFile },
@@ -484,6 +489,7 @@ const MENUS: Menu[] = [
     name: 'Help', items: [
       { label: 'Settings', act: 'settings.open', key: 'Ctrl+,' },
       { label: 'Keyboard Shortcuts', act: 'help.keys' },
+      { label: 'Show Tutorial', act: 'help.tour' },
       { label: 'Show All Commands', act: 'view.paletteF1', key: 'F1' },
       { label: 'Run Setup Again', act: 'help.setup' },
       { label: 'Memory Usage', act: 'help.memory' },

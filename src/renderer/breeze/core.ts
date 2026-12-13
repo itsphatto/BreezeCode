@@ -158,7 +158,7 @@ type DebugEvent =
 interface DebugStartOptions { stopOnEntry?: boolean; breakpoints?: Record<string, Bp[]>; exceptions?: 'none' | 'uncaught' | 'all'; }
 
 // The titlebar Update button's state, sent by main.js's updater.
-interface UpdateState { state: 'idle' | 'available' | 'downloading' | 'ready'; version?: string; percent?: number; }
+interface UpdateState { state: 'idle' | 'available' | 'downloading' | 'ready'; version?: string; percent?: number; manual?: boolean; }
 
 // The text engine's large-file documents (main.js "doc:" channels). Positions are 0-based; col counts UTF-16 units.
 interface DocPos { line: number; col: number }

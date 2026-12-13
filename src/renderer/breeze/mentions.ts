@@ -158,7 +158,6 @@ function wireSlash(s: SlashTarget): void {
   s.prompt.addEventListener('blur', closeSlash);
 }
 for (const s of Object.values(SURFACES)) wireSlash(s);
-wireSlash({ prompt: $<HTMLTextAreaElement>('#homeAskInput') });
 // Where each "/skill" Breeze knows sits in `text` (at the start or after a space), as [start, end) pairs.
 function slashRanges(text: string): [number, number][] {
   const known = new Set([...CLAUDE_COMMANDS, ...(slashSkills ?? [])].map(k => k.cmd.toLowerCase()));

@@ -170,6 +170,7 @@ function cmdRowHtml(r: CmdRow, i: number): string {
   if (r.kind === 'file') {
     const dir = dirName(r.path);
     return open + `<span class="cmd-ico">${fileIcon(r.path)}</span><span class="cmd-main">${paletteLabelHtml(baseName(r.path), r.hits)}</span>`
+      + (buffers.get(r.path)?.diags?.length ? '<span class="cmd-err" role="img" aria-label="Has errors"></span>' : '')
       + `${dir ? `<small><bdo dir="ltr">${esc(dir)}</bdo></small>` : ''}</div>`;
   }
   const tick = r.item.checked?.() ? '✓&nbsp; ' : '';

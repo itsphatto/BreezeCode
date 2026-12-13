@@ -85,17 +85,12 @@ async function boot(): Promise<void> {
   })()));
   const launch = $('#launch');
   const wait = (ms: number) => new Promise(done => setTimeout(done, ms));
-  // The app comes out of hiding and the welcome rises in; greet: Home's greeting blurs into focus (once: a later visit
-  // to Home just shows it).
-  const reveal = (greet: boolean) => {
+  // The app comes out of hiding and the welcome rises in.
+  const reveal = () => {
     document.documentElement.removeAttribute('data-launching');
     welcome.classList.remove('ob-await');
     if (welcome.getClientRects().length) welcome.classList.add('ob-intro');
     if (step === STEP.name && !appState.onboarded) nameInput.focus({ preventScroll: true }); // goStep couldn't, the app was hidden
-    if (!greet) return;
-    const home = $('.home-step');
-    home.classList.add('home-in');
-    setTimeout(() => home.classList.remove('home-in'), 1200);
   };
   // The welcome's logo parks exactly where the launch left the swirl (middle of the window, launch.css's size and glow);
   // play() then morphs it into its place on the page. null when Home is up, or for reduced motion: there's nothing to morph.
@@ -120,6 +115,7 @@ async function boot(): Promise<void> {
     if (appState.onboarded) detectTools().catch(() => { /* shown in the setup card */ });
     // After an update: "What's new" pops into the title bar, once Home has settled in.
     setTimeout(() => background(offerWhatsNew()), 700);
+    setTimeout(maybeStartTour, 2200); // after the greeting has typed in
   };
   if (window.breeze) {
     // Desktop: the intro plays over the desktop in the splash window (main.js) while this window loads hidden. Once
@@ -131,7 +127,7 @@ async function boot(): Promise<void> {
       await Promise.race([starting.catch(() => undefined), wait(10000)]);
       await api.win.theme(theme).catch(() => undefined);
       const ran = await api.win.launchWait().catch(() => null);
-      if (ran === null) { reveal(false); return; }
+      if (ran === null) { reveal(); return; }
       const since = performance.now();
       document.documentElement.removeAttribute('data-launching');
       await api.win.launchShow().catch(() => undefined);
@@ -142,14 +138,17 @@ async function boot(): Promise<void> {
         .forEach(a => { if ((a as CSSAnimation).animationName === 'launch-drift') a.currentTime = now; });
       // The welcome fades in showing only the parked logo, lined up with the splash's; it morphs once the fade is done.
       const morph = parkLogo();
-      if (!morph) reveal(true);
+      // Home's greeting is held until the window is in full view, then types in (once: a later visit just shows it).
+      let greet = () => {};
+      if (!morph) { reveal(); greet = holdGreeting(); }
       // Let the welcome's first frame (its newly shown logo and text) paint before the fade starts, not during it.
       await settleFrames(500);
       // The sky's drift holds still through the fade: under Home's glass cards every moving frame re-blurs them all.
       document.documentElement.setAttribute('data-handoff', '');
       await api.win.launchFade().catch(() => undefined);
       document.documentElement.removeAttribute('data-handoff');
-      if (morph) { reveal(true); morph.play(); }
+      if (morph) { reveal(); morph.play(); }
+      greet();
     })().finally(launched);
   } else {
     // Browser: the whole intro plays in the page. It lifts 1.8s after the swirl has fully appeared; animations only
@@ -157,7 +156,8 @@ async function boot(): Promise<void> {
     const logoIn = $('.launch-logo', launch).getAnimations()[0]?.finished.catch(() => undefined) ?? Promise.resolve();
     void Promise.race([logoIn.then(() => wait(1800)), wait(6000)]).then(() => {
       const morph = parkLogo();
-      reveal(true);
+      reveal();
+      holdGreeting()();
       launched();
       // The welcome's sky matches the launch's, so the parked logo takes over from it without a seam.
       if (morph) { morph.play(); launch.remove(); return; }

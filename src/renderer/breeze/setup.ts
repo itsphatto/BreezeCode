@@ -710,7 +710,6 @@ function renderAgentBar(): void {
   renderAgents();
   renderPromptModels();
   updateScmGenBtn();
-  if (typeof renderHomeAsk === 'function') renderHomeAsk(); // Home's prompt box shows the same model and effort
   if (typeof renderBoardModels === 'function') renderBoardModels(); // and so do the Agent board's boxes
   if (typeof paintAgentMarks === 'function') paintAgentMarks(); // the board button and the title bar wear the default agent's logo
 }
@@ -1296,8 +1295,6 @@ function renderRecentList(): void {
     : list.length ? shown.map(recentRowHtml).join('') + more
     : '<div class="recent-empty">Folders you open show up here.</div>';
   // Start-up draws Home more than once; redrawing the same rows would make them flicker.
-  // Home's prompt box names a recent folder until one is picked (homedock.ts, which loads after this file).
-  if (typeof renderHomeAsk === 'function') renderHomeAsk();
   if (html === recentListHtml && el.childElementCount) return;
   recentListHtml = html;
   el.innerHTML = html;

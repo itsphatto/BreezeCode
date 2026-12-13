@@ -834,6 +834,46 @@ const tickGreeting = () => {
 decorInterval(tickGreeting, 10_000, 30_000);
 onDecorChange(() => { if (!decorUnseen()) tickGreeting(); }); // back in view: the time shown may be minutes old
 
+/* ----- Home's greeting types itself in at launch (init.ts) ----- */
+// The title's letters rise into their line one after another, then the line under it follows word by word. It is
+// held at the first frame until the returned play() runs (the window may still be see-through), and ends as plain text.
+function holdGreeting(): () => void {
+  const title = $('#homeTitle'), lead = $('#homeLead');
+  if (!title.getClientRects().length || motionOff() || reducedMotion()) return () => {};
+  const anims: Animation[] = [], restores: (() => void)[] = [];
+  const type = (el: HTMLElement, letters: boolean, start: number, step: number, duration: number, from: Keyframe) => {
+    const text = el.textContent ?? '';
+    const units: HTMLElement[] = [];
+    el.textContent = '';
+    for (const part of text.split(/(\s+)/)) {
+      if (!part) continue;
+      if (/^\s/.test(part)) { el.append(part); continue; }
+      const word = el.appendChild(document.createElement('span'));
+      word.className = 'gt-w';
+      for (const unit of letters ? [...part] : [part]) {
+        const span = word.appendChild(document.createElement('span'));
+        span.className = 'gt';
+        span.textContent = unit;
+        units.push(span);
+      }
+    }
+    units.forEach((u, i) => anims.push(u.animate([from, { opacity: 1, transform: 'none', filter: 'blur(0)' }],
+      { duration, delay: start + i * step, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards' })));
+    // Text filled in again meanwhile (a sign-in, the clock) has already replaced the spans: leave it.
+    restores.push(() => { if (units[0] && el.contains(units[0])) el.textContent = text; });
+    return start + units.length * step;
+  };
+  const rise: Keyframe = { opacity: 0, transform: 'translateY(1.1em)', filter: 'blur(3px)' };
+  let at = 80;
+  for (const part of [$('#homeGreet'), $('#homeName')]) at = type(part, true, at, 38, 620, rise);
+  type(lead, false, at + 120, 55, 520, { opacity: 0, transform: 'translateY(.45em)', filter: 'blur(6px)' });
+  anims.forEach(a => a.pause());
+  return () => {
+    anims.forEach(a => a.play());
+    void Promise.allSettled(anims.map(a => a.finished)).then(() => restores.forEach(r => r()));
+  };
+}
+
 /* ----- A new board chat’s greeting (board.ts boxHelloHtml): one of these, a new one every 10 seconds ----- */
 const BOARD_GREETINGS = `
 Let’s build something great.

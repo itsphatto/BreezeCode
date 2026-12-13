@@ -419,7 +419,7 @@ function refreshComposers(): void {
   }
 }
 
-// The Agents panel; Home registers in homedock.ts and each board box in board.ts.
+// The Agents panel; each board box registers in board.ts.
 {
   const s = SURFACES.ide;
   const box = s.prompt.closest<HTMLElement>('.composer-box')!;

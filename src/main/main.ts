@@ -167,15 +167,14 @@ function configureAutoUpdater() {
     setUpdateState({ ...updateState, state: 'downloading', percent });
   });
 
-  // Every launch checks, and a found update downloads on its own (no dialog): the titlebar button shows
-  // "Updating… n%". A failed automatic download falls back to the plain Update button.
+  // Every launch checks, and a found update downloads on its own (no dialog), its progress on the taskbar button.
+  // A failed download is tried again at the next launch.
   updater.on('update-available', info => {
-    setUpdateState({ state: 'available', version: info.version });
+    setUpdateState({ state: 'available', version: info.version, manual });
     if (!manual) startDownload(false);
   });
-  // A finished download installs silently the next time Breeze closes (autoInstallOnAppQuit), so the next
-  // launch is the new version. The button turns into "Restart now?" for anyone who wants it straight away;
-  // Breeze never restarts on its own, so open work isn't lost mid-edit.
+  // A finished download restarts into the new version once nothing would be lost (restartWhenSafe, layout.ts), or
+  // installs silently when Breeze closes first (autoInstallOnAppQuit).
   updater.on('update-downloaded', info => {
     downloading = false;
     win?.setProgressBar(-1);
@@ -196,17 +195,18 @@ function configureAutoUpdater() {
     });
   };
   startUpdateDownload = () => manual ? openInBrowser('https://github.com/itsphatto/BreezeCode/releases/latest') : startDownload(true);
-  // Silent (/S): the in-app button is the whole update, so no NSIS "Installing, please wait" window appears;
+  // Silent (/S): the update is unattended, so no NSIS "Installing, please wait" window appears;
   // the installer swaps the files in the background and relaunches Breeze into the new version.
   installUpdate = () => {
-    if (updateState.state === 'ready') updater.quitAndInstall(true, true);
+    if (updateState.state === 'ready' && !terms.size) updater.quitAndInstall(true, true);
   };
 
   updater.checkForUpdates().catch(logError('update check'));
 }
 
-// What the titlebar's Update button shows: idle (hidden), available, downloading (with percent) or ready.
-interface UpdateState { state: string; version?: string; percent?: number }
+// Where an update stands: idle, available, downloading (with percent) or ready. manual: macOS, where the titlebar
+// button opens the releases page.
+interface UpdateState { state: string; version?: string; percent?: number; manual?: boolean }
 let updateState: UpdateState = { state: 'idle' };
 let startUpdateDownload = () => {};
 let installUpdate = () => {};

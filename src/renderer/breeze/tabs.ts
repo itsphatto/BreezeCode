@@ -41,6 +41,7 @@ function setActive(path: string | null): void {
   if (changed && path) ghostEditor();
   if (changed && typeof closeExplain === 'function') closeExplain(); // an explanation belongs to the file it was asked in
   active = path;
+  if (path) noteVisit(path);
   if (changed && path) sfx.play('tab');
   renderTabs(); renderEditor(); renderTree(); saveSession();
   if (changed) queueDiscord();
@@ -100,6 +101,56 @@ function ghostEditor(): void {
   editorGhosts = ghosts;
 }
 const seenTabs = new Set<string>();
+// Tabs that share a file name show as much of the folder as tells them apart: src/main.ts, renderer/main.ts.
+function tabDir(n: string): string {
+  const name = baseName(n);
+  const twins = openTabs.filter(p => p !== n && baseName(p) === name);
+  if (!twins.length || isUntitled(n)) return '';
+  const parts = n.split('/');
+  let keep = 2;
+  while (keep < parts.length && twins.some(p => `/${p}`.endsWith(`/${parts.slice(-keep).join('/')}`))) keep++;
+  return parts.slice(-keep, -1).join('/');
+}
+/* ----- Back and Forward: the files you have been in, in order (the arrows beside the search, Alt+Left / Right) ----- */
+const navStack: string[] = [];
+let navAt = -1;
+let navRoot = ''; // paths belong to one folder: another folder starts over
+function navSync(): void {
+  const root = rootInfo?.root ?? '';
+  if (root !== navRoot) { navRoot = root; navStack.length = 0; navAt = -1; }
+}
+function noteVisit(path: string): void {
+  navSync();
+  if (navStack[navAt] === path) return; // goNav moves navAt first, so going back keeps what is ahead
+  navStack.splice(navAt + 1, Infinity, path);
+  if (navStack.length > 50) navStack.shift();
+  navAt = navStack.length - 1;
+}
+// With every file closed, or another page over the last one, Back first returns to where you were.
+const navTarget = (step: number): number => step < 0 && active !== navStack[navAt] ? navAt : navAt + step;
+async function goNav(step: -1 | 1): Promise<void> {
+  navSync();
+  const to = navTarget(step), path = navStack[to];
+  if (!path) return;
+  navAt = to;
+  await actuallyOpen(path); // a closed file opens again
+  // Gone since (deleted, renamed, or an untitled tab that was closed): it drops out of the list.
+  if (active !== path) { navStack.splice(to, 1); if (navAt >= to) navAt--; }
+  paintNav();
+}
+function paintNav(): void {
+  navSync();
+  $<HTMLButtonElement>('#navBack').disabled = !navStack[navTarget(-1)];
+  $<HTMLButtonElement>('#navForward').disabled = !navStack[navTarget(1)];
+}
+$('#navBack').onclick = () => background(goNav(-1));
+$('#navForward').onclick = () => background(goNav(1));
+// The search pill in the title bar has a red dot while the open file has errors.
+function paintSearchErr(): void {
+  const bad = !!(active && buffers.get(active)?.diags?.length);
+  $('#cmdCenter').classList.toggle('has-err', bad);
+  $('#cmdLabel').setAttribute('aria-label', `Search files and commands${bad ? ' (the open file has errors)' : ''}`);
+}
 function tabHtml(n: string): string {
   const lock = locks[n];
   const b = buffers.get(n);
@@ -110,11 +161,15 @@ function tabHtml(n: string): string {
   const st = f && statusOf(f);
   const gitTag = st ? `<span class="gst ${st.cls}" title="${st.title}">${st.letter}</span>` : '';
   const nameHtml = fileNameHtml(baseName(n));
+  const dir = tabDir(n);
+  const dirHtml = dir ? `<span class="tab-dir">${esc(dir)}/</span>` : '';
   const title = isUntitled(n) ? `${baseName(n)} · not saved yet (Ctrl+S to pick where)` : n;
   const note = isUntitled(n) ? '<span class="tab-note">- Not in a Directory</span>' : '';
-  return `<div class="${cls}" data-tab="${escAttr(n)}" title="${escAttr(title)}">${dot}<span class="ico">${fileIcon(n)}</span><span class="nm">${nameHtml}</span>${note}${gitTag}<span class="x" data-close-tab="1" title="Close (Ctrl+W)">${svgIcon('x', 12)}</span></div>`;
+  return `<div class="${cls}" data-tab="${escAttr(n)}" title="${escAttr(title)}">${dot}<span class="ico">${fileIcon(n)}</span>${dirHtml}<span class="nm">${nameHtml}</span>${note}${gitTag}<span class="x" data-close-tab="1" title="Close (Ctrl+W)">${svgIcon('x', 12)}</span></div>`;
 }
 function renderTabs(): void {
+  paintSearchErr(); // every change of open file or of its errors comes through here
+  paintNav();
   // Re-rendering mid-drag would drop the tab being dragged; catch up when it lands.
   if (tabDrag?.moved) { tabDrag.stale = true; return; }
   const tabsEl = $('#tabs');
