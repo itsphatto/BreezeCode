@@ -23042,6 +23042,14 @@ body > .board-preview.full {
   width: clamp(32px, calc(100% - 816px), 380px);
 }
 
+/* The default agent's logo sits just right of the pill, so it follows the pill's width. */
+#cmdAgent {
+  position: absolute;
+  top: 50%;
+  left: calc(50% + clamp(32px, calc(100% - 816px), 380px) / 2 + 6px);
+  translate: 0 -50%;
+}
+
 /* Opened on a narrow window it spans the layout buttons and avatar, which would otherwise paint over it. */
 .cmd-center.open {
   z-index: 1;
@@ -23654,3 +23662,22 @@ body > .board-preview.full {
   opacity: .5;
   cursor: default;
 }
+
+/* The Agent board button shows the default agent's logo as a mask, so it takes the text colour like the line icons. */
+.board-mark {
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  mask: center / contain no-repeat;
+}
+
+.board-mark-claude { mask-image: url(../../assets/icons/claude-mark.svg); }
+.board-mark-codex { mask-image: url(../../assets/icons/codex_mono.svg); }
+.board-mark-antigravity { mask-image: url(../../assets/icons/antigravity_white.png); }
+.board-mark-opencode { mask-image: url(../../assets/icons/opencode_mono.svg); }
+.board-mark-copilot { mask-image: url(../../assets/icons/githubcopilot_white.png); }
+.board-mark-local { mask-image: url(../../assets/icons/ollama_mono.svg); }
+.board-mark-gemini { mask-image: url(../../assets/icons/gemini_white.png); }
+.board-mark-openrouter { mask-image: url(../../assets/icons/openrouter_mark.png); }
+.board-mark-deepseek { mask-image: url(../../assets/icons/deepseek_white.svg); }
+.board-mark-dsh { mask-image: url(../../assets/icons/deepseek_white.svg); }

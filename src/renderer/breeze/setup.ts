@@ -712,6 +712,7 @@ function renderAgentBar(): void {
   updateScmGenBtn();
   if (typeof renderHomeAsk === 'function') renderHomeAsk(); // Home's prompt box shows the same model and effort
   if (typeof renderBoardModels === 'function') renderBoardModels(); // and so do the Agent board's boxes
+  if (typeof paintAgentMarks === 'function') paintAgentMarks(); // the board button and the title bar wear the default agent's logo
 }
 
 

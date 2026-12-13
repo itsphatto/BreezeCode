@@ -197,6 +197,7 @@ $$<HTMLElement>('[data-sash]').forEach(sash => {
 $('#tglSide').onclick = () => run('view.toggleSide');
 $('#tglTerm').onclick = () => run('term.toggle');
 $('#tglAgents').onclick = () => run('view.toggleAgents');
+$('#cmdAgent').onclick = () => run('view.toggleAgents');
 
 // Titlebar Update buttons (IDE and Home bars): hidden until main.js finds an update, then
 // Update → Updating… n% → Restart now? (a click on that installs and restarts into the new version).

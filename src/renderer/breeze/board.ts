@@ -157,6 +157,18 @@ boardGrid.addEventListener('click', e => {
 $('#boardBtn').onclick = openBoard;
 commands['view.board'] = () => openBoard();
 
+/* ----- The default agent's logo in one colour (breeze.css): on the board button, which shows four boxes with no agent,
+   and beside the title bar's search, which hides it then ----- */
+const BOARD_MARKS = new Set(['claude', 'codex', 'antigravity', 'opencode', 'copilot', 'local', 'gemini', 'openrouter', 'deepseek', 'dsh']);
+function paintAgentMarks(): void {
+  // Before the first scan there is only the saved pick; after it, only an agent that was found.
+  const id = appState.detect ? selectedAgent()?.id : appState.agent;
+  const mark = id && BOARD_MARKS.has(id) ? `<span class="board-mark board-mark-${id}" aria-hidden="true"></span>` : '';
+  for (const b of $$<HTMLElement>('#homeBoard, [data-board-btn]')) b.innerHTML = mark || svgIcon('layoutGrid', 20);
+  $('#cmdAgent').innerHTML = mark;
+  $('#cmdAgent').classList.toggle('hidden', !mark);
+}
+
 /* ----- The activity bar, copied from the IDE (as on the debugger page) ----- */
 const boardRail = $('#boardRail');
 for (const n of Array.from($('#ide .activity').children)) {
@@ -167,6 +179,7 @@ for (const n of Array.from($('#ide .activity').children)) {
   c.classList.toggle('on', c.hasAttribute('data-board-btn'));
   boardRail.append(c);
 }
+paintAgentMarks();
 boardRail.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('.act-btn');
   if (!b) return;
