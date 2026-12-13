@@ -122,3 +122,34 @@ function parseSshPaste(text: string): SshPaste {
 function sshIgnoredLine(ignored: string[]): string {
   return ignored.length ? `Ignored: ${ignored.join(', ')}` : '';
 }
+
+/* ================= An ssh tab's output (terminal.ts) ================= */
+// What a remote shell sends besides text and colours: window titles (OSC), bracketed paste and keypad modes are
+// dropped, since the panel draws plain lines. A Windows server (ConPTY) ends a command's output by moving the cursor
+// to column 1 of a later row (ESC[7;1H) instead of printing a line break, so such a move becomes one: without it the
+// output ran into the next prompt ("phatto\lovepC:\Users\lovep>"). Moves to other columns are dropped.
+// `midLine` says whether the tab's output so far ends partway through a line; the result says it for the next chunk.
+function remoteText(chunk: string, midLine: boolean): { text: string; midLine: boolean } {
+  let text = '', mid = midLine;
+  const parts = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[([0-9;?]*)[ -/]*([@-~])|\x1b[=>]|[^\x1b]+|\x1b/g;
+  for (const m of chunk.matchAll(parts)) {
+    const s = m[0];
+    if (s[0] !== '\x1b') {
+      text += s;
+      const nl = s.lastIndexOf('\n');
+      if (s.slice(nl + 1).replaceAll('\r', '')) mid = true;
+      else if (nl >= 0) mid = false;
+      continue;
+    }
+    if (m[2] === undefined) continue; // a title, keypad mode or a lone ESC
+    const params = m[1] ?? '', final = m[2];
+    if (params.startsWith('?') && (final === 'h' || final === 'l')) continue;
+    if (final === 'H' || final === 'f' || final === 'E') {
+      const col = final === 'E' ? 1 : Number(params.split(';')[1] || 1);
+      if (col === 1 && mid) { text += '\n'; mid = false; }
+      continue;
+    }
+    text += s;
+  }
+  return { text, midLine: mid };
+}

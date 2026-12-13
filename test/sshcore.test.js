@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const { stripTypeScriptTypes } = require('node:module');
 const ctx = vm.createContext({});
 vm.runInContext(stripTypeScriptTypes(fs.readFileSync(require.resolve('../src/renderer/breeze/sshcore.ts'), 'utf8')), ctx);
-const { parseSshPaste, sshIgnoredLine } = vm.runInContext('({ parseSshPaste, sshIgnoredLine })', ctx);
+const { parseSshPaste, sshIgnoredLine, remoteText } = vm.runInContext('({ parseSshPaste, sshIgnoredLine, remoteText })', ctx);
 const p = (s) => JSON.parse(JSON.stringify(parseSshPaste(s)));
 const fields = (s) => { const r = p(s); delete r.ignored; return r; };
 
@@ -58,4 +58,32 @@ test('paste: hostile or broken input gives an error or nothing runnable', () => 
   assert.ok(p('ssh user@').error);
   assert.ok(p('ssh @host').error);
   assert.ok(p('ssh [fe80::1').error);
+});
+
+// An ssh tab's output (remoteText): the chunks a Windows OpenSSH server (ConPTY) sent for `whoami` and `dir /b`, as
+// captured from a real session. Its cursor moves to column 1 end each output, so they must become line breaks.
+const out = (chunks) => {
+  let mid = false, text = '';
+  for (const c of chunks) { const r = remoteText(c, mid); text += r.text; mid = r.midLine; }
+  return text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r\n/g, '\n');
+};
+
+test('ssh tab: a Windows server\'s output ends on its own line, not in front of the next prompt', () => {
+  assert.equal(out([
+    '\u001b[?9001h\u001b[?1004h',
+    '\u001b[?25l\u001b[2J\u001b[m\u001b[HMicrosoft Windows [Version 10.0.26300.9974]\u001b]0;C:\\WINDOWS\\system32\\conhost.exe\u0007\u001b[?25h',
+    '\u001b[?25l\r\n(c) Microsoft Corporation. All rights reserved.\u001b[4;1Hme@PC C:\\Users\\me>\u001b[?25h',
+    'whoami\r\n',
+    '\u001b]0;C:\\WINDOWS\\system32\\conhost.exe - whoami\u0007',
+    '\u001b[?25lpc\\me\u001b[7;1Hme@PC C:\\Users\\me>\u001b]0;C:\\WINDOWS\\system32\\conhost.exe\u0007\u001b[?25h',
+  ]), 'Microsoft Windows [Version 10.0.26300.9974]\n(c) Microsoft Corporation. All rights reserved.\nme@PC C:\\Users\\me>whoami\npc\\me\nme@PC C:\\Users\\me>');
+});
+
+test('ssh tab: no extra line breaks, colours kept, other cursor moves dropped', () => {
+  assert.equal(out(['line\r\n', '\u001b[5;1Hprompt$ ']), 'line\nprompt$ '); // already at a line start
+  assert.equal(out(['a', '\u001b]0;title\u0007', '\u001b[3;1Hb']), 'a\nb'); // mid-line state carries across chunks
+  assert.equal(out(['abc\u001b[1;5Hd']), 'abcd'); // a move to another column adds nothing
+  assert.equal(out(['x\u001b[Ey']), 'x\ny'); // cursor next line
+  assert.equal(remoteText('\u001b[32mok\u001b[0m', false).text, '\u001b[32mok\u001b[0m');
+  assert.equal(remoteText('\u001b[?2004hp$ \u001b=', false).text, 'p$ ');
 });

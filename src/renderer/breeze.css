@@ -6107,6 +6107,11 @@ body.resizing-h .term-body {
   opacity: .45;
 }
 
+/* An ssh tab: the remote shell prints its own prompt, so this computer's would only mislead. */
+.term-body .ps.remote {
+  display: none;
+}
+
 .term-body .ps .ps-dot {
   color: var(--term-cyan);
   margin-right: 7px;
@@ -12745,11 +12750,6 @@ body.vibing .ide {
   display: none;
 }
 
-.term-line .term-field input {
-  position: relative;
-}
-
-.tint-local {
 /* An AI suggestion drawn into its line (aicomplete.ts): a copy of the line in its own colours, the suggestion grey at
    the caret, over the real line, which is hidden meanwhile. */
 .editor-ghost.ai-inline {
@@ -12766,6 +12766,11 @@ body.vibing .ide {
   color: transparent !important;
 }
 
+.term-line .term-field input {
+  position: relative;
+}
+
+.tint-local {
   --tint: #34d399;
 }
 
@@ -16990,6 +16995,12 @@ body.layout-animating #previewPane {
   color: var(--err-text);
   font-size: 12px;
 }
+.term-ssh-wait {
+  color: var(--text-soft);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
 .term-ssh-note {
   display: flex;
   align-items: center;

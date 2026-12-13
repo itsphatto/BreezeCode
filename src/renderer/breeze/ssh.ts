@@ -188,6 +188,18 @@ function sshWatchOutput(session: TermSession, chunk: string): void {
   if (!h) return;
   if (SSH_REJECTED.test(text)) { session.sshNoted = true; sshTermNotice(session, 'The server rejected the sign-in.', 'Set up key sign-in', () => openKeySetup(h.id)); }
   else if (isThisPc(h) && /Connection refused/i.test(text)) { session.sshNoted = true; sshTermNotice(session, 'The SSH server on this PC is not on.', 'Turn on', () => openSshSettings()); }
+  else if (SSH_UNREACHABLE.test(text)) {
+    session.sshNoted = true;
+    sshTermNotice(session, `Can't reach ${h.host} on port ${h.port}. Check the address, that the computer is on, and that its SSH server is running.`, 'Edit host', () => { sshEditing = h.id; openSshSettings(); });
+  }
+}
+// ssh's own words when nothing answered at that address (ConnectTimeout is 20 s, commonArgs in main's ssh.ts).
+const SSH_UNREACHABLE = /Connection timed out|Operation timed out|No route to host|Network is unreachable|Could not resolve hostname|Connection refused/i;
+// Until ssh prints anything, the tab says it is still trying: a host that doesn't answer is silent for 20 seconds.
+function sshClearWait(session: TermSession): void {
+  if (!session.sshWait) return;
+  termDrop(session.sshWait);
+  session.sshWait = null;
 }
 function sshTermNotice(session: TermSession, text: string, action: string, run: () => void): void {
   const div = document.createElement('div');
@@ -297,12 +309,14 @@ async function openSshTerminal(hostId: string): Promise<void> {
   session.name = h.name;
   renderTermTabs();
   termWrite(`ssh ${sshWhere(h)}\n`, 'cmd', session);
+  session.sshMidLine = false;
+  session.sshWait = termWrite('Connecting… (gives up after 20 seconds)\n', 'term-ssh-wait', session);
   const r = await api.ssh.connect(h.id).catch((err: unknown) => ({ error: errMsg(err) }) as { id?: number; error?: string });
-  if (r.error || r.id == null) { termWrite((r.error ?? 'ssh did not start') + '\n', 'err', session); return; }
+  if (r.error || r.id == null) { sshClearWait(session); termWrite((r.error ?? 'ssh did not start') + '\n', 'err', session); return; }
   session.proc = r.id;
   session.remote = true;
   session.sshHostId = h.id; session.sshNoted = false; session.sshTail = '';
-  if (session === activeTermSession) $('#termPs').classList.add('busy');
+  if (session === activeTermSession) $('#termPs').classList.add('busy', 'remote');
   renderTermTabs();
   termInput.focus();
 }
@@ -311,15 +325,6 @@ function previewSshTunnel(t: SshTunnel): void {
   closeModal();
   if (!rootInfo) { background(api.sys.openExternal(t.url)); return; } // the preview pane is part of an open project
   void idePreview.openUrl(t.url);
-}
-
-// What a remote shell sends besides text and colours: window titles (OSC), bracketed paste and keypad modes.
-// The panel draws plain lines, so these are dropped.
-function remoteText(chunk: string): string {
-  return chunk
-    .replaceAll(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
-    .replaceAll(/\x1b\[\?[0-9;]*[hl]/g, '')
-    .replaceAll(/\x1b[=>]/g, '');
 }
 
 // ssh's questions. A host key: shown whole, so its fingerprint can be checked, with Connect or Cancel.

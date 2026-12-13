@@ -17,6 +17,8 @@ interface TermSession {
   remote?: boolean; // an ssh tab (ssh.ts): the far side echoes what is typed, and Ctrl+C goes to it
   // The ssh tab's saved host, whether its plain-language notice (a rejected sign-in) was shown, and the output's tail.
   sshHostId?: string; sshNoted?: boolean; sshTail?: string;
+  sshMidLine?: boolean; // whether its output so far ends partway through a line (remoteText in sshcore.ts)
+  sshWait?: HTMLElement | null; // the "Connecting…" line, until ssh prints something or ends
 }
 
 let nextTermSessionId = 1;
@@ -105,6 +107,7 @@ function activateTermSession(id: number): void {
   } else {
     $('#termPs').classList.remove('busy');
   }
+  $('#termPs').classList.toggle('remote', !!session.remote); // the far side prints its own prompt
 
   renderTermTabs();
   scheduleTermScroll();
@@ -929,7 +932,10 @@ api.term.onData((id, chunk) => {
   const session = termSessions.find(s => s.proc === id);
   if (!session) return;
   if (session.remote) {
-    termWrite(remoteText(chunk), '', session);
+    sshClearWait(session);
+    const r = remoteText(chunk, !!session.sshMidLine);
+    session.sshMidLine = r.midLine;
+    termWrite(r.text, '', session);
     sshWatchOutput(session, chunk);
   } else {
     runOutput(chunk, session);
@@ -941,6 +947,7 @@ api.term.onExit((id, code) => {
   if (!session) return;
   const runId = session.runId;
   session.proc = null; session.runId = null;
+  sshClearWait(session);
   session.remote = false; // the ssh tab's connection closed: from here it is a terminal on this computer
   if (session.pending) { // the last line had no newline
     const rest = session.pending.text;
@@ -949,7 +956,7 @@ api.term.onExit((id, code) => {
     termLinked(rest, session);
   }
   if (session === activeTermSession) {
-    $('#termPs').classList.remove('busy');
+    $('#termPs').classList.remove('busy', 'remote');
   }
   renderTermTabs();
   if (id !== runId) {
