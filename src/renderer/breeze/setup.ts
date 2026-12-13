@@ -710,6 +710,7 @@ function renderAgentBar(): void {
   renderAgents();
   renderPromptModels();
   updateScmGenBtn();
+  paintReadyAgents();
   if (typeof renderBoardModels === 'function') renderBoardModels(); // and so do the Agent board's boxes
   if (typeof paintAgentMarks === 'function') paintAgentMarks(); // the board button and the title bar wear the default agent's logo
 }

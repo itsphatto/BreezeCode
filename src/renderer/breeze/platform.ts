@@ -1045,6 +1045,9 @@ const DEMO_LLMS: Record<string, { url: string; models: string[] }> = {
 const demoLlmKey = (provider: string) => (provider === 'local' ? 'breeze.demoLlm' : `breeze.demoLlm.${provider}`);
 // Logos that are a shape rather than a square tile; they show whole instead of clipped to the tile's corners.
 const BARE_ICONS = new Set(['facebook']);
+// An agent's logo in one colour (.board-mark in breeze.css), or '' for an agent without one.
+const MONO_MARKS = new Set(['claude', 'codex', 'antigravity', 'opencode', 'copilot', 'local', 'gemini', 'openrouter', 'deepseek', 'dsh']);
+const monoMark = (id: string | null | undefined, cls = ''): string => id && MONO_MARKS.has(id) ? `<span class="board-mark board-mark-${id}${cls}" aria-hidden="true"></span>` : '';
 function brandMark(cls: string, id: string, fallback: string): string {
   const file = BRAND_ICONS[id];
   const inner = file ? `<img class="brand-img" src="../../assets/icons/${file}" alt="" draggable="false">` : esc(fallback);

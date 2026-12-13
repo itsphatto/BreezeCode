@@ -172,15 +172,13 @@ function findTabForRun(runId: number): { tab: AgentTabState; run: Run } | null {
 
 const surfaceTabs: Record<string, AgentTabState[]> & Record<'ide', AgentTabState[]> = { ide: [] };
 const activeTabId: Record<string, string> = { ide: '' };
-// An Agent board box: a surface of its own with one chat and no tab strip.
+// An Agent board box: a surface of its own with one chat.
 function registerSurface(s: Surface): void {
   SURFACES[s.name] = s;
   surfaceTabs[s.name] ??= [];
   activeTabId[s.name] ??= '';
   attachmentsMap[s.name] ??= [];
-  agentInkAt[s.name] ??= null;
 }
-const createdTabIds = new Set<string>();
 
 // A tab is busy while a run, a team's claim pass (runId -1) or any member of its team is still going.
 function tabBusy(t: AgentTabState): boolean {
@@ -192,10 +190,10 @@ function tabNeedsYou(t: AgentTabState): boolean {
   if (t.panel.querySelector('.card.plan:not(.question) [data-live]')) return true;
   return tabBusy(t) && !!t.panel.querySelector('.card [data-live]');
 }
-// Repaints the tab strip so a chat's "needs you" dot comes and goes.
+// Repaints the chat menu's dot as a chat starts or stops needing you.
 function refreshNeedsYou(tab: AgentTabState): void {
   if (isBoardSurface(tab.surfaceName)) { if (typeof paintBoardTabRow === 'function') paintBoardTabRow(tab); return; }
-  if (surfaceTabs[tab.surfaceName]?.includes(tab)) renderAgentTabs(SURFACES[tab.surfaceName]);
+  if (surfaceTabs[tab.surfaceName]?.includes(tab)) paintChatMore(SURFACES[tab.surfaceName]);
 }
 function hasAnyActiveRun(): boolean {
   for (const list of Object.values(surfaceTabs)) {
@@ -206,7 +204,7 @@ function hasAnyActiveRun(): boolean {
 function refreshTabBusy(tab: AgentTabState): void {
   const s = SURFACES[tab.surfaceName];
   if (tab.id === activeTabId[tab.surfaceName]) updateTabBusyState(s, tab);
-  renderAgentTabs(s);
+  paintChatMore(s);
 }
 
 function getActiveTab(s: Surface = surface): AgentTabState {
@@ -215,7 +213,7 @@ function getActiveTab(s: Surface = surface): AgentTabState {
     const initial = createAgentTab(s);
     activeTabId[s.name] = initial.id;
     initial.panel.classList.add('active');
-    renderAgentTabs(s);
+    paintChatMore(s);
     return initial;
   }
   let tab = list.find(t => t.id === activeTabId[s.name]);
@@ -223,12 +221,12 @@ function getActiveTab(s: Surface = surface): AgentTabState {
     tab = list[0];
     activeTabId[s.name] = tab.id;
     tab.panel.classList.add('active');
-    renderAgentTabs(s);
+    paintChatMore(s);
   }
   return tab;
 }
 
-function createAgentTab(s: Surface, title?: string, initialHtml?: string, session?: string | null, markNew = false): AgentTabState {
+function createAgentTab(s: Surface, title?: string, initialHtml?: string, session?: string | null): AgentTabState {
   const count = surfaceTabs[s.name].length + 1;
   const tab: AgentTabState = {
     id: 'atab_' + crypto.randomUUID().slice(0, 8),
@@ -247,157 +245,20 @@ function createAgentTab(s: Surface, title?: string, initialHtml?: string, sessio
   if (initialHtml) {
     setSavedHtml(tab.panel, initialHtml);
   } else {
-    tab.panel.innerHTML = `<div class="empty"><div>${idleLogo(40)}<h4>Your agents are ready</h4><div class="empty-line">Tell them what to build. They'll ask if anything's unclear.</div></div></div>`;
+    tab.panel.innerHTML = emptyChatHtml(appState.agent);
   }
   s.chat.appendChild(tab.panel);
   surfaceTabs[s.name].push(tab);
-  if (markNew) createdTabIds.add(tab.id);
-  renderAgentTabs(s);
+  paintChatMore(s);
   return tab;
 }
 
-// The line chases the active tab's live box each frame, so it glides while tabs open, fold away or lose their X
-// (a CSS transition aimed once at the tab's box would land where the tab was, then jump).
-type InkState = { x: number; y: number; w: number; until: number; raf: number };
-const agentInkAt: Record<string, InkState | null> = { ide: null };
-function placeAgentTabInk(s: Surface): void {
+// The chats aren't shown as tabs: the ⋯ button gets a dot while one you aren't looking at is working or needs you.
+function paintChatMore(s: Surface): void {
   if (isBoardSurface(s.name)) return;
-  const tabsList = $('#agentTabsList');
-  if (!tabsList) return;
-  const activeTab = () => tabsList.querySelector<HTMLElement>('.agent-tab.active:not(.leaving)');
-  const old = tabsList.querySelector<HTMLElement>('.agent-tab-ink');
-  if (!activeTab()) {
-    if (old) {
-      old.style.opacity = '0';
-      setTimeout(() => old.remove(), 120);
-    }
-    if (agentInkAt[s.name]) cancelAnimationFrame(agentInkAt[s.name]!.raf);
-    agentInkAt[s.name] = null;
-    return;
-  }
-  const ink = old ?? tabsList.appendChild(Object.assign(document.createElement('span'), { className: 'agent-tab-ink' }));
-  ink.style.opacity = '1';
-  const st = agentInkAt[s.name] ??= { x: NaN, y: 0, w: 0, until: 0, raf: 0 };
-  st.until = performance.now() + 600; // outlasts the tab enter (.3s), leave (.27s) and X fold (.33s)
-  if (st.raf) return;
-  let last = performance.now();
-  const step = (now: number) => {
-    const on = activeTab();
-    if (!on || !ink.isConnected) { st.raf = 0; return; }
-    const tx = on.offsetLeft + 8, ty = on.offsetTop + on.offsetHeight - 2, tw = Math.max(0, on.offsetWidth - 16);
-    const snap = Number.isNaN(st.x) || matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const k = snap ? 1 : 1 - Math.exp(-(now - last) / 70);
-    last = now;
-    st.x = snap ? tx : st.x + (tx - st.x) * k;
-    st.y = snap ? ty : st.y + (ty - st.y) * k;
-    st.w = snap ? tw : st.w + (tw - st.w) * k;
-    const settled = Math.abs(tx - st.x) < .3 && Math.abs(ty - st.y) < .3 && Math.abs(tw - st.w) < .3;
-    if (settled) { st.x = tx; st.y = ty; st.w = tw; }
-    ink.style.transform = `translate(${st.x}px, ${st.y}px)`;
-    ink.style.width = `${st.w}px`;
-    st.raf = !settled || now < st.until ? requestAnimationFrame(step) : 0;
-  };
-  step(last);
-}
-
-const closingAgentTabs = new Set<string>();
-function renderAgentTabs(s: Surface): void {
-  if (isBoardSurface(s.name)) return; // a box has one chat and no tab strip
-  const tabsList = $('#agentTabsList');
-  if (!tabsList) return;
-  const list = surfaceTabs[s.name];
-  const curId = activeTabId[s.name];
-  // A tab that is folding away doesn't count, so the one that stays loses its X right as the other starts to go.
-  const isMulti = list.filter(t => !closingAgentTabs.has(t.id)).length > 1;
-
-  const currentTabIds = new Set(list.map(t => t.id));
-  tabsList.querySelectorAll<HTMLElement>('.agent-tab').forEach(el => {
-    const tid = el.dataset.agentTab;
-    if (tid && !currentTabIds.has(tid) && !el.classList.contains('leaving')) {
-      el.remove();
-    }
-  });
-
-  let prev: HTMLElement | null = null;
-  list.forEach(t => {
-    const isActive = t.id === curId;
-    const isRunning = tabBusy(t);
-    const needsYou = tabNeedsYou(t);
-    let el = tabsList.querySelector<HTMLElement>(`[data-agent-tab="${t.id}"]`);
-
-    if (!el) {
-      const newEl = document.createElement('div');
-      newEl.dataset.agentTab = t.id;
-      newEl.className = `agent-tab ${isActive ? 'active' : ''} ${isRunning ? 'running' : 'idle'} ${isMulti ? 'closable' : 'single'}${needsYou ? ' needs-you' : ''}`;
-      newEl.innerHTML = `
-        <span class="tab-status" aria-hidden="true"></span>
-        <span class="tab-title">${esc(t.title)}</span>
-        <button class="tab-close" type="button" data-close-tab="${escAttr(t.id)}" title="Close tab" aria-label="Close tab">
-          <svg class="tab-close-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
-      `;
-
-      if (createdTabIds.has(t.id)) {
-        newEl.classList.add('enter');
-        newEl.addEventListener('animationend', () => {
-          newEl.classList.remove('enter');
-          placeAgentTabInk(s);
-        }, { once: true });
-        createdTabIds.delete(t.id);
-      }
-
-      newEl.onclick = (e) => {
-        const target = e.target as HTMLElement;
-        if (target.closest('[data-close-tab]') || newEl.classList.contains('leaving')) return;
-        switchAgentTab(s, t.id);
-      };
-      newEl.ondblclick = (e) => {
-        if (!(e.target as HTMLElement).closest('[data-close-tab]')) renameAgentTab(s, t);
-      };
-      newEl.oncontextmenu = (e) => {
-        e.preventDefault();
-        popupMenu(e.clientX, e.clientY, [
-          { label: 'Rename chat', run: () => renameAgentTab(s, t) },
-          { label: 'Close chat', run: () => closeAgentTab(s, t.id) },
-        ]);
-      };
-
-      const closeBtn = newEl.querySelector<HTMLButtonElement>('[data-close-tab]');
-      if (closeBtn) {
-        closeBtn.onclick = (e) => {
-          e.stopPropagation();
-          closeAgentTab(s, t.id);
-        };
-      }
-
-      tabsList.appendChild(newEl);
-      prev = newEl;
-    } else {
-      el.classList.toggle('active', isActive);
-      el.classList.toggle('running', isRunning);
-      el.classList.toggle('idle', !isRunning);
-      el.classList.toggle('needs-you', needsYou);
-      el.classList.remove('unread');
-      el.classList.toggle('closable', isMulti);
-      el.classList.toggle('single', !isMulti);
-      el.removeAttribute('title');
-
-      const titleSpan = el.querySelector('.tab-title');
-      if (titleSpan && titleSpan.textContent !== t.title) {
-        titleSpan.textContent = t.title;
-      }
-      const statusSpan = el.querySelector<HTMLElement>('.tab-status');
-      if (statusSpan) {
-        statusSpan.title = needsYou ? 'Needs you' : isRunning ? 'Working' : '';
-      }
-      // Moved only when out of place: moving it would take focus from a name being typed in it.
-      const want = prev ? prev.nextElementSibling : tabsList.firstElementChild;
-      if (want !== el) tabsList.insertBefore(el, prev ? prev.nextSibling : tabsList.firstChild);
-      prev = el;
-    }
-  });
-
-  placeAgentTabInk(s);
+  const others = surfaceTabs[s.name].filter(t => t.id !== activeTabId[s.name]);
+  $('#chatMore').classList.toggle('needs-you', others.some(tabNeedsYou));
+  $('#chatMore').classList.toggle('running', others.some(tabBusy));
 }
 
 // Swaps a name for a text box: Enter or clicking away keeps what was typed, Escape the old name (done gets null).
@@ -431,17 +292,12 @@ function renameInline(el: HTMLElement, value: string, done: (name: string | null
   input.focus();
   input.select();
 }
-function renameAgentTab(s: Surface, t: AgentTabState): void {
-  const tabsList = $('#agentTabsList');
-  const span = tabsList?.querySelector<HTMLElement>(`[data-agent-tab="${t.id}"] .tab-title`);
-  if (span && !span.nextElementSibling?.matches('.rename-input')) renameInline(span, t.title, name => { if (name) setChatTitle(t, name); });
-}
-// A chat's name, on its tab and in its history entry.
+// A chat's name, in the chat menu and its history entry.
 function setChatTitle(t: AgentTabState, name: string, auto = false): void {
   t.title = name;
   t.titleAuto = auto;
   if (t.historyId) renameChatEntry(SURFACES[t.surfaceName], t.historyId, name);
-  renderAgentTabs(SURFACES[t.surfaceName]);
+  paintChatMore(SURFACES[t.surfaceName]);
 }
 // The agent names the chat from its first request in a few words; a name the person gave meanwhile wins.
 async function nameChat(t: AgentTabState, text: string, agentId: string): Promise<void> {
@@ -481,96 +337,10 @@ function switchAgentTab(s: Surface, tid: string): void {
   renderAttachments(s);
 
   updateTabBusyState(s, next);
-  renderAgentTabs(s);
+  paintChatMore(s);
   scrollChat(s);
   s.prompt.focus();
   updateScmGenBtn();
-}
-
-function closeAgentTab(s: Surface, tid: string): void {
-  const idx = surfaceTabs[s.name].findIndex(t => t.id === tid);
-  if (idx === -1) return;
-  const tab = surfaceTabs[s.name][idx];
-  archiveChatTab(s, tab);
-  if (tabBusy(tab)) stopAgent(tab);
-  else if (tab.agentTeam || tab.lastTeamId) dropAgentTeam(tab); // its snapshots go with it
-
-  const tabsList = $('#agentTabsList');
-  const tabEl = tabsList?.querySelector<HTMLElement>(`[data-agent-tab="${tid}"]`);
-
-  const finalize = () => {
-    closingAgentTabs.delete(tid);
-    closeSubChat(tab);
-    tab.panel.remove();
-    const curIdx = surfaceTabs[s.name].findIndex(t => t.id === tid);
-    if (curIdx !== -1) surfaceTabs[s.name].splice(curIdx, 1);
-    tabEl?.remove();
-    if (surfaceTabs[s.name].length === 0) {
-      const newTab = createAgentTab(s);
-      activeTabId[s.name] = newTab.id;
-      newTab.panel.classList.add('active');
-      updateTabBusyState(s, newTab);
-    } else if (activeTabId[s.name] === tid) {
-      const nextIdx = Math.min(idx, surfaceTabs[s.name].length - 1);
-      const nextTab = surfaceTabs[s.name][nextIdx];
-      activeTabId[s.name] = nextTab.id;
-      nextTab.panel.classList.add('active');
-      updateTabBusyState(s, nextTab);
-    }
-    renderAgentTabs(s);
-  };
-
-  if (tabEl && !tabEl.classList.contains('leaving')) {
-    if (activeTabId[s.name] === tid && surfaceTabs[s.name].length > 1) {
-      const nextIdx = idx === surfaceTabs[s.name].length - 1 ? idx - 1 : idx + 1;
-      const nextTab = surfaceTabs[s.name][nextIdx];
-      if (nextTab) {
-        activeTabId[s.name] = nextTab.id;
-        nextTab.unreadDone = false;
-        tab.panel.classList.remove('active');
-        nextTab.panel.classList.add('active');
-        s.prompt.value = nextTab.promptDraft || '';
-        mentionWarning(s);
-        s.mode.value = 'build';
-        attachmentsMap[s.name] = nextTab.attachments || [];
-        renderAttachments(s);
-        updateTabBusyState(s, nextTab);
-      }
-    }
-
-    const w = tabEl.getBoundingClientRect().width;
-    tabEl.style.width = `${w}px`;
-    tabEl.style.maxWidth = `${w}px`;
-    const _reflow = tabEl.offsetWidth;
-    tabEl.classList.add('leaving');
-    closingAgentTabs.add(tid);
-
-    if (surfaceTabs[s.name].length === 2) {
-      const remainingTab = surfaceTabs[s.name].find(t => t.id !== tid);
-      if (remainingTab) {
-        const remainingEl = tabsList?.querySelector<HTMLElement>(`[data-agent-tab="${remainingTab.id}"]`);
-        if (remainingEl) {
-          remainingEl.classList.remove('closable');
-          remainingEl.classList.add('single');
-        }
-      }
-    }
-
-    renderAgentTabs(s);
-
-    let finished = false;
-    const onEnd = () => {
-      if (finished) return;
-      finished = true;
-      finalize();
-    };
-    // The width's end, not the first transition's: opacity ends at 150 ms, and finishing then dropped the tab halfway
-    // through its fold, so the tabs beside it snapped the rest of the way.
-    tabEl.addEventListener('transitionend', e => { if (e.target === tabEl && e.propertyName === 'width') onEnd(); });
-    setTimeout(onEnd, 340);
-  } else {
-    finalize();
-  }
 }
 
 function updateTabBusyState(s: Surface, tab?: AgentTabState): void {
@@ -589,11 +359,32 @@ function setBusy(on: boolean): void {
 
 function newAgentTabAction(s: Surface = surface): void {
   const cur = getActiveTab(s);
-  if (cur) archiveChatTab(s, cur);
-  const newTab = createAgentTab(s, undefined, undefined, null, true);
-  switchAgentTab(s, newTab.id);
-  const bar = $('#agentTabsBar');
-  bar?.scrollTo({ left: bar.scrollWidth, behavior: 'smooth' });
+  // Nothing said or typed yet: this already is a new chat.
+  if (chatUnstarted(cur) && !tabHasDraft(s, cur)) { s.prompt.focus(); return; }
+  archiveChatTab(s, cur);
+  switchAgentTab(s, createAgentTab(s).id);
+}
+
+// Another open chat's name: its own, else what it was first asked.
+function openChatLabel(t: AgentTabState): string {
+  const first = t.panel.querySelector('.msg.user .body')?.textContent?.trim().replaceAll(/\s+/g, ' ').slice(0, 48);
+  return /^Chat \d+$/.test(t.title) ? first || 'Unsent draft' : t.title;
+}
+// The ⋯ beside history. History has the saved chats; listed here too are the others still open that it may not
+// show: working, waiting for you, holding a draft, or never saved (no folder open).
+function showChatMenu(s: Surface, anchor: HTMLElement): void {
+  if (menuWasOpen(anchor)) { closeMenu(); return; }
+  closeMenu();
+  const cur = getActiveTab(s);
+  const others = surfaceTabs[s.name].filter(t => t !== cur && (tabBusy(t) || tabNeedsYou(t) || !!t.promptDraft?.trim() || !!t.attachments?.length || (!t.historyId && !chatUnstarted(t))));
+  const items: MenuItem[] = [
+    { label: 'New chat', run: () => newAgentTabAction(s) },
+    { label: 'Rename chat', enabled: () => !chatUnstarted(cur), run: () => { void askName('Rename chat', cur.title, 'Rename').then(name => { if (name) setChatTitle(cur, name.replaceAll(/\s+/g, ' ').slice(0, 64)); }); } },
+  ];
+  if (others.length) items.push({ sep: true }, ...others.map(t => ({ label: openChatLabel(t), key: tabNeedsYou(t) ? 'Needs you' : tabBusy(t) ? 'Working' : '', run: () => switchAgentTab(s, t.id) })));
+  const r = anchor.getBoundingClientRect();
+  anchor.classList.add('open');
+  popupMenu(r.right - 220, r.bottom + 4, items, () => anchor.classList.remove('open'), anchor);
 }
 
 function useSurface(name: SurfaceName): void {
@@ -1075,9 +866,27 @@ function idleLogo(size: number): string {
   return `<img class="idle-logo" src="../../assets/brand/${file}" alt="" width="${size}" height="${size}" draggable="false">`;
 }
 
+// The empty chat wears the logo and name of the agent that will answer; with none found, Breeze's own logo.
+const readyAgent = (agentId: string | null | undefined): string =>
+  appState.detect?.agents.some(a => a.id === agentId && a.found) ? agentId! : '';
+const readyInner = (id: string): string =>
+  `${monoMark(id, ' ready-mark') || idleLogo(40)}<h4>${esc(id ? `${agentNameOf(id)} is ready` : 'Your agents are ready')}</h4>`;
+const emptyChatHtml = (agentId: string | null | undefined): string => {
+  const id = readyAgent(agentId);
+  return `<div class="empty agent-empty"><div data-agent="${escAttr(id)}">${readyInner(id)}</div></div>`;
+};
+// After a change of agent, or once the scan has found them. A board box has its own; the IDE's chats use the default.
+function paintReadyAgents(): void {
+  for (const list of Object.values(surfaceTabs)) for (const t of list) {
+    const el = t.panel.querySelector<HTMLElement>('.agent-empty > div');
+    const id = readyAgent(isBoardSurface(t.surfaceName) ? t.agentId : appState.agent);
+    if (el && el.dataset.agent !== id) { el.dataset.agent = id; el.innerHTML = readyInner(id); }
+  }
+}
+
 function emptyChat(s: Surface = SURFACES.ide, tab?: AgentTabState): void {
   const t = tab || getActiveTab(s);
-  t.panel.innerHTML = `<div class="empty"><div>${idleLogo(40)}<h4>Your agents are ready</h4><div class="empty-line">Tell them what to build. They'll ask if anything's unclear.</div></div></div>`;
+  t.panel.innerHTML = emptyChatHtml(t.agentId);
 }
 // A small, safe subset of Markdown for agent replies: inline code, bold, italic, strikethrough and line breaks. Fenced code blocks
 // become artifacts: a card with the file name, Copy and Download. A fence may name its file: ```html index.html

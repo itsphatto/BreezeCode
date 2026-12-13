@@ -31,7 +31,7 @@ function taskTab(t: AgentTask): AgentTabState {
   const bound = agTaskTab.get(t.id);
   if (bound && tabs.includes(bound)) { bindTask(t.id, bound); return bound; }
   const linked = agTabLinks[t.id] ? tabs.find(x => x.historyId === agTabLinks[t.id]) : undefined;
-  const tab = linked ?? createAgentTab(SURFACES.ide, t.goal.replaceAll(/\s+/g, ' ').slice(0, 64), undefined, null, true);
+  const tab = linked ?? createAgentTab(SURFACES.ide, t.goal.replaceAll(/\s+/g, ' ').slice(0, 64), undefined, null);
   if (!linked && tab.panel.querySelector('.empty')) tab.panel.innerHTML = '';
   bindTask(t.id, tab);
   return tab;
@@ -205,7 +205,7 @@ function attachTaskRun(tab: AgentTabState, runId: number, agent: string, step: n
   agentsDef.builder.agentId = agent;
   showThinking(`${speaker('builder', agent).name} is working${step ? ` on step ${step}` : ''}`, 'builder', tab, agent);
   updateTabBusyState(SURFACES[tab.surfaceName], tab);
-  renderAgentTabs(SURFACES[tab.surfaceName]);
+  paintChatMore(SURFACES[tab.surfaceName]);
   // Events that came before this message, kept by teams.ts until a tab claimed their run.
   const early = earlyEvents.splice(0);
   for (const [id, ev] of early) { if (id === runId) handleAgentEvent(run, ev, tab); else earlyEvents.push([id, ev]); }

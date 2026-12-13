@@ -382,7 +382,7 @@ const GROW_SEL = 'textarea, button, .btn, p, h1, h2, h3, h4, label, .side-note, 
 // Things with their own size animation, or that must never lag: the agent prompt, the code editors, terminals, menus,
 // and the one-line rows of the file tree and search results (redrawn often, never rewrapped), and onboarding's
 // ghosts (their copies resize every frame of a flight and must land exactly on the real piece).
-const GROW_SKIP = '#prompt, .ta, .editor, .term-body, .menu, .suggest, .tabs, .term-tabs, .agent-tabs-bar, .agent-bar, #tree, #searchResults, .ob-ghost, [data-no-grow]';
+const GROW_SKIP = '#prompt, .ta, .editor, .term-body, .menu, .suggest, .tabs, .term-tabs, .agent-bar, #tree, #searchResults, .ob-ghost, [data-no-grow]';
 interface GrowState { w: number; h: number; anim?: Animation }
 const growState = new WeakMap<Element, GrowState>();
 // Dragging a sash resizes hundreds of watched blocks every frame, so this stays cheap: it reads all the new heights
@@ -631,7 +631,6 @@ document.addEventListener('click', e => {
 // Hook up new chat buttons to create new tabs
 const newChatBtn = document.getElementById('newChat');
 if (newChatBtn) newChatBtn.onclick = () => newAgentTabAction(SURFACES.ide);
-$('#agentNewTab')?.addEventListener('click', () => newAgentTabAction(SURFACES.ide));
 commands['chat.new'] = () => newAgentTabAction(surface);
 commands['agent.stop'] = () => stopAgent();
 

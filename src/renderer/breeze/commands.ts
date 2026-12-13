@@ -633,47 +633,32 @@ function showShortcuts(): void {
 
 /* ----- Menus: the bar opens on hover; the gear and right-clicks pop up ----- */
 let openMenuIdx = -1;      // bar menu index, -2 for a popup, -1 when closed
-let menuPinned = false;    // opened by a click or the keyboard: stays open when the pointer leaves
-let menuCloseTimer: TimeoutId | undefined;
 let kbIdx = -1;             // the keyboard row, in kbMenu
 let menuItems: MenuItem[] = [];
 const menuItemsOf = new WeakMap<HTMLElement, MenuItem[]>();
 let kbMenu: HTMLElement | null = null; // the menu (or submenu) the arrow keys move through
 let menuOnClose: (() => void) | null = null;
-function cancelMenuClose(): void { clearTimeout(menuCloseTimer); }
-// A menu opened by hovering closes shortly after the pointer leaves both the bar and the menu.
-function scheduleMenuClose(): void {
-  cancelMenuClose();
-  menuCloseTimer = setTimeout(() => { if (openMenuIdx >= 0 && !menuPinned) closeMenu(); }, 130);
-}
 function buildMenubar(): void {
   $('#menubar').innerHTML = BAR_MENUS.map((m, i) => `<button class="menu-top" data-menu="${i}" aria-haspopup="menu">${esc(m.name)}</button>`).join('');
   $$('[data-menu]').forEach(b => {
     const i = Number(b.dataset.menu);
-    b.onmouseenter = () => {
-      cancelMenuClose();
-      if (openMenuIdx !== i) openMenu(i, false, menuPinned && openMenuIdx >= 0);
-    };
-    b.onmouseleave = scheduleMenuClose;
+    // A click opens a menu and a second one closes it. Hovering only moves an open menu along the bar.
+    b.onmouseenter = () => { if (openMenuIdx >= 0 && openMenuIdx !== i) openMenu(i); };
     b.onmousedown = e => {
       e.preventDefault();
-      // A click pins a hover-opened menu; clicking a pinned menu closes it.
-      if (openMenuIdx === i && menuPinned) closeMenu();
-      else openMenu(i, false, true);
+      if (openMenuIdx === i) closeMenu();
+      else openMenu(i);
     };
   });
 }
-function openMenu(i: number, viaKeyboard = false, pinned = viaKeyboard): void {
+function openMenu(i: number, viaKeyboard = false): void {
   const btn = $(`[data-menu="${i}"]`);
   const r = btn.getBoundingClientRect();
   showMenu(r.left, r.bottom + 2, BAR_MENUS[i].items, viaKeyboard);
   openMenuIdx = i;
-  menuPinned = pinned;
   $$('[data-menu]').forEach(b => b.classList.toggle('open', b === btn));
   const m = $('#menuRoot .menu');
   m.classList.remove('stagger'); // the menu bar keeps the plain drop-down (menuIn), not the staggered unroll
-  m.onmouseenter = cancelMenuClose;
-  m.onmouseleave = scheduleMenuClose;
 }
 /* ----- Popups grow out of the icon that opened them and shrink back into it ----- */
 let popTrigger: { el: HTMLElement; at: number } | null = null;
@@ -722,7 +707,6 @@ function popupMenu(x: number, y: number, items: MenuItem[], onClose?: () => void
   }
   showMenu(x, y, items, false);
   openMenuIdx = -2;
-  menuPinned = true;
   menuOnClose = () => {
     if (trig) {
       trig.classList.remove('open');
@@ -1048,7 +1032,6 @@ function closeSubmenu(depth = 1): void {
   }
 }
 function showMenu(x: number, y: number, items: MenuItem[], viaKeyboard: boolean): void {
-  cancelMenuClose();
   sfx.play('menu');
   menuItems = items;
   kbIdx = viaKeyboard ? items.findIndex(it => !it.sep && !it.header && !it.slider) : -1;
@@ -1066,14 +1049,13 @@ function activateMenuItem(it: MenuItem): void {
   if (it.run) it.run(); else if (it.act) run(it.act);
 }
 function closeMenu(): void {
-  cancelMenuClose();
   if (openMenuIdx === -1) return;
   if (activeMenuTrigger) {
     activeMenuTrigger.classList.remove('open');
     activeMenuTrigger.setAttribute('aria-expanded', 'false');
     activeMenuTrigger = null;
   }
-  openMenuIdx = -1; kbIdx = -1; kbMenu = null; menuPinned = false;
+  openMenuIdx = -1; kbIdx = -1; kbMenu = null;
   document.querySelector('#menuRoot .menu-tip')?.remove();
   // Menus fade out before they are removed; opening another menu clears the root straight away.
   const root = $('#menuRoot');
@@ -1098,7 +1080,7 @@ document.addEventListener('mousedown', e => {
       closeMenu();
       return;
     }
-    if (!target.closest('.menu, .menubar, #settingsBtn, #homeSettings, .avatars, .dd-btn, #chatHistory, [data-act="git.more"]')) {
+    if (!target.closest('.menu, .menubar, #settingsBtn, #homeSettings, .avatars, .dd-btn, #chatHistory, #chatMore, [data-act="git.more"]')) {
       closeMenu();
     }
   }

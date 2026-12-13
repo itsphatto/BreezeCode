@@ -159,11 +159,10 @@ commands['view.board'] = () => openBoard();
 
 /* ----- The default agent's logo in one colour (breeze.css): on the board button, which shows four boxes with no agent,
    and beside the title bar's search, which hides it then ----- */
-const BOARD_MARKS = new Set(['claude', 'codex', 'antigravity', 'opencode', 'copilot', 'local', 'gemini', 'openrouter', 'deepseek', 'dsh']);
 function paintAgentMarks(): void {
   // Before the first scan there is only the saved pick; after it, only an agent that was found.
   const id = appState.detect ? selectedAgent()?.id : appState.agent;
-  const mark = id && BOARD_MARKS.has(id) ? `<span class="board-mark board-mark-${id}" aria-hidden="true"></span>` : '';
+  const mark = monoMark(id);
   for (const b of $$<HTMLElement>('#homeBoard, [data-board-btn]')) b.innerHTML = mark || svgIcon('layoutGrid', 20);
   $('#cmdAgent').innerHTML = mark;
   $('#cmdAgent').classList.toggle('hidden', !mark);
@@ -905,6 +904,7 @@ function fillBox(key: string, agent: string, saved?: { historyId?: string; sessi
   const entry = saved?.entry ?? (saved?.historyId ? chatHistory(s).find(x => x.id === saved.historyId) : undefined);
   const tab = createAgentTab(s, `Box ${boxNumber(key)}`, entry?.html);
   tab.agentId = agent;
+  paintReadyAgents();
   tab.historyId = entry?.id;
   if (entry) noteChatOpened(tab, entry.at, entry.folder);
   tab.sessions = { ...(saved?.sessions ?? {}) };
@@ -1089,6 +1089,7 @@ function switchBoxAgent(box: BoardBox, to: DetectedAgent, model: string): void {
   if (boxBusy(box)) { refuseDrop(box); return; }
   box.agent = to.id;
   box.tab.agentId = to.id;
+  paintReadyAgents();
   box.model = model;
   const letter = agentNameOf(to.id)[0] ?? '?';
   $('.board-box-logo', box.el).outerHTML = brandMark('board-box-logo', to.id, letter);

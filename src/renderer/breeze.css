@@ -496,9 +496,6 @@ body.bd-fade::before {
 /* The Agent Board's title bar sits inside .board, which paints the base layer itself: the bar's own --bg on top doubled it,
    a lighter bar than the rest of the window. */
 :root[data-backdrop] .board-bar { background: transparent; }
-/* The Agents panel's chat tab row sits on .agents, which already paints --bg-1: its own --bg-1 on top stacked two see-through
-   layers into a lighter (white, in the light theme) bar under the "Agents" title. */
-:root[data-backdrop] .agent-tabs-bar { background: transparent; }
 :root[data-backdrop="image"]::before {
   content: "";
   position: fixed;
@@ -544,8 +541,6 @@ footer,
 .tabs,
 .tab,
 .tab *,
-.agent-tabs-bar,
-.agent-tabs-bar *,
 .statusbar,
 .statusbar *,
 .btn,
@@ -1350,7 +1345,6 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   box-shadow: 0 6px 24px rgba(10, 30, 120, .19);
   mix-blend-mode: plus-lighter;
 }
-
 
 /* A real piece under its ghost until the ghost lands (morphPieces): unseen, and the pointer passes through it. */
 .ob-held {
@@ -2488,9 +2482,18 @@ textarea:focus-visible {
 }
 
 /* The titlebar's account picture: 1px larger than the shared 24px avatar. */
+/* Your own picture in the title bars, with no ring round it. */
 .titlebar #avatars .avatar {
-  width: 25px;
-  height: 25px;
+  width: 21px;
+  height: 21px;
+  border: 0;
+}
+
+#homeProfile .avatar {
+  width: 19.5px;
+  height: 19.5px;
+  font-size: 9.5px;
+  border: 0;
 }
 
 .avatars {
@@ -3463,7 +3466,6 @@ body.resizing-h iframe {
   font-size: 10px;
   color: var(--text-3);
 }
-
 
 .plugin-row {
   display: flex;
@@ -5372,47 +5374,26 @@ body.preview-full #winControls {
   margin: auto 0;
 }
 
-/* The agents' empty state keeps its description on one line, cut with … when the panel is too narrow for it. */
-.empty:has(.empty-line) {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.empty:has(.empty-line) > div {
-  width: 100%;
-}
-
-.empty-line {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: clip; animation: trunc-fade linear both; animation-timeline: scroll(self inline);
-}
-
-/* A new chat's empty state splits from one point: the logo and heading spring up while the description springs down out from under the heading. */
-.empty:has(.empty-line) > div > :is(img),
-.empty:has(.empty-line) > div > :is(h4) {
+/* A new chat's empty state: the logo and heading spring up. */
+.agent-empty > div > :is(img, .ready-mark, h4) {
   animation: emptyHeadIn .55s var(--spring-bounce) both;
 }
 
-/* trunc-fade is listed again because this shorthand would otherwise drop it. */
-.empty:has(.empty-line) .empty-line {
-  animation: emptyLineIn .55s .05s var(--spring-bounce) both, trunc-fade linear both;
-  animation-timeline: auto, scroll(self inline);
+/* The agent's one-colour logo, where Breeze's sits when there is none. */
+.agent-empty .ready-mark {
+  display: block;
+  width: 40px;
+  height: 40px;
+  margin: 0 auto;
+  color: var(--text);
 }
 
 @keyframes emptyHeadIn {
   from { opacity: 0; transform: translateY(12px); }
 }
 
-/* Starts one line-height up, where the heading starts. The clip shrinks by the same amount, so its top edge stays at the line's final top and the text comes out from under the heading. */
-@keyframes emptyLineIn {
-  from { opacity: 0; transform: translateY(-100%); clip-path: inset(100% 0 0 0); }
-  to { clip-path: inset(0); }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .empty:has(.empty-line) > div > :is(img),
-  .empty:has(.empty-line) > div > :is(h4),
-  .empty:has(.empty-line) .empty-line {
+  .agent-empty > div > :is(img, .ready-mark, h4) {
     animation: none;
   }
 }
@@ -5669,8 +5650,7 @@ body.preview-full #winControls {
 /* One × for every tab strip (editor, agent and terminal tabs) and Home's recent rows; each strip sets its size. */
 .term-tab-close,
 .home-recent .recent-forget,
-.tab-close,
-.agent-tab .tab-close {
+.tab-close {
   flex: 0 0 auto;
   display: inline-grid;
   place-items: center;
@@ -8300,6 +8280,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
   align-items: center;
   gap: 5px;
   border: none;
+  border-radius: 6px; /* their hover and press highlights */
   background: none;
   color: inherit;
   font-size: inherit;
@@ -9045,7 +9026,6 @@ body.vibing .ide {
   animation-delay: .54s;
 }
 
-
 /* Text that runs out of room fades at its edge instead of ending in "…" (rules use it with text-overflow: clip).
    It runs on the box's own scroll timeline, which is inactive while nothing overflows, so text that fits gets no mask. */
 @keyframes trunc-fade {
@@ -9062,8 +9042,6 @@ body.vibing .ide {
 .menu-top,
 .menu-item,
 .tab,
-.agent-tab,
-.agent-tab-new,
 .chip,
 .sb,
 .seg button,
@@ -9392,7 +9370,6 @@ body.vibing .ide {
   text-align: left;
   animation: rise .3s var(--spring);
 }
-
 
 .device-code {
   display: flex;
@@ -10853,12 +10830,6 @@ body.vibing .ide {
   pointer-events: none;
 }
 
-#homeProfile .avatar {
-  width: 23.5px;
-  height: 23.5px;
-  font-size: 9.5px;
-}
-
 .home-shell {
   position: relative;
   display: grid;
@@ -10899,8 +10870,6 @@ body.vibing .ide {
   display: flex;
   align-items: center;
 }
-
-
 
 /* Everything on the start page is sized in em from this one font size, which grows with the window (14px at about
    1280px wide, 19px at about 2200px), so a full-screen window gets a bigger page rather than a small one in the middle. */
@@ -11960,7 +11929,6 @@ h2 .gt-w {
   color: #6ea0ff;
 }
 
-
 .start-txt {
   display: grid;
   gap: 2px;
@@ -12931,8 +12899,6 @@ h2 .gt-w {
 .tabs .tab .x {
   flex-shrink: 0;
 }
-
-
 
 /* ================= No scrollbars anywhere (wheel, trackpad and keyboard scrolling still work) ================= */
 
@@ -14086,6 +14052,16 @@ h2 .gt-w {
   margin-left: var(--gap);
 }
 
+/* Over glass or a picture the editor and terminal wear the explorer's shade: their darker one read as another opacity.
+   What sits inside them paints nothing, or it lays a second sheet on top. */
+:root[data-backdrop] :is(.work > .pane, .terminal) {
+  background: var(--bg-1);
+}
+
+:root[data-backdrop] :is(.editor-empty, .split, .big-host) {
+  background: transparent;
+}
+
 .work>.pane.preview {
   margin-left: var(--gap);
 }
@@ -14814,7 +14790,6 @@ button.pill:active, .pill-btn:active {
   justify-content: center;
 }
 
-
 .agent-chip:active,
 .pill.blue:active {
   transform: none !important;
@@ -14939,21 +14914,6 @@ button.pill:active, .pill-btn:active {
   box-shadow: none !important;
   outline: none !important;
   border-color: var(--line) !important;
-}
-
-.agent-tab.agent-drop-over {
-  background: var(--blue-soft) !important;
-  outline: none !important;
-  transform: scale(1.03) translateY(-1px);
-  transition: background .4s ease, box-shadow .6s ease, transform .6s var(--spring) !important;
-}
-
-.agent-tab-new.agent-drop-over {
-  background: var(--blue-soft) !important;
-  color: var(--blue) !important;
-  outline: none !important;
-  transform: scale(1.04);
-  transition: background .4s ease, box-shadow .6s ease, transform .6s var(--spring) !important;
 }
 @keyframes chipSpringIn {
   0% { opacity: 0; transform: scale(0.65) translateY(6px); }
@@ -15136,7 +15096,6 @@ body.layout-animating #previewPane {
   flex-shrink: 0;
 }
 
-
 .agent-chip.on {
   color: var(--blue-text);
   border-color: rgba(0, 122, 255, .45);
@@ -15220,108 +15179,6 @@ body.layout-animating #previewPane {
   filter: grayscale(1);
 }
 
-.agent-tabs-bar {
-  display: flex;
-  align-items: center;
-  background: var(--bg-1);
-  border-bottom: 1px solid var(--line);
-  padding: 3px 6px;
-  min-height: 32px;
-  gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.agent-tabs-bar::-webkit-scrollbar {
-  display: none;
-}
-
-.agent-tabs-list {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: 0 0 auto;
-  position: relative;
-}
-
-.agent-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  --tab-h: 26px;
-  height: var(--tab-h);
-  border-radius: 6px;
-  font-size: 11.5px;
-  font-family: var(--font-ui);
-  color: var(--text-3);
-  background: transparent;
-  border: 1px solid transparent;
-  cursor: pointer;
-  white-space: nowrap;
-  max-width: 150px;
-  user-select: none;
-  box-sizing: border-box;
-  overflow: hidden;
-  position: relative;
-  transition: min-width .3s var(--spring),
-              max-width .3s var(--spring),
-              padding .3s var(--spring),
-              opacity .16s ease-out,
-              transform .18s var(--spring),
-              background .15s ease,
-              color .15s ease,
-              border-color .15s ease,
-              box-shadow .15s ease;
-}
-
-.agent-tab:not(.active):hover {
-  background: var(--bg-2);
-  color: var(--text);
-  border-color: rgba(var(--ink), 0.05);
-}
-
-.agent-tab:active {
-  transform: scale(0.97);
-}
-
-.agent-tab.single {
-  min-width: 0;
-  padding: 0 10px;
-}
-
-.agent-tab.closable {
-  min-width: 72px;
-  padding: 0 var(--tab-x-gap) 0 10px;
-}
-
-.agent-tab.active {
-  background: var(--bg-3);
-  color: var(--text);
-  font-weight: 500;
-  border-color: rgba(var(--ink), 0.09);
-  box-shadow: inset 0 1px 0 rgba(var(--ink), 0.06), 0 1px 3px rgba(0, 0, 0, 0.28);
-}
-
-.agent-tab.active::before {
-  content: none;
-}
-
-/* Gliding grey line under open agent tab (identical to file tabs) */
-.agent-tab-ink {
-  position: absolute;
-  left: 0;
-  top: 0;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--text-3);
-  pointer-events: none;
-  z-index: 2;
-  transition: opacity .15s ease; /* position and width are driven per frame by placeAgentTabInk */
-}
-
-.agent-tab.enter {
-  animation: agentTabEnter .3s var(--spring) both;
-}
-
 @keyframes agentTabIn {
   from {
     opacity: 0;
@@ -15336,31 +15193,6 @@ body.layout-animating #previewPane {
     transform: scale(1) translateY(0);
   }
 }
-
-.agent-tab.leaving {
-  border-width: 0 !important;
-  /* No blur, as with the editor's tabs: a filter re-rasterizes the tab every frame of the fold. */
-  transition: width .27s var(--spring),
-              max-width .27s var(--spring),
-              padding .27s var(--spring),
-              margin .27s var(--spring),
-              opacity .15s ease-out,
-              transform .27s var(--spring) !important;
-  min-width: 0 !important;
-  max-width: 0 !important;
-  width: 0 !important;
-  padding-left: 0 !important;
-  padding-right: 0 !important;
-  margin-left: 0 !important;
-  margin-right: -4px !important;
-  opacity: 0 !important;
-  transform: scale(0.82) translateY(2px) !important;
-  border-color: transparent !important;
-  pointer-events: none !important;
-  overflow: hidden !important;
-  white-space: nowrap !important;
-}
-
 
 /* Renaming a chat: the name turns into a box the same size, on its tab or its side bar row. */
 .rename-input {
@@ -15384,63 +15216,29 @@ body.layout-animating #previewPane {
   font-size: 13px;
 }
 
-.agent-tab .tab-title {
-  overflow: hidden;
-  text-overflow: clip; animation: trunc-fade linear both; animation-timeline: scroll(self inline);
-  white-space: nowrap;
-  flex: 1;
-  font-family: inherit;
-  pointer-events: none;
-  line-height: 26px;
-}
-
-.tab-close,
-.agent-tab .tab-close {
+.tab-close {
   width: 20px;
   height: 20px;
 }
 
-.tab-close .tab-close-icon,
-.agent-tab .tab-close .tab-close-icon {
+.tab-close .tab-close-icon {
   display: block;
   pointer-events: none;
 }
 
-/* One chat left: the X folds away like the lone terminal tab's (width and scale). */
-.agent-tab .tab-close {
-  transition: opacity .15s cubic-bezier(.16, 1, .3, 1),
-              transform .225s var(--spring),
-              background .12s ease,
-              color .12s ease,
-              width .33s var(--spring),
-              margin .33s var(--spring);
-}
-
-.agent-tab.single .tab-close {
-  width: 0;
-  margin-left: -6px;
-  opacity: 0 !important;
-  transform: scale(.6) !important;
-  pointer-events: none;
-}
-
-.tab-close,
-.agent-tab.closable:hover .tab-close,
-.agent-tab.closable.active .tab-close {
+.tab-close {
   opacity: .75;
   transform: scale(1);
 }
 
-.tab-close:hover,
-.agent-tab.closable .tab-close:hover {
+.tab-close:hover {
   opacity: 1;
   background: rgba(var(--ink), 0.08);
   color: var(--text);
   transform: scale(1.05);
 }
 
-.tab-close:active,
-.agent-tab.closable .tab-close:active {
+.tab-close:active {
   background: rgba(var(--ink), 0.12);
   transform: scale(0.92);
 }
@@ -15448,27 +15246,22 @@ body.layout-animating #previewPane {
 /* ---------- the X on chat and terminal tabs: one rule for both ---------- */
 /* The X is 8/13 of the tab's height (16px in a 26px chat tab), and the tab's right padding leaves the same gap
    beside it as above and below it, so it keeps one proportion in every tab. */
-.agent-tab,
 .term-tab {
   --tab-x: calc(var(--tab-h) * 8 / 13);
   --tab-x-gap: calc((var(--tab-h) - var(--tab-x)) / 2 - 1px); /* less the tab's 1px border */
 }
 
-.agent-tab .tab-close,
 .term-tab .term-tab-close {
   width: var(--tab-x);
   height: var(--tab-x);
 }
 
-.agent-tab .tab-close .tab-close-icon,
 .term-tab .term-tab-close .tab-close-icon,
 .home-recent .recent-forget .tab-close-icon {
   width: 62.5%;
   height: 62.5%;
 }
 
-.agent-tab.closable:hover .tab-close,
-.agent-tab.closable.active .tab-close,
 .term-tab:hover .term-tab-close,
 .term-tab.active .term-tab-close,
 .home-recent .recent-row:hover .recent-forget,
@@ -15477,39 +15270,15 @@ body.layout-animating #previewPane {
   transform: none;
 }
 
-.agent-tab.closable .tab-close:hover,
 .term-tab .term-tab-close:hover,
 .home-recent .recent-forget:hover {
   opacity: 1;
   transform: none;
 }
 
-.agent-tab.closable .tab-close:active,
 .term-tab .term-tab-close:active,
 .home-recent .recent-forget:active {
   transform: scale(.92);
-}
-
-/* Status indicator: elegant breathing ring instead of neon drop shadow */
-.agent-tab .tab-status {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  display: none;
-}
-
-.agent-tab.running .tab-status {
-  display: inline-block;
-  background: var(--blue);
-  animation: tabDotBreathe 1.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
-/* The agent asked something (a question, a command to OK, a plan): the dot flashes until it is answered. */
-.agent-tab.needs-you .tab-status {
-  display: inline-block;
-  background: var(--blue);
-  animation: needsYouFlash .9s steps(1, end) infinite;
 }
 
 .needs-you-dot {
@@ -15545,24 +15314,22 @@ body.layout-animating #previewPane {
   }
 }
 
-@keyframes agentTabEnter {
-  0% {
-    opacity: 0;
-    transform: scale(0.85) translateY(2px);
-    max-width: 0;
-    padding-left: 0;
-    padding-right: 0;
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-    max-width: 150px;
-  }
+/* A chat you are not looking at is working, or waiting on you: a dot on the chat menu. */
+#chatMore { position: relative; }
+#chatMore.running::after,
+#chatMore.needs-you::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--blue);
+  animation: tabDotBreathe 1.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
-
-/* The new-chat "+" is the terminal's "+" (.icon-btn.term-new-btn); this only keeps it from shrinking in the bar. */
-.agent-tab-new {
-  flex-shrink: 0;
+#chatMore.needs-you::after {
+  animation: needsYouFlash .9s steps(1, end) infinite;
 }
 
 /* Agent tab panels inside chat and box-chat. They grow with their messages and never shrink to the chat's
@@ -17296,7 +17063,6 @@ body.layout-animating #previewPane {
   transition: width .5s var(--spring);
 }
 
-
 /* Super Error Alert (Settings → Miscellaneous): a failed run glows the window's four corners red for 3 seconds,
    pulsing in time with the siren's wail. Click-through, above everything. */
 #errAlert {
@@ -17423,7 +17189,6 @@ body.layout-animating #previewPane {
 /* Every × close button gets a soft red tint on hover, matching the file tab's close. */
 .tab .x:hover,
 .tab-close:hover,
-.agent-tab.closable .tab-close:hover,
 .term-tab .term-tab-close:hover,
 .home-recent .recent-forget:hover,
 #findClose:hover,
@@ -22664,7 +22429,6 @@ body > .board-preview.full {
   box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
   font-family: var(--font-ui);
 }
-
 
 /* ================= Skills / Plugins / MCP pop-up (skills.ts), opened from the chats side bars ================= */
 /* Just under .scrim (55), so a skill's page or Connect MCP opens over it and closing that returns here. */

@@ -392,7 +392,7 @@ async function startAgentRun(agentId: string, mode: AgentMode, prompt: string, u
     agentRun = run;
 
     updateTabBusyState(SURFACES[tab.surfaceName], tab);
-    renderAgentTabs(SURFACES[tab.surfaceName]);
+    paintChatMore(SURFACES[tab.surfaceName]);
 
     for (const [runId, ev] of earlyEvents.splice(0)) {
       if (runId === id) handleAgentEvent(run, ev, tab);
@@ -402,7 +402,7 @@ async function startAgentRun(agentId: string, mode: AgentMode, prompt: string, u
     tab.runId = null;
     tab.run = null;
     updateTabBusyState(SURFACES[tab.surfaceName], tab);
-    renderAgentTabs(SURFACES[tab.surfaceName]);
+    paintChatMore(SURFACES[tab.surfaceName]);
     hideThinking(tab);
     joinTeam(phase);
     setAgent(phase, 'idle', 'Could not start', 0);
@@ -970,7 +970,7 @@ function attachLiveRun(tab: AgentTabState, r: Awaited<ReturnType<typeof api.agen
   // Events that came in while main was answering are in `events` already: IPC keeps them in order.
   for (let i = earlyEvents.length - 1; i >= 0; i--) if (earlyEvents[i][0] === r.runId) earlyEvents.splice(i, 1);
   updateTabBusyState(SURFACES[tab.surfaceName], tab);
-  renderAgentTabs(SURFACES[tab.surfaceName]);
+  paintChatMore(SURFACES[tab.surfaceName]);
   for (const ev of r.events) handleAgentEvent(run, ev, tab);
 }
 
@@ -1136,7 +1136,7 @@ function finishRun(r: Run, ev: AgentEvent, tab: AgentTabState): void {
   if (tab.id === activeTabId[tab.surfaceName]) {
     updateTabBusyState(s, tab);
   }
-  renderAgentTabs(s);
+  paintChatMore(s);
 
   for (const k of Object.keys(locks)) delete locks[k];
   renderTree(); renderTabs();

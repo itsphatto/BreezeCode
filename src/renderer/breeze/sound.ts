@@ -460,7 +460,7 @@ const sfx = (() => {
     // Closing a tab or dropping a chip is a removal: its sound plays on the press, not after the fold-away.
     ['[data-close-tab], .tab-close, .term-tab-close, .attachment-del, [data-mi-del], .x-btn', 'remove'],
     ['.menu-item', el => el.classList.contains('has-sub') ? 'tick' : 'select'],
-    ['.tab, [role="tab"], .agent-tab, [data-set-tab], .seg button', 'tab'],
+    ['.tab, [role="tab"], [data-set-tab], .seg button', 'tab'],
     // Picking one of a set (Home's agent cards): the same sound as choosing from a menu.
     ['[role="radio"]', 'select'],
     ['[data-copy], .copy-btn', 'copy'],
@@ -539,7 +539,7 @@ const sfx = (() => {
   }, true);
   // Things that leave the page (a tab, a chip, a toast, a message) make a small falling sound. A redraw that takes
   // items out and puts as many back in the same moment is not a removal, and text edits are never counted.
-  const REMOVABLE = '.tab, .agent-tab, .term-tab, .attachment-chip, .chat-file-chip, .chat-img-wrap, .toast, .msg, .card, .tool-line, .run-done';
+  const REMOVABLE = '.tab, .term-tab, .attachment-chip, .chat-file-chip, .chat-img-wrap, .toast, .msg, .card, .tool-line, .run-done';
   const count = (nodes: NodeList[]) => {
     let n = 0;
     for (const list of nodes) for (const node of list) {

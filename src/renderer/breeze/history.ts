@@ -193,7 +193,7 @@ function restoreChat(s: Surface = SURFACES.ide): void {
   const initial = createAgentTab(s, 'Chat 1');
   activeTabId[s.name] = initial.id;
   initial.panel.classList.add('active');
-  renderAgentTabs(s);
+  paintChatMore(s);
   scrollChat(s);
   restoreDraft(s.prompt); // the message this folder's box held when it was last open
   void reattachRuns(s);
@@ -229,6 +229,9 @@ function tabHasDraft(s: Surface, t: AgentTabState): boolean {
 }
 
 function openChat(s: Surface, e: ChatEntry): void {
+  // Still open: go to it (a second copy would lose the live run). A stale idle copy is left alone and read afresh.
+  const live = surfaceTabs[s.name].find(t => t.historyId === e.id && (tabBusy(t) || savedMessages(e.html) === messagesIn(tabChatParts(t))));
+  if (live) { switchAgentTab(s, live.id); s.prompt.focus(); return; }
   const cur = getActiveTab(s);
   // An unstarted chat is reused for the one opened, unless it holds a draft: that stays with it (images included).
   const isCurEmpty = !cur.runId && (cur.panel.querySelector('.empty') || !cur.panel.children.length) && !tabHasDraft(s, cur);
@@ -272,6 +275,7 @@ function showHistory(s: Surface, anchor: HTMLElement): void {
   m.style.left = `${Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8))}px`;
 }
 $('#chatHistory').onclick = e => showHistory(SURFACES.ide, e.currentTarget as HTMLElement);
+$('#chatMore').onclick = e => showChatMenu(SURFACES.ide, e.currentTarget as HTMLElement);
 commands['chat.history'] = () => {
   showHistory(surface, $('#chatHistory'));
 };
@@ -463,11 +467,7 @@ async function handleAgentDrop(e: DragEvent, ag: AgentDropTargetInfo): Promise<v
   clearAgentDropMarks();
 
   let targetTab: AgentTabState;
-  if (ag.isNewTab) {
-    targetTab = createAgentTab(ag.surface, undefined, undefined, null, true);
-    activeTabId[ag.surface.name] = targetTab.id;
-    switchAgentTab(ag.surface, targetTab.id);
-  } else if (ag.tab) {
+  if (ag.tab) {
     if (ag.tab.id !== activeTabId[ag.surface.name]) {
       switchAgentTab(ag.surface, ag.tab.id);
     }

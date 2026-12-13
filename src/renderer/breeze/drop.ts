@@ -790,15 +790,12 @@ function clearAgentDropMarks(): void {
   $('#sidebar')?.classList.remove('agent-drop-over', 'drop-over-active');
   $('#editorPane')?.classList.remove('agent-drop-over', 'drop-over-active');
   for (const b of $$<HTMLElement>('.composer-box')) b.classList.remove('drag-over');
-  for (const t of $$<HTMLElement>('.agent-tab')) t.classList.remove('agent-drop-over');
-  for (const t of $$<HTMLElement>('.agent-tab-new')) t.classList.remove('agent-drop-over');
   stopAgentDragPointer(true);
 }
 interface AgentDropTargetInfo {
   el: HTMLElement;
   surface: Surface;
   tab?: AgentTabState;
-  isNewTab?: boolean;
 }
 function agentDropTarget(e: DragEvent): AgentDropTargetInfo | null {
   const t = e.target as HTMLElement | null;
@@ -816,15 +813,6 @@ function agentDropTarget(e: DragEvent): AgentDropTargetInfo | null {
   if (boardBox && boardS) return { el: boardBox.querySelector<HTMLElement>('.composer-box') ?? boardBox, surface: boardS, tab: getActiveTab(boardS) };
   if (!t.closest('#agents')) return null;
   const s = SURFACES.ide;
-  const tabEl = t.closest<HTMLElement>('.agent-tab');
-  if (tabEl?.dataset.agentTab) {
-    const tab = surfaceTabs[s.name]?.find(x => x.id === tabEl.dataset.agentTab);
-    if (tab) return { el: tabEl, surface: s, tab };
-  }
-  const newTabBtn = t.closest<HTMLElement>('#agentNewTab');
-  if (newTabBtn) {
-    return { el: newTabBtn, surface: s, isNewTab: true };
-  }
   const composerBox = t.closest<HTMLElement>('.composer-box');
   if (composerBox) {
     return { el: composerBox, surface: s, tab: getActiveTab(s) };
