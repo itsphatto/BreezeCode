@@ -50,10 +50,16 @@
       "assets/**",
       "runtime/**",
       "package.json",
-      "breeze.config.json"
+      "breeze.config.json",
+      "!node_modules/@github/copilot-win32-*/**",
+      "!node_modules/@github/copilot-darwin-*/**",
+      "!node_modules/@github/copilot-linux-*/**",
+      "!node_modules/@github/copilot-language-server-*/**",
+      "!node_modules/@microsoft/copilot-sdk-*/**"
     ],
     "asarUnpack": [
-      "runtime/**"
+      "runtime/**",
+      "node_modules/@github/copilot-language-server/**"
     ],
     "win": {
       "target": [
@@ -106,6 +112,7 @@
     ]
   },
   "dependencies": {
+    "@github/copilot-language-server": "^1.580.1",
     "electron-updater": "^6.8.9",
     "emmet": "^2.4.11",
     "lib0": "^0.2.120",

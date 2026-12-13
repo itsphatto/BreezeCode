@@ -268,7 +268,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && pickerEl) 
     if (!sw || !b) { closeColorPicker(); return; }
     e.preventDefault(); e.stopPropagation();
     // The box's line is its drawn row's place in the window.
-    const row = sw.closest('.ln'), ln = winFirst + [...hlLines.children].indexOf(row as Element);
+    const row = sw.closest('.ln'), ln = b.ta!.folds.line(winFirst + [...hlLines.children].indexOf(row as Element));
     const starts = lineStartsOf(b.text);
     if (!row || ln >= starts.length) return;
     const off = starts[ln] + Number(sw.dataset.col), len = (sw.dataset.sw ?? '').length;

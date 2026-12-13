@@ -50,6 +50,12 @@
         <feMorphology in="black-pixels" operator="dilate" radius="0.5" result="smoothed" />
         <feComposite in="SourceGraphic" in2="smoothed" operator="out" />
       </filter>
+      <!-- Glass popups: a solid sheet under the blurred backdrop, so the sharp original can't show through it
+           (breeze.css "Glass popups"). -->
+      <filter id="frost" color-interpolation-filters="sRGB">
+        <feFlood class="frost-base" result="base" />
+        <feMerge><feMergeNode in="base" /><feMergeNode in="SourceGraphic" /></feMerge>
+      </filter>
     </defs>
   </svg>
   <!-- Shared SVG symbols -->
@@ -872,6 +878,8 @@
   <script src="breeze/nextlinecore.js" defer></script>
   <script src="breeze/autofillcore.js" defer></script>
   <script src="breeze/autofill.js" defer></script>
+  <script src="breeze/aicompletecore.js" defer></script>
+  <script src="breeze/aicomplete.js" defer></script>
   <script src="breeze/layout.js" defer></script>
   <script src="breeze/commands.js" defer></script>
   <script src="breeze/lsp.js" defer></script>

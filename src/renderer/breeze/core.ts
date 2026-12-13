@@ -426,6 +426,22 @@ interface BreezeApi {
     chatLog(agent: string, session: string): Promise<ChatLogMsg[] | null>;
     // One question to the user's agent, read-only; its reply as it came (no commit-message clean-up).
     ask(opts: { agent: string; prompt: string; model?: string; effort?: string }): Promise<string>;
+    // AI code suggestions: the agent's reply to a completion prompt (aicompletecore.ts), as it came. Copilot's model
+    // list for Settings → Agents, empty when Copilot isn't installed.
+    complete(opts: { agent: string; prompt: string; model?: string }): Promise<string>;
+    warm(opts: { agent: string; model?: string }): Promise<void>;
+    copilotModels(): Promise<string[]>;
+    // GitHub Copilot's language server (main/copilotls.ts). status: OK, NotSignedIn, NotAuthorized, NotInstalled…
+    copilotStatus(): Promise<{ installed: boolean; status: string; user?: string; error?: string }>;
+    copilotSignIn(): Promise<{ status: string; user?: string; userCode?: string; verificationUri?: string; expiresIn?: number }>;
+    copilotSignOut(): Promise<{ status: string; user?: string }>;
+    // The suggestion's text replaces line/character start..end of the file (often the whole caret line).
+    copilotInline(opts: { path: string; text: string; line: number; character: number; tabSize: number; insertSpaces: boolean; automatic: boolean }):
+      Promise<{ text: string; start: { line: number; character: number }; end: { line: number; character: number }; command: unknown } | null>;
+    copilotAccepted(command: unknown): Promise<void>;
+    copilotLsModels(): Promise<{ id: string; name: string }[]>; // completion models; needs the sign-in
+    copilotSetModel(id: string): Promise<void>;                 // '' for Copilot's default
+    onCopilotAuth(cb: (a: { status: string; user?: string }) => void): () => void;
     onEvent(cb: (runId: number, ev: AgentEvent) => void): () => void;
   };
   mcp: {

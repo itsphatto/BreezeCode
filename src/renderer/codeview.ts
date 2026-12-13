@@ -70,6 +70,7 @@ class CodeSurface extends EventTarget {
   private remoteTimer = 0;
   private readonly remoteLayer: HTMLDivElement;
   private edits: TextEdit[] | null = null; // see lastEdits
+  private folded = new FoldMap(); // see setFolds
   private widest = 0;           // longest line, in visual columns
   private widthTimer = 0;
   private caretAt = '';         // last painted caret spot, to restart the blink only on moves
@@ -178,6 +179,10 @@ class CodeSurface extends EventTarget {
   // The user edit behind the latest text change, as sorted, non-overlapping edits in the old text's offsets, so
   // line-based state (marks) can follow each cursor's change; null after a change made by `value` or setRangeText.
   get lastEdits(): readonly TextEdit[] | null { return this.edits; }
+
+  // Which lines are folded away. The app decides (editor.ts); the surface only places everything by screen row.
+  get folds(): FoldMap { return this.folded; }
+  setFolds(folds: FoldMap) { this.folded = folds; this.sizeSpacer(); this.paint(); }
 
   /** Other people's cursors (collab.ts). A name flag shows over each one until it has been still for 2 s. */
   setRemoteCarets(list: RemoteCaret[]) {
@@ -378,10 +383,10 @@ class CodeSurface extends EventTarget {
       const vertical = /Up|Down/.test(e.key), key = e.key as NavKey, mods = { shift: e.shiftKey, ctrl };
       if (this.multi) {
         // The primary stays the cursor that came from it, even when others merge into it.
-        const sels = this.selections, next = moveSels(this.text, this.lines(), sels, key, mods, page);
-        this.setSelections(next, selIndexOf(next, moveCaret(this.text, this.lines(), sels[this.primaryIndex], key, mods, page, null).sel));
+        const sels = this.selections, next = moveSels(this.text, this.lines(), sels, key, mods, page, this.folded);
+        this.setSelections(next, selIndexOf(next, moveCaret(this.text, this.lines(), sels[this.primaryIndex], key, mods, page, null, this.folded).sel));
       } else {
-        const r = moveCaret(this.text, this.lines(), { anchor: this.anchor(), head: this.head() }, key, mods, page, vertical ? this.goal : null);
+        const r = moveCaret(this.text, this.lines(), { anchor: this.anchor(), head: this.head() }, key, mods, page, vertical ? this.goal : null, this.folded);
         this.select(r.sel.anchor, r.sel.head);
         this.goal = r.goal;
       }
@@ -462,7 +467,7 @@ class CodeSurface extends EventTarget {
   private revealCaret() {
     this.stopGlide();
     const { lineHeight: lh, pad } = this.opts, starts = this.lines(), head = this.head();
-    const line = lineOfOffset(starts, head), y = pad.top + line * lh, x = this.xOf(line, head - starts[line]);
+    const line = lineOfOffset(starts, head), y = pad.top + this.folded.row(line) * lh, x = this.xOf(line, head - starts[line]);
     const r = this.root;
     if (y < r.scrollTop) r.scrollTop = Math.max(0, y - pad.top);
     else if (y + lh > r.scrollTop + r.clientHeight) r.scrollTop = y + lh + pad.bottom - r.clientHeight;
@@ -475,9 +480,11 @@ class CodeSurface extends EventTarget {
   offsetAt(cx: number, cy: number): number {
     const { lineHeight: lh, pad } = this.opts, starts = this.lines(), rect = this.root.getBoundingClientRect();
     const x = cx - rect.left + this.root.scrollLeft, y = cy - rect.top + this.root.scrollTop;
-    const line = Math.floor((y - pad.top) / lh);
-    if (line < 0) return 0;
-    if (line >= starts.length) return this.text.length;
+    const row = Math.floor((y - pad.top) / lh), rows = this.folded.count(starts.length);
+    if (row < 0) return 0;
+    // Below the last row: the end, or the end of that row's line when the end itself is folded away.
+    if (row >= rows) return this.folded.hides(starts.length - 1) ? lineEnd(this.text, starts[this.folded.line(rows - 1)]) : this.text.length;
+    const line = this.folded.line(row);
     const col = this.opts.colAt?.(line, x) ?? colAtVisual(this.lineText(line), Math.round((x - pad.left) / this.opts.charWidth()));
     return starts[line] + col;
   }
@@ -501,14 +508,15 @@ class CodeSurface extends EventTarget {
   private dragTo(cx: number, cy: number) {
     const d = this.drag!;
     if (!d.box) { this.extendTo(this.offsetAt(cx, cy)); return; }
-    const to = this.cellAt(cx, cy), sels = columnSels(this.text, this.lines(), d.box.line, d.box.vcol, to.line, to.vcol);
+    const to = this.cellAt(cx, cy), sels = columnSels(this.text, this.lines(), d.box.line, d.box.vcol, to.line, to.vcol)
+      .filter(s => !this.folded.hides(lineOfOffset(this.lines(), s.head)));
     this.setSelections(sels, sels.length - 1);
   }
   // The line and visual column under a client point; the column goes on past the line's end, as a box's edge may.
   private cellAt(cx: number, cy: number): { line: number; vcol: number } {
     const { lineHeight: lh, pad } = this.opts, rect = this.root.getBoundingClientRect();
     const x = cx - rect.left + this.root.scrollLeft, y = cy - rect.top + this.root.scrollTop;
-    const line = Math.max(0, Math.min(Math.floor((y - pad.top) / lh), this.lines().length - 1));
+    const line = this.folded.line(Math.max(0, Math.min(Math.floor((y - pad.top) / lh), this.folded.count(this.lines().length) - 1)));
     return { line, vcol: Math.max(0, Math.round((x - pad.left) / this.opts.charWidth())) };
   }
 
@@ -627,45 +635,47 @@ class CodeSurface extends EventTarget {
   }
   private sizeSpacer() {
     const { lineHeight, pad } = this.opts;
-    this.spacer.style.height = this.lines().length * lineHeight + pad.top + pad.bottom + 'px';
+    this.spacer.style.height = this.folded.count(this.lines().length) * lineHeight + pad.top + pad.bottom + 'px';
     this.spacer.style.width = this.contentWidth + 'px';
   }
 
   // Paint selection boxes and carets for the visible lines plus a 5-line margin; the input follows the primary always.
   private paint() {
     const { lineHeight: lh, pad } = this.opts, starts = this.lines(), cw = this.opts.charWidth();
-    const top = this.root.scrollTop;
-    const lo = Math.max(0, Math.floor((top - pad.top) / lh) - 5);
-    const hi = Math.min(starts.length - 1, Math.floor((top + this.root.clientHeight - pad.top) / lh) + 5);
-    const from = starts[lo], to = hi + 1 < starts.length ? starts[hi + 1] : this.text.length; // the window, as offsets
+    const top = this.root.scrollTop, f = this.folded, rows = f.count(starts.length);
+    const lo = Math.max(0, Math.min(rows - 1, Math.floor((top - pad.top) / lh) - 5)); // the window, in screen rows
+    const hi = Math.min(rows - 1, Math.floor((top + this.root.clientHeight - pad.top) / lh) + 5);
+    const last = f.line(hi);
+    const from = starts[f.line(lo)], to = last + 1 < starts.length ? starts[last + 1] : this.text.length; // and as offsets
     const boxes: HTMLDivElement[] = [];
     for (const s of this.extras.length ? this.selections : [{ anchor: this.selStart, head: this.selEnd }]) {
       const a = Math.min(s.anchor, s.head), b = Math.max(s.anchor, s.head);
       if (a === b || b < from || a > to) continue;
       const la = lineOfOffset(starts, a), lb = lineOfOffset(starts, b);
-      for (let l = Math.max(la, lo); l <= Math.min(lb, hi); l++) {
+      for (let row = Math.max(f.row(la), lo); row <= Math.min(f.row(lb), hi); row++) {
+        const l = f.line(row);
         const x1 = this.xOf(l, l === la ? a - starts[l] : 0);
         const x2 = l === lb ? this.xOf(l, b - starts[l]) : this.xOf(l, this.lineText(l).length) + cw;
         if (x2 <= x1) continue;
         const box = document.createElement('div');
         box.className = 'code-sel';
-        box.style.cssText = `top:${pad.top + l * lh}px;left:${x1}px;width:${x2 - x1}px`;
+        box.style.cssText = `top:${pad.top + row * lh}px;left:${x1}px;width:${x2 - x1}px`;
         boxes.push(box);
       }
     }
     this.selLayer.replaceChildren(...boxes);
     const head = this.selDir === 'backward' ? this.selStart : this.selEnd;
-    const line = lineOfOffset(starts, head), x = this.xOf(line, head - starts[line]), y = pad.top + line * lh;
+    const line = lineOfOffset(starts, head), x = this.xOf(line, head - starts[line]), y = pad.top + f.row(line) * lh;
     this.input.style.left = x + 'px';
     this.input.style.top = y + 'px';
-    this.caret.style.display = line >= lo && line <= hi ? '' : 'none';
+    this.caret.style.display = f.row(line) >= lo && f.row(line) <= hi ? '' : 'none';
     this.caret.style.left = x + 'px';
     this.caret.style.top = y + 'px';
     let at = x + ',' + y, n = 0;
     for (const s of this.extras) {
       if (s.head < from || s.head > to) continue;
       const l = lineOfOffset(starts, s.head);
-      if (l < lo || l > hi) continue;
+      if (f.row(l) < lo || f.row(l) > hi) continue;
       let c = this.extraCarets[n++];
       if (!c) {
         c = document.createElement('div');
@@ -673,7 +683,7 @@ class CodeSurface extends EventTarget {
         this.root.insertBefore(c, this.input);
         this.extraCarets.push(c);
       }
-      const cx = this.xOf(l, s.head - starts[l]), cy = pad.top + l * lh;
+      const cx = this.xOf(l, s.head - starts[l]), cy = pad.top + f.row(l) * lh;
       c.style.cssText = `left:${cx}px;top:${cy}px`;
       at += `;${cx},${cy}`;
     }
@@ -689,28 +699,30 @@ class CodeSurface extends EventTarget {
     if (!this.remote.length) { if (this.remoteLayer.firstChild) this.remoteLayer.replaceChildren(); return; }
     const { lineHeight: lh, pad } = this.opts, starts = this.lines(), cw = this.opts.charWidth();
     const top = this.root.scrollTop, len = this.text.length;
+    const f = this.folded;
     const lo = Math.max(0, Math.floor((top - pad.top) / lh) - 5);
-    const hi = Math.min(starts.length - 1, Math.floor((top + this.root.clientHeight - pad.top) / lh) + 5);
+    const hi = Math.min(f.count(starts.length) - 1, Math.floor((top + this.root.clientHeight - pad.top) / lh) + 5);
     const now = performance.now(), out: HTMLElement[] = [];
     for (const c of this.remote) {
       const anchor = Math.min(c.anchor, len), head = Math.min(c.head, len);
       const a = Math.min(anchor, head), b = Math.max(anchor, head);
       if (a !== b) {
         const la = lineOfOffset(starts, a), lb = lineOfOffset(starts, b);
-        for (let l = Math.max(la, lo); l <= Math.min(lb, hi); l++) {
+        for (let row = Math.max(f.row(la), lo); row <= Math.min(f.row(lb), hi); row++) {
+          const l = f.line(row);
           const x1 = this.xOf(l, l === la ? a - starts[l] : 0);
           const x2 = l === lb ? this.xOf(l, b - starts[l]) : this.xOf(l, this.lineText(l).length) + cw;
           if (x2 <= x1) continue;
           const box = document.createElement('div');
           box.className = 'code-sel remote';
-          box.style.cssText = 'top:' + (pad.top + l * lh) + 'px;left:' + x1 + 'px;width:' + (x2 - x1) + 'px';
+          box.style.cssText = 'top:' + (pad.top + row * lh) + 'px;left:' + x1 + 'px;width:' + (x2 - x1) + 'px';
           box.style.setProperty('--who', c.color);
           out.push(box);
         }
       }
       const line = lineOfOffset(starts, head);
-      if (line < lo || line > hi) continue;
-      const x = this.xOf(line, head - starts[line]), y = pad.top + line * lh;
+      if (f.hides(line) || f.row(line) < lo || f.row(line) > hi) continue;
+      const x = this.xOf(line, head - starts[line]), y = pad.top + f.row(line) * lh;
       const caret = document.createElement('div');
       caret.className = 'remote-caret';
       caret.style.cssText = 'left:' + x + 'px;top:' + y + 'px';

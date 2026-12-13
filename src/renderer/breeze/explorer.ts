@@ -828,16 +828,16 @@ function setBuffer(b: EditorBuffer, text: string): void {
 }
 function typingCaretBox(b: EditorBuffer, cw: number): HTMLElement[] {
   const off = typingCaret.get(b.path);
-  if (off == null) return [];
+  if (off == null || rowOn(b, lineAt(b.text, off)) < 0) return [];
   const ls = lineStart(b.text, off);
-  return [box('type-caret', lineAt(b.text, off) * LINE_H, codeX(b.text.slice(ls, lineEnd(b.text, ls)), off - ls, cw))];
+  return [box('type-caret', rowOn(b, lineAt(b.text, off)) * LINE_H, codeX(b.text.slice(ls, lineEnd(b.text, ls)), off - ls, cw))];
 }
 // The agent's mouse cursor, drawn like the crew that rebuilds the window for the debugger, riding just behind its caret.
 // One element kept outside the boxes that are redrawn every frame, so its arrow is only painted when the agent changes.
 let typeHand: CrewHand | null = null;
 function placeTypeHand(b: EditorBuffer, cw: number): void {
   const off = typingCaret.get(b.path);
-  if (off == null) { if (typeHand) typeHand.el.hidden = true; return; }
+  if (off == null || rowOn(b, lineAt(b.text, off)) < 0) { if (typeHand) typeHand.el.hidden = true; return; }
   if (!typeHand) {
     typeHand = crewHand();
     hlBoxes.after(typeHand.el);
@@ -845,7 +845,7 @@ function placeTypeHand(b: EditorBuffer, cw: number): void {
   const hand = typeHand;
   dressCrewHand(hand, locks[b.path]?.phase ?? 'assistant');
   const ls = lineStart(b.text, off);
-  const x = visualCol(b.text.slice(ls, lineEnd(b.text, ls)), off - ls) * cw, y = lineAt(b.text, off) * LINE_H;
+  const x = visualCol(b.text.slice(ls, lineEnd(b.text, ls)), off - ls) * cw, y = rowOn(b, lineAt(b.text, off)) * LINE_H;
   hand.el.hidden = false;
   // Its tip rests just after the caret, near the bottom of the line, so the letters being typed stay in view.
   hand.el.style.transform = `translate(${x + 3}px, ${y + 13}px)`;

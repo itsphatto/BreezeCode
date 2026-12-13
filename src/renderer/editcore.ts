@@ -132,13 +132,15 @@ function wordAt(text: string, off: number): [number, number] {
 }
 
 // Where a navigation key takes the caret. `goal` is the visual column vertical moves aim for; horizontal moves reset it.
-function moveCaret(text: string, starts: number[], sel: Sel, key: NavKey, mods: { shift: boolean; ctrl: boolean }, page: number, goal: number | null): { sel: Sel; goal: number | null } {
+function moveCaret(text: string, starts: number[], sel: Sel, key: NavKey, mods: { shift: boolean; ctrl: boolean }, page: number, goal: number | null, folds = new FoldMap()): { sel: Sel; goal: number | null } {
   const { head } = sel, lo = Math.min(sel.anchor, head), hi = Math.max(sel.anchor, head);
   const done = (to: number, g: number | null) => ({ sel: { anchor: mods.shift ? sel.anchor : to, head: to }, goal: g });
   if (key === 'ArrowLeft' || key === 'ArrowRight') {
     const left = key === 'ArrowLeft';
     if (!mods.shift && lo !== hi && !mods.ctrl) return done(left ? lo : hi, null);
-    const to = mods.ctrl ? (left ? wordLeft(text, head) : wordRight(text, head)) : (left ? prevChar(text, head) : nextChar(text, head));
+    let to = mods.ctrl ? (left ? wordLeft(text, head) : wordRight(text, head)) : (left ? prevChar(text, head) : nextChar(text, head));
+    const run = folds.run(lineOfOffset(starts, to)); // folded lines are stepped over
+    if (run) to = left ? lineEnd(text, starts[run.first - 1]) : starts[run.last + 1] ?? head;
     return done(to, null);
   }
   const line = lineOfOffset(starts, head), ls = starts[line], le = lineEnd(text, ls);
@@ -151,10 +153,10 @@ function moveCaret(text: string, starts: number[], sel: Sel, key: NavKey, mods: 
   }
   const rows = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : key === 'PageUp' ? -page : page;
   const g = goal ?? visualCol(text.slice(ls, le), head - ls);
-  const target = line + rows;
-  if (target < 0) return done(0, g);
-  if (target >= starts.length) return done(text.length, g);
-  const ts = starts[target];
+  const row = folds.row(line) + rows;
+  if (row < 0) return done(0, g);
+  if (row >= folds.count(starts.length)) return done(folds.hides(starts.length - 1) ? head : text.length, g);
+  const ts = starts[folds.line(row)];
   return done(ts + colAtVisual(text.slice(ts, lineEnd(text, ts)), g), g);
 }
 
@@ -361,6 +363,51 @@ function mergeEdits(edits: TextEdit[]): TextEdit[] {
   return out;
 }
 
+/* ----- Code folding: a fold keeps lines `from` and `to` on screen and hides the ones between ----- */
+interface Fold { from: number; to: number }
+// Where each line sits on screen once the folded ones are taken out. With no folds a line's row is its number.
+class FoldMap {
+  // The hidden runs of lines, in order and apart from each other; `before` counts the lines hidden ahead of each.
+  private readonly runs: { first: number; last: number; before: number }[] = [];
+  readonly key: string; // changes whenever what is hidden does
+
+  constructor(folds: readonly Fold[] = []) {
+    for (const f of folds.slice().sort((a, b) => a.from - b.from)) {
+      const first = f.from + 1, last = f.to - 1, prev = this.runs[this.runs.length - 1];
+      if (last < first) continue;
+      if (prev && first <= prev.last + 1) prev.last = Math.max(prev.last, last);
+      else this.runs.push({ first, last, before: 0 });
+    }
+    let before = 0;
+    for (const r of this.runs) { r.before = before; before += r.last - r.first + 1; }
+    this.key = this.runs.map(r => r.first + '-' + r.last).join();
+  }
+  // The last run that passes `ok`, which holds for a leading stretch of them.
+  private find(ok: (r: { first: number; last: number; before: number }) => boolean) {
+    let lo = 0, hi = this.runs.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (ok(this.runs[mid])) lo = mid + 1; else hi = mid; }
+    return this.runs[lo - 1];
+  }
+  // The hidden run holding `line`, if it is folded away.
+  run(line: number) { const r = this.find(x => x.first <= line); return r && line <= r.last ? r : undefined; }
+  hides(line: number): boolean { return !!this.run(line); }
+  // A folded line sits on the row of the line that folded it.
+  row(line: number): number {
+    const r = this.find(x => x.first <= line);
+    if (!r) return line;
+    return line <= r.last ? r.first - 1 - r.before : line - r.before - (r.last - r.first + 1);
+  }
+  line(row: number): number {
+    const r = this.find(x => x.first - x.before <= row);
+    return r ? row + r.before + (r.last - r.first + 1) : row;
+  }
+  // How many of the first `lines` lines are on screen.
+  count(lines: number): number {
+    const r = this.find(x => x.first < lines);
+    return r ? lines - r.before - (Math.min(r.last, lines - 1) - r.first + 1) : lines;
+  }
+}
+
 // Where 0-based lines (marks, breakpoints) go after `edits`, given in `before`'s offsets and not overlapping. Each
 // edit moves the lines below it by the newlines it adds or removes. A line whose start an edit replaces lands on
 // the edit's first line, or on the matching new line while the edit puts newlines back. Sorted, without duplicates.
@@ -394,8 +441,8 @@ function selIndexOf(sels: Sel[], s: Sel): number {
 }
 
 // A navigation key for every selection; cursors that land on each other become one.
-function moveSels(text: string, starts: number[], sels: Sel[], key: NavKey, mods: { shift: boolean; ctrl: boolean }, page: number): Sel[] {
-  return normalizeSels(sels.map(s => moveCaret(text, starts, s, key, mods, page, null).sel), text.length);
+function moveSels(text: string, starts: number[], sels: Sel[], key: NavKey, mods: { shift: boolean; ctrl: boolean }, page: number, folds?: FoldMap): Sel[] {
+  return normalizeSels(sels.map(s => moveCaret(text, starts, s, key, mods, page, null, folds).sel), text.length);
 }
 
 // True when text[p, p + len) has no word character right before or after it.

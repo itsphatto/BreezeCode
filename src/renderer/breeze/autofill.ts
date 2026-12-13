@@ -74,6 +74,9 @@ function hideSuggest(): void {
   editorGhost.textContent = '';
   editorGhost.style.translate = '';
   $('#editor').classList.remove('suggesting');
+  // An AI suggestion drawn into its line (aicomplete.ts) hid the real line: it shows again.
+  editorGhost.classList.remove('ai-inline');
+  $('#editor').classList.remove('ai-inline');
 }
 // Arrow keys move, Tab or Enter accepts, Escape closes. True when the key was used.
 function suggestKeys(e: KeyboardEvent, owner: HTMLElement): boolean {
@@ -170,12 +173,14 @@ function editorSuggest(b: EditorBuffer, force = false): void {
   const cw = measureChar();
   const r = ta.getBoundingClientRect();
   const x = r.left + 4 + visualCol(line, pos - ls - prefix.length) * cw - ta.scrollLeft;
-  const top = r.top + 10 + lineAt(b.text, pos) * LINE_H - ta.scrollTop;
+  const top = r.top + 10 + ta.folds.row(lineAt(b.text, pos)) * LINE_H - ta.scrollTop;
   // Only where nothing follows on the line, so the hint never covers real text.
   const lineEnd = b.text.indexOf('\n', pos);
   const clear = !b.text.slice(pos, lineEnd < 0 ? undefined : lineEnd).trim();
   const ghost = () => {
     const s = suggest?.items[suggest.sel], t = s?.insert ?? s?.text;
+    editorGhost.classList.remove('ai-inline'); // an AI suggestion's line copy (aicomplete.ts) goes
+    $('#editor').classList.remove('ai-inline');
     editorGhost.textContent = clear && s?.from == null && !s?.run && t?.startsWith(prefix) ? t.slice(prefix.length) : '';
     editorGhost.style.left = `${r.left + 4 + visualCol(line, pos - ls) * cw - ta.scrollLeft}px`;
     editorGhost.style.top = `${top}px`;
@@ -234,7 +239,7 @@ function placeLineHint(): void {
   const v = h.ta.value, ls = lineStart(v, h.pos), r = h.ta.getBoundingClientRect();
   editorGhost.style.translate = '';
   editorGhost.style.left = `${r.left + 4 + visualCol(v.slice(ls, h.pos), h.pos - ls) * measureChar() - h.ta.scrollLeft}px`;
-  editorGhost.style.top = `${r.top + 10 + lineAt(v, h.pos) * LINE_H - h.ta.scrollTop}px`;
+  editorGhost.style.top = `${r.top + 10 + h.ta.folds.row(lineAt(v, h.pos)) * LINE_H - h.ta.scrollTop}px`;
 }
 // Called right after Enter made a new line.
 function nextLineHint(b: EditorBuffer, ta: CodeSurface): void {
@@ -252,6 +257,7 @@ function nextLineHint(b: EditorBuffer, ta: CodeSurface): void {
   if (!text) return;
   lineHint = { ta, pos, value: v, text };
   editorGhost.textContent = text;
+  $('#editor').classList.add('suggesting'); // the line's error message would sit under the hint
   placeLineHint();
 }
 // Tab: puts the hinted line in. False when there is none, so Tab indents as usual.
@@ -260,6 +266,7 @@ function acceptLineHint(ta: CodeSurface): boolean {
   const { pos, text } = lineHint!;
   lineHint = null;
   editorGhost.textContent = '';
+  $('#editor').classList.remove('suggesting');
   replaceRange(ta, pos, pos, text);
   return true;
 }

@@ -101,14 +101,14 @@ function graphemeCuts(text: string): number[] {
 
 // Where the caret goes on lines the char grid can't place (Thai marks, CJK, emoji): measured on the drawn
 // line itself. Pure-ASCII lines, and lines not drawn or drawn from other text, return null (the grid is exact there).
-function lineMeasurer(lines: HTMLElement, first: () => number, text: () => string): Pick<SurfaceOpts, 'xAt' | 'colAt'> {
+function lineMeasurer(lines: HTMLElement, first: () => number, text: () => string, rowOf = (line: number) => line): Pick<SurfaceOpts, 'xAt' | 'colAt'> {
   const lineText = (line: number): string | null => {
     const t = text(), starts = lineStartsOf(t); // memoized, and shared with the rest of the editor
     return line < starts.length ? t.slice(starts[line], lineEnd(t, starts[line])) : null;
   };
   // The drawn line's text nodes, without the error message drawn after it; null unless it shows exactly `want`.
   const nodesOf = (line: number, want: string): Text[] | null => {
-    const el = lines.children[line - first()];
+    const el = lines.children[rowOf(line) - first()];
     if (!el) return null;
     const out: Text[] = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     let drawn = '';
@@ -129,7 +129,7 @@ function lineMeasurer(lines: HTMLElement, first: () => number, text: () => strin
     const t = lineText(line);
     if (t == null) return null;
     // Lines with colour boxes too: the boxes push the text after them right.
-    const boxed = t.includes('#') && !!lines.children[line - first()]?.querySelector('.color-swatch');
+    const boxed = t.includes('#') && !!lines.children[rowOf(line) - first()]?.querySelector('.color-swatch');
     return boxed || /[^\x00-\x7f]/.test(t) ? nodesOf(line, t) : null;
   };
   return {
@@ -324,11 +324,11 @@ function findBoxes(b: EditorBuffer, cw: number): HTMLElement[] {
   }
   // Only the hits in the drawn window get a box.
   const starts = lineStartsOf(b.text);
-  return vis.filter(off => { const ln = lineOfOffset(starts, off); return ln >= winFirst && ln < winLast; }).map(off => {
+  return vis.filter(off => inWindow(rowOn(b, lineOfOffset(starts, off)))).map(off => {
     const ln = lineOfOffset(starts, off), ls = starts[ln];
     const lt = b.text.slice(ls, lineEnd(b.text, ls));
     const x = codeX(lt, off - ls, cw), w = codeX(lt, off - ls + findLen, cw) - x;
-    return box(off === findHits[findIdx] ? 'hit cur' : 'hit', ln * LINE_H, x, Math.max(w, 2));
+    return box(off === findHits[findIdx] ? 'hit cur' : 'hit', rowOn(b, ln) * LINE_H, x, Math.max(w, 2));
   });
 }
 // Syntax errors: a red line, a squiggle under the mistake and the message after the code.
@@ -348,12 +348,12 @@ function squiggles(b: EditorBuffer, cw: number): HTMLElement[] {
   const text = b.text, starts = lineStartsOf(text);
   if (b.diagLines !== starts.length) return [];
   // Only the drawn window's: a file full of problems rebuilt hundreds of boxes on every keystroke.
-  const shown = b.diags.filter(d => { const ln = Math.min(d.line, starts.length - 1); return ln >= winFirst && ln < winLast; });
+  const shown = b.diags.filter(d => inWindow(rowOn(b, Math.min(d.line, starts.length - 1))));
   return shown.map(d => {
     const ln = Math.min(d.line, starts.length - 1), lt = text.slice(starts[ln], lineEnd(text, starts[ln]));
     const from = Math.min(d.col, lt.length), to = Math.min(lt.length, d.col + d.len);
     const x = codeX(lt, from, cw);
-    return box(d.sev === 2 ? 'squig warn' : 'squig', ln * LINE_H + LINE_H - 6, x, Math.max(codeX(lt, to, cw) - x, cw));
+    return box(d.sev === 2 ? 'squig warn' : 'squig', rowOn(b, ln) * LINE_H + LINE_H - 6, x, Math.max(codeX(lt, to, cw) - x, cw));
   });
 }
 /* ----- Matching tags: with the caret in an opening or closing tag, both halves light up ----- */
@@ -398,11 +398,11 @@ function tagMarks(b: EditorBuffer): [number, number][] {
   return pair ? pair.map(t => [t.nameStart, t.nameEnd] as [number, number]) : [];
 }
 function tagBoxes(b: EditorBuffer, cw: number): HTMLElement[] {
-  return tagMarks(b).map(([from, to]) => {
+  return tagMarks(b).filter(([from]) => rowOn(b, lineAt(b.text, from)) >= 0).map(([from, to]) => {
     const ln = lineAt(b.text, from), ls = lineStart(b.text, from);
     const lt = b.text.slice(ls, lineEnd(b.text, ls));
     const x = codeX(lt, from - ls, cw);
-    return box('tagpair', ln * LINE_H, x, Math.max(codeX(lt, to - ls, cw) - x, 2));
+    return box('tagpair', rowOn(b, ln) * LINE_H, x, Math.max(codeX(lt, to - ls, cw) - x, 2));
   });
 }
 /* ----- Scope guides: a thin line from a tag's or block's first line down to its end ----- */
@@ -497,7 +497,7 @@ function blocksOf(b: EditorBuffer): Block[] {
     if (lexer === 'html' || ext === 'jsx' || ext === 'tsx') {
       for (const [o, cl] of tagPairsOf(b)) add(o.start, cl.start);
     }
-    if (['js', 'css', 'json', 'java', 'rs', 'cs'].includes(lexer)) for (const [o, cl] of bracketPairs(text)) add(o, cl);
+    if (['js', 'css', 'json', 'java', 'rs', 'cs', 'cpp', 'go', 'php', 'kt'].includes(lexer)) for (const [o, cl] of bracketPairs(text)) add(o, cl);
     if (lexer === 'py') {
       // Python blocks are the lines indented under a line that ends with ':'.
       const raw = text.split('\n');
@@ -518,18 +518,20 @@ function blocksOf(b: EditorBuffer): Block[] {
   return blocks;
 }
 // Guides for the blocks in view; the innermost one around the caret is brighter.
-function guideBoxes(b: EditorBuffer, caret: number, cw: number, first = winFirst, last = winLast): HTMLElement[] {
+function guideBoxes(b: EditorBuffer, caret: number, cw: number, first = winFirst, last = winLast, folds = new FoldMap()): HTMLElement[] {
   const blocks = blocksOf(b);
   let on: Block | undefined;
   for (const k of blocks) if (k.start <= caret && caret <= k.end && (!on || k.end - k.start < on.end - on.start)) on = k;
-  return blocks.filter(k => k.to > first && k.from < last).map(k => {
-    const d = box(k === on ? 'guide on' : 'guide', (k.from + 1) * LINE_H, k.col * cw);
-    d.style.height = `${(k.to - k.from - 1) * LINE_H}px`;
+  return blocks.filter(k => !folds.hides(k.from) && folds.row(k.to) > first && folds.row(k.from) < last).map(k => {
+    const top = folds.row(k.from) + 1;
+    const d = box(k === on ? 'guide on' : 'guide', top * LINE_H, k.col * cw);
+    d.style.height = `${(folds.row(k.to) - top) * LINE_H}px`;
     if (k.gaps) {
       // Soft cut: the line fades out a few px before the text and back in after it.
       const F = 4, stops = ['#000 0'];
       for (const [a, z] of k.gaps) {
-        const y0 = (a - k.from - 1) * LINE_H, y1 = (z - k.from - 1) * LINE_H;
+        const y0 = (folds.row(a) - top) * LINE_H, y1 = (folds.row(z) - top) * LINE_H;
+        if (y0 >= y1) continue; // folded away
         stops.push(`#000 ${y0 - F}px`, `transparent ${y0 + 2}px`, `transparent ${y1 - 2}px`, `#000 ${y1 + F}px`);
       }
       d.style.maskImage = `linear-gradient(${stops.join(', ')})`;
@@ -538,15 +540,101 @@ function guideBoxes(b: EditorBuffer, caret: number, cw: number, first = winFirst
   });
 }
 let tagKey = '';
-function lineHtml(h: string, i: number, add: Set<number> | undefined, d: Diag | undefined, del?: Set<number>): string {
+function lineHtml(h: string, i: number, add: Set<number> | undefined, d: Diag | undefined, del?: Set<number>, shut = false): string {
   const cls = ['ln', add?.has(i) ? 'added' : '', del?.has(i) ? 'removed' : '', d ? (d.sev === 2 ? 'warn' : 'err') : '', i === curLine ? 'cur-line' : ''].filter(Boolean).join(' ');
   const msg = d ? `<span class="diag-msg">${esc(d.msg)}</span>` : '';
-  return `<div class="${cls}">${h}${msg}</div>`;
+  const chip = shut ? `<span class="fold-chip" data-unfold="${i}" title="Unfold"></span>` : '';
+  return `<div class="${cls}">${h}${chip}${msg}</div>`;
 }
-function gutterHtml(path: string, i: number, d: Diag | undefined, mark?: ChangeMark, marked = false): string {
+function gutterHtml(path: string, i: number, d: Diag | undefined, mark?: ChangeMark, marked = false, fold?: 'open' | 'shut'): string {
   const cls = [i === curLine ? 'cur' : '', d ? (d.sev === 2 ? 'warn' : 'err') : '', mark ? `git-${mark}` : ''].filter(Boolean).join(' ');
   const attrs = (cls ? ` class="${cls}"` : '') + (d ? ` title="${escAttr(d.msg)}"` : '');
-  return `<div${attrs}>${markDot(i, marked)}${lineNoHtml(path, i)}</div>`;
+  const chevron = fold ? `<span class="fold-btn${fold === 'shut' ? ' shut' : ''}" data-fold="${i}" title="${fold === 'shut' ? 'Unfold (Ctrl+Shift+])' : 'Fold (Ctrl+Shift+[)'}"></span>` : '';
+  return `<div${attrs}>${markDot(i, marked)}${lineNoHtml(path, i)}${chevron}</div>`;
+}
+
+/* ----- Code folding: a chevron beside the first line of each function, tag or block ----- */
+// Each buffer's folds, first line → closing line, and the text they were last matched to.
+const foldState = new WeakMap<EditorBuffer, { text: string; folds: Map<number, number> }>();
+// First line → closing line of every block that can fold, the longest where several start on one line.
+const foldableCache = new WeakMap<Block[], Map<number, number>>();
+function foldable(b: EditorBuffer): Map<number, number> {
+  const blocks = blocksOf(b);
+  let m = foldableCache.get(blocks);
+  if (!m) {
+    m = new Map();
+    for (const k of blocks) if (k.to - k.from >= 2 && k.to > (m.get(k.from) ?? 0)) m.set(k.from, k.to);
+    foldableCache.set(blocks, m);
+  }
+  return m;
+}
+const isFolded = (b: EditorBuffer, line: number) => !!foldState.get(b)?.folds.has(line);
+// The row a line is drawn on in the main editor, -1 when it is folded away.
+const rowOn = (b: EditorBuffer, line: number): number => (b.ta?.folds.hides(line) ? -1 : b.ta?.folds.row(line) ?? line);
+const inWindow = (row: number) => row >= winFirst && row < winLast;
+function applyFolds(b: EditorBuffer): void {
+  const map = new FoldMap([...(foldState.get(b)?.folds ?? [])].map(([from, to]) => ({ from, to })));
+  if (b.ta && map.key !== b.ta.folds.key) b.ta.setFolds(map);
+}
+// Brings the folds up to the editor's text (moved with their lines, dropped when their block has gone).
+function syncFolds(b: EditorBuffer): void {
+  const st = foldState.get(b), ta = b.ta;
+  if (!st || !ta) return;
+  const text = ta.value;
+  if (st.text !== text) {
+    const edits = editsFor(st.text, text, ta.lastEdits);
+    const move = (line: number) => shiftLinesByEdits([line], st.text, edits)[0];
+    st.folds = new Map([...st.folds].map(([from, to]) => [move(from), move(to)]));
+    st.text = text;
+  }
+  // The buffer catches up in the input handler; only then are the blocks those of this text.
+  if (b.text === text && st.folds.size) {
+    const now = foldable(b);
+    for (const from of [...st.folds.keys()]) {
+      const to = now.get(from);
+      if (to == null) st.folds.delete(from); else st.folds.set(from, to);
+    }
+  }
+  applyFolds(b);
+}
+// Opens every fold hiding one of these offsets (a jump, a find hit, an undo). True when one did.
+function openFolds(b: EditorBuffer, offsets: number[]): boolean {
+  const st = foldState.get(b), ta = b.ta;
+  if (!st?.folds.size || !ta) return false;
+  const starts = lineStartsOf(ta.value), lines = offsets.map(o => lineOfOffset(starts, o));
+  const shut = [...st.folds].filter(([from, to]) => lines.some(l => l > from && l < to));
+  if (!shut.length) return false;
+  for (const [from] of shut) st.folds.delete(from);
+  applyFolds(b);
+  return true;
+}
+function setFolded(b: EditorBuffer, from: number, shut: boolean): void {
+  const ta = b.ta;
+  if (!ta) return;
+  syncFolds(b);
+  const st = foldState.get(b) ?? { text: ta.value, folds: new Map<number, number>() };
+  if (shut) {
+    const to = foldable(b).get(from);
+    if (to == null) return;
+    // A cursor inside would open it again at once: it moves to the end of the first line.
+    const starts = lineStartsOf(ta.value), end = lineEnd(ta.value, starts[from]);
+    const out = (o: number) => { const l = lineOfOffset(starts, o); return l > from && l < to ? end : o; };
+    ta.setSelections(ta.selections.map(s => ({ anchor: out(s.anchor), head: out(s.head) })), ta.primaryIndex);
+    st.folds.set(from, to);
+  } else if (!st.folds.delete(from)) return;
+  foldState.set(b, st);
+  applyFolds(b);
+  renderCode();
+}
+// Ctrl+Shift+[ folds the innermost block round the caret; Ctrl+Shift+] opens the one folded on its line.
+function foldAtCaret(b: EditorBuffer, shut: boolean): void {
+  const ta = b.ta;
+  if (!ta) return;
+  const line = lineOfOffset(lineStartsOf(ta.value), ta.selectionStart);
+  if (!shut) { setFolded(b, line, false); return; }
+  let best = -1;
+  for (const [from, to] of foldable(b)) if (from <= line && line <= to && from > best && !isFolded(b, from)) best = from;
+  if (best >= 0) setFolded(b, best, true);
 }
 
 /* ----- Line marks ----- */
@@ -621,7 +709,9 @@ for (const [gutter, path] of [['#gutter', () => active], ['#splitGutter', () => 
     const dot = (e.target as HTMLElement).closest<HTMLElement>('[data-mark]');
     if (dot) { toggleMark(path(), Number(dot.dataset.mark)); return; }
     const no = (e.target as HTMLElement).closest<HTMLElement>('[data-bp]');
-    if (no) toggleBreakpoint(path(), Number(no.dataset.bp));
+    if (no) { toggleBreakpoint(path(), Number(no.dataset.bp)); return; }
+    const fold = (e.target as HTMLElement).closest<HTMLElement>('[data-fold]'), b = activeText();
+    if (fold && b) setFolded(b, Number(fold.dataset.fold), !isFolded(b, Number(fold.dataset.fold)));
   });
 }
 
@@ -668,7 +758,7 @@ function visibleLines(ta: CodeSurface, total: number): [number, number] {
 const longShown = new WeakMap<EditorBuffer, Map<number, number>>();
 const shownOf = (b: EditorBuffer, line: number) => longShown.get(b)?.get(line) ?? LONG_LINE;
 // The chip sits in the drawn lines, under the editing surface that takes the pointer, so it is found by position.
-const chipAt = (e: MouseEvent) => document.elementsFromPoint(e.clientX, e.clientY).find(el => el.classList.contains('show-more')) as HTMLElement | undefined;
+const chipAt = (e: MouseEvent) => document.elementsFromPoint(e.clientX, e.clientY).find(el => el.matches('.show-more, .fold-chip')) as HTMLElement | undefined;
 for (const [area, bufOf] of [[$('#editor .code'), activeBuf], [$('.split-editor .code'), () => splitBuf()]] as const) {
   let hot: HTMLElement | undefined;
   area.addEventListener('mousemove', e => {
@@ -685,6 +775,7 @@ for (const [area, bufOf] of [[$('#editor .code'), activeBuf], [$('.split-editor 
     const chip = chipAt(e), b = bufOf();
     if (!chip || !b || e.button !== 0) return;
     e.preventDefault(); e.stopPropagation();
+    if (chip.dataset.unfold != null) { setFolded(b, Number(chip.dataset.unfold), false); return; }
     const line = Number(chip.dataset.more), m = longShown.get(b) ?? new Map<number, number>();
     m.set(line, shownOf(b, line) + LONG_LINE_STEP);
     longShown.set(b, m);
@@ -698,24 +789,28 @@ function renderCode(): void {
   if (!b) return;
   if (nbShown(b)) { renderNotebook(b); return; }
   if (dfShown(b)) { renderDocFile(b); return; }
+  syncFolds(b);
   applyPendingScroll(b);
   const doc = highlighted(b);
   const count = doc.lines.length;
-  winTotal = count;
+  const folds = b.ta.folds, shown = folds.count(count), can = foldable(b);
+  winTotal = shown;
   curLine = lineOfOffset(doc.lines, b.ta.selectionStart);
   const cw = measureChar();
   const errAt = visibleDiags(b, count);
   const add = added[b.path], del = removed[b.path];
   const marks = changeMarks(b), marked = lineMarks.get(b.path);
-  const [vf, vl] = visibleLines(b.ta, count);
+  const [vf, vl] = visibleLines(b.ta, shown);
   winFirst = Math.max(0, vf - OVERSCAN);
-  winLast = Math.min(count, vl + OVERSCAN);
+  winLast = Math.min(shown, vl + OVERSCAN);
   const rows: string[] = [], nums: string[] = [];
   swatchCss = CSS_FILE.test(b.path);
-  for (let i = winFirst; i < winLast; i++) {
+  for (let row = winFirst; row < winLast; row++) {
+    const i = folds.line(row);
     const lt = doc.text.slice(doc.lines[i], lineEnd(doc.text, doc.lines[i]));
-    rows.push(lineHtml(withSwatches(lineHtmlOf(doc, i, shownOf(b, i)), lt), i, add, errAt.get(i), del));
-    nums.push(gutterHtml(b.path, i, errAt.get(i), marks?.get(i), !!marked?.has(i)));
+    const shut = isFolded(b, i);
+    rows.push(lineHtml(withSwatches(lineHtmlOf(doc, i, shownOf(b, i)), lt), i, add, errAt.get(i), del, shut));
+    nums.push(gutterHtml(b.path, i, errAt.get(i), marks?.get(i), !!marked?.has(i), shut ? 'shut' : can.has(i) ? 'open' : undefined));
   }
   patchRows(hlLines, rows);
   paintSwatches(hlLines);
@@ -732,7 +827,7 @@ function renderCode(): void {
   updateStatus();
 }
 function paintBoxes(b: EditorBuffer & { ta: CodeSurface }, cw: number): void {
-  patchBoxes(hlBoxes, [...guideBoxes(b, b.ta.selectionStart, cw), ...findBoxes(b, cw), ...squiggles(b, cw), ...tagBoxes(b, cw), ...typingCaretBox(b, cw)]);
+  patchBoxes(hlBoxes, [...guideBoxes(b, b.ta.selectionStart, cw, winFirst, winLast, b.ta.folds), ...findBoxes(b, cw), ...squiggles(b, cw), ...tagBoxes(b, cw), ...typingCaretBox(b, cw)]);
 }
 function syncScroll(): void {
   const b = activeText();
@@ -883,7 +978,7 @@ function drawMinimap(): void {
   const editor = $('#editor'), code = b?.ta.root.parentElement;
   editor.classList.toggle('minimap-on', show);
   if (!show || !b || !code) return;
-  const ta = b.ta, doc = highlighted(b), lines = doc.lines.length;
+  const ta = b.ta, doc = highlighted(b), lines = ta.folds.count(doc.lines.length);
   editor.style.setProperty('--mm-width', `${clamp(editor.clientWidth - code.offsetLeft - ta.contentWidth, MM_MIN_WIDTH, MM_WIDTH)}px`);
   const dpr = devicePixelRatio || 1;
   const g = mmGeometry(ta, lines), w = g.w;
@@ -894,7 +989,7 @@ function drawMinimap(): void {
   }
   const ctx = mmCanvas.getContext('2d');
   if (!ctx) return;
-  const strip = minimapStrip(doc, g, dpr);
+  const strip = minimapStrip(doc, g, dpr, ta.folds);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, mmCanvas.width, mmCanvas.height);
   if (strip) ctx.drawImage(strip.canvas, 0, (g.y.offset - strip.first * MM_LINE) * dpr, mmCanvas.width, mmCanvas.height, 0, 0, mmCanvas.width, mmCanvas.height);
@@ -906,11 +1001,11 @@ function drawMinimap(): void {
 // every glyph on each scroll step was the costliest part of scrolling. A text change draws just the lines in view;
 // scrolling the same text draws twice the view's worth, so the next many steps are copies.
 const MM_STRIP_MAX = 16000; // device px: much taller canvases are refused or slow
-function minimapStrip(doc: HlDoc, g: ReturnType<typeof mmGeometry>, dpr: number): typeof mmStrip {
-  const lines = doc.lines.length, perLine = MM_LINE * dpr;
+function minimapStrip(doc: HlDoc, g: ReturnType<typeof mmGeometry>, dpr: number, folds: FoldMap): typeof mmStrip {
+  const lines = folds.count(doc.lines.length), perLine = MM_LINE * dpr;
   const first = Math.floor(g.y.offset / MM_LINE), last = Math.min(lines, Math.ceil((g.y.offset + g.h) / MM_LINE));
   const family = getComputedStyle($('#hl')).fontFamily || 'monospace';
-  const key = `${g.w}|${dpr}|${g.x.offset}|${family}`;
+  const key = `${g.w}|${dpr}|${g.x.offset}|${family}|${folds.key}`;
   const old = mmStrip, same = old?.doc === doc && old.key === key;
   if (same && first >= old.first && last <= old.first + old.count) return old;
   const span = last - first, most = Math.max(span, Math.floor(MM_STRIP_MAX / perLine));
@@ -931,10 +1026,11 @@ function minimapStrip(doc: HlDoc, g: ReturnType<typeof mmGeometry>, dpr: number)
   const colFrom = Math.floor(g.x.offset / charW), colEnd = Math.ceil(g.x.offset / charW) + cols;
   const text = doc.text, starts = doc.starts, kinds = doc.kinds;
   const plain = mmColor(null);
-  for (let i = start; i < start + count; i++) {
-    const end = i + 1 < lines ? doc.lines[i + 1] - 1 : text.length;
+  for (let row = start; row < start + count; row++) {
+    const i = folds.line(row);
+    const end = i + 1 < doc.lines.length ? doc.lines[i + 1] - 1 : text.length;
     const entry = walkToCol(text, doc.lines[i], end, colFrom), from = entry.at, to = Math.min(end, from + cols * 2);
-    const y = (i - start) * MM_LINE;
+    const y = (row - start) * MM_LINE;
     let k = starts.length ? lineOfOffset(starts, from) : -1;
     let col = entry.col, runStart = -1, runColor = '', run = '';
     const flush = () => { if (runStart >= 0) { ctx.fillStyle = runColor; ctx.fillText(run, (runStart * charW - g.x.offset) / sx, y); runStart = -1; run = ''; } };
@@ -956,7 +1052,7 @@ mmEl.addEventListener('pointerdown', e => {
   const b = activeText();
   if (!b || e.button !== 0) return;
   e.preventDefault();
-  const ta = b.ta, lines = highlighted(b).lines.length;
+  const ta = b.ta, lines = ta.folds.count(highlighted(b).lines.length);
   const r = mmEl.getBoundingClientRect();
   let g = mmGeometry(ta, lines);
   // Off the box: centre the view on the clicked spot first.
@@ -1174,13 +1270,17 @@ $('#splitSash').addEventListener('pointerdown', e => {
 function updateCaret(): void {
   const b = activeText();
   if (!b) return;
+  syncFolds(b);
+  // A cursor that has landed in folded lines opens them.
+  if (openFolds(b, b.ta.selections.flatMap(s => [s.anchor, s.head]))) queueRender();
   const i = lineAt(b.text, b.ta.selectionStart);
   if (i !== curLine) {
-    for (const l of [curLine, i]) { forgetRow(hlLines.children[l - winFirst]); forgetRow(gutLines.children[l - winFirst]); }
-    hlLines.children[curLine - winFirst]?.classList.remove('cur-line');
-    gutLines.children[curLine - winFirst]?.classList.remove('cur');
-    hlLines.children[i - winFirst]?.classList.add('cur-line');
-    gutLines.children[i - winFirst]?.classList.add('cur');
+    const was = rowOn(b, curLine) - winFirst, now = rowOn(b, i) - winFirst;
+    for (const r of [was, now]) { forgetRow(hlLines.children[r]); forgetRow(gutLines.children[r]); }
+    hlLines.children[was]?.classList.remove('cur-line');
+    gutLines.children[was]?.classList.remove('cur');
+    hlLines.children[now]?.classList.add('cur-line');
+    gutLines.children[now]?.classList.add('cur');
     curLine = i;
   }
   // Clicking (or arrowing) into a tag marks it and its partner; the boxes are swapped without redrawing the code.
@@ -1234,7 +1334,8 @@ function nextProblem(): void {
 }
 function revealOffset(b: EditorBuffer, off: number, ta: CodeSurface | null = b.ta): void {
   if (!ta) return;
-  const top = lineAt(b.text, off) * LINE_H;
+  if (ta === b.ta && openFolds(b, [off])) renderCode();
+  const top = ta.folds.row(lineAt(b.text, off)) * LINE_H;
   if (top < ta.scrollTop || top > ta.scrollTop + ta.clientHeight - LINE_H * 3) ta.scrollTop = Math.max(0, top - ta.clientHeight / 3);
   const ls = lineStart(b.text, off);
   const x = visualCol(b.text.slice(ls, lineEnd(b.text, ls)), off - ls) * measureChar();
@@ -1375,11 +1476,16 @@ function editorKeys(e: KeyboardEvent): void {
   if (e.key === 'Escape') {
     wordRun = null; // ends a whole-word Ctrl+D run, even with one selection left
     hideSuggest(); // with no list showing yet, an Emmet preview still on its way must not open one
+    dropAiHint(); // nor an AI code suggestion still on its way
   }
+  if (b && !multi && e.altKey && !e.ctrlKey && !e.metaKey && e.key === '\\') { e.preventDefault(); aiCompleteNow(b); return; } // ask the AI now
   if (multi && e.key === 'Escape' && plainKey(e) && !e.shiftKey) { e.preventDefault(); ta.clearExtras(); return; }
   if (multi && e.key === 'Tab' && plainKey(e)) { e.preventDefault(); if (!e.shiftKey) ta.insertText(INDENT); return; }
   if (b && !multi && closeTagKey(e, ta, b)) { e.preventDefault(); return; }
   if (b && !multi && pairKey(e, ta)) { e.preventDefault(); return; }
+  if (b && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.code === 'BracketLeft' || e.code === 'BracketRight') && ta === b.ta) {
+    e.preventDefault(); foldAtCaret(b, e.code === 'BracketLeft'); return;
+  }
   if (b && e.ctrlKey && e.key === ' ') { e.preventDefault(); editorSuggest(b, true); return; } // none with several cursors
   if (b && (e.ctrlKey || e.metaKey) && !e.altKey && (k === 'z' || k === 'y')) {
     const isUndo = k === 'z' && !e.shiftKey;
@@ -1427,6 +1533,7 @@ function editorKeys(e: KeyboardEvent): void {
     }
   } else if (e.key === 'Tab' && plainKey(e)) {
     e.preventDefault();
+    if (!e.shiftKey && acceptAiHint(ta)) return;
     if (!e.shiftKey && acceptLineHint(ta)) return;
     if (!e.shiftKey && b && emmetCandidate(b, ta)) {
       const value = ta.value, caret = ta.selectionStart;

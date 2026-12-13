@@ -189,6 +189,19 @@ contextBridge.exposeInMainWorld('breeze', {
     chatLogs: () => invoke('agent:chatLogs'),
     chatLog: (agent: unknown, session: unknown) => invoke('agent:chatLog', agent, session),
     ask: (opts: unknown) => invoke('agent:ask', opts),
+    // AI code suggestions (ghost text in the editor), and the models Copilot CLI offers for them.
+    complete: (opts: unknown) => invoke('ai:complete', opts),
+    warm: (opts: unknown) => invoke('ai:warm', opts),
+    copilotModels: () => invoke('ai:copilotModels'),
+    // GitHub Copilot's language server: fast inline suggestions, with its own GitHub sign-in.
+    copilotStatus: () => invoke('copilot:status'),
+    copilotSignIn: () => invoke('copilot:signIn'),
+    copilotSignOut: () => invoke('copilot:signOut'),
+    copilotInline: (opts: unknown) => invoke('copilot:inline', opts),
+    copilotAccepted: (command: unknown) => invoke('copilot:accepted', command),
+    copilotLsModels: () => invoke('copilot:models'),
+    copilotSetModel: (id: unknown) => invoke('copilot:setModel', id),
+    onCopilotAuth: (cb: Listener) => listen('copilot:auth', cb),
     onEvent: (cb: Listener) => listen('agent:event', cb),
     // Remote Control: on or off for every Claude Code chat; a turn started from the Claude app.
     remoteControl: (on: unknown) => invoke('agent:remoteControl', on),

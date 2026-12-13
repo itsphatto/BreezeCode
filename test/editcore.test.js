@@ -382,3 +382,27 @@ test('walkToCol keeps tab stops, stops at the line end, and bounds huge lines', 
   assert.deepEqual(plain(walkToCol('\t'.repeat(5000), 0, 5000, 30000)), { at: 4096 + 30000 - 4096 * 4, col: 30000 }); // only 4096 chars walked
 });
 
+
+test('FoldMap turns lines into screen rows and back, merging nested folds', () => {
+  const FoldMap = vm.runInContext('FoldMap', ctx);
+  // Lines 2..4 and 8..8 hidden; the fold inside the first changes nothing.
+  const f = new FoldMap([{ from: 1, to: 5 }, { from: 2, to: 4 }, { from: 7, to: 9 }]);
+  assert.deepEqual([0, 1, 2, 4, 5, 7, 8, 9].map(l => f.row(l)), [0, 1, 1, 1, 2, 4, 4, 5]);
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(r => f.line(r)), [0, 1, 5, 6, 7, 9, 10]);
+  assert.deepEqual([1, 2, 4, 5, 8].map(l => f.hides(l)), [false, true, true, false, true]);
+  assert.equal(f.count(12), 8);
+  assert.equal(f.count(3), 2); // the text got shorter than the fold
+  const none = new FoldMap();
+  assert.deepEqual([none.row(7), none.line(7), none.count(7), none.hides(7)], [7, 7, 7, false]);
+});
+
+test('moveCaret steps over folded lines', () => {
+  const FoldMap = vm.runInContext('FoldMap', ctx);
+  const text = 'f() {\n  a\n  b\n}\nend', starts = lineStarts(text); // lines start at 0, 6, 10, 14, 16
+  const f = new FoldMap([{ from: 0, to: 3 }]);
+  const go = (head, key) => moveCaret(text, starts, { anchor: head, head }, key, { shift: false, ctrl: false }, 10, null, f).sel.head;
+  assert.equal(go(0, 'ArrowDown'), 14);
+  assert.equal(go(14, 'ArrowUp'), 0);
+  assert.equal(go(5, 'ArrowRight'), 14); // from the end of the first line to the closing one
+  assert.equal(go(14, 'ArrowLeft'), 5);
+});

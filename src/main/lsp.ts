@@ -53,6 +53,8 @@ const LANGS: Record<string, [string, string]> = {
 };
 const SERVER_IDLE_MS = 3 * 60_000; // LspManager.stopWhenUnused
 const langOf = (rel: string) => LANGS[path.extname(rel).slice(1).toLowerCase()] ?? null;
+// The LSP language id for a file (typescript, python…), else its extension: GitHub Copilot's server uses it for its prompt.
+export const lspLanguageId = (rel: string) => langOf(rel)?.[0] ?? (path.extname(rel).slice(1).toLowerCase() || 'plaintext');
 
 // Programs to look for on the PATH, first found wins. `init` is sent as initializationOptions.
 const SERVERS: Record<string, { bin: string; args: string[]; init?: unknown }[]> = {

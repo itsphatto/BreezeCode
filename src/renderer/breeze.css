@@ -4648,6 +4648,21 @@ body.preview-full #winControls {
   visibility: hidden;
 }
 
+/* An AI code suggestion is on its way (aicomplete.ts): a small pulsing dot in the editor's top right. */
+#editor.ai-thinking::after {
+  content: '';
+  position: absolute;
+  top: 10px;
+  right: 22px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-3);
+  pointer-events: none;
+  z-index: 3;
+  animation: pulse 1s ease-in-out infinite;
+}
+
 .gutter .err {
   color: var(--err);
 }
@@ -12735,6 +12750,22 @@ body.vibing .ide {
 }
 
 .tint-local {
+/* An AI suggestion drawn into its line (aicomplete.ts): a copy of the line in its own colours, the suggestion grey at
+   the caret, over the real line, which is hidden meanwhile. */
+.editor-ghost.ai-inline {
+  color: var(--code-text);
+  tab-size: 4;
+}
+
+.editor-ghost .ai-ghost-text {
+  color: var(--text-3);
+}
+
+#editor.ai-inline #hl .ln.cur-line,
+#editor.ai-inline #hl .ln.cur-line * {
+  color: transparent !important;
+}
+
   --tint: #34d399;
 }
 
@@ -23681,3 +23712,72 @@ body > .board-preview.full {
 .board-mark-openrouter { mask-image: url(../../assets/icons/openrouter_mark.png); }
 .board-mark-deepseek { mask-image: url(../../assets/icons/deepseek_white.svg); }
 .board-mark-dsh { mask-image: url(../../assets/icons/deepseek_white.svg); }
+
+/* Code folding: a chevron in the gutter's right margin, shown while the pointer is over the gutter and always on a
+   folded line, which also ends in a "…" chip. */
+.gutter .fold-btn {
+  position: absolute;
+  right: -15px;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  cursor: pointer;
+}
+
+.gutter .fold-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+  rotate: 90deg;
+  opacity: 0;
+  transition: opacity .12s ease, rotate .18s var(--spring);
+}
+
+.gutter:hover .fold-btn::after {
+  opacity: .7;
+}
+
+.gutter .fold-btn:hover::after {
+  opacity: 1;
+}
+
+.gutter .fold-btn.shut::after {
+  rotate: 0deg;
+  opacity: 1;
+}
+
+/* Takes the pointer so it can be found by position, as .show-more is (.hl itself lets it through). */
+.fold-chip {
+  pointer-events: auto;
+}
+
+.fold-chip::after {
+  content: "\2026";
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--bg-3);
+  color: var(--text-2);
+}
+
+/* ---------- Glass popups ----------
+   With the window see-through, Chromium lays a popup's blurred backdrop over the sharp original rather than in its
+   place, so no blur radius hides it. #frost (breeze.html) puts a solid sheet of the theme's colour under the
+   blurred copy: only the blurred version of what is behind reaches the popup. */
+.frost-base { flood-color: var(--bd-solid); }
+
+:root[data-backdrop="glass"] .menu {
+  -webkit-backdrop-filter: blur(28px) saturate(170%) url(#frost);
+  backdrop-filter: blur(28px) saturate(170%) url(#frost);
+}
+
+:root[data-backdrop="glass"] .cmd-center.open .cmd-box,
+:root[data-backdrop="glass"] .cmd-center.break .cmd-box {
+  -webkit-backdrop-filter: blur(44px) saturate(170%) url(#frost);
+  backdrop-filter: blur(44px) saturate(170%) url(#frost);
+}

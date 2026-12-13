@@ -254,7 +254,7 @@ function createSurface(b: EditorBuffer): CodeSurface {
   let self: CodeSurface | null = null;
   const ta = self = new CodeSurface($('#editor .code'), {
     get lineHeight() { return LINE_H; }, charWidth: measureChar, pad: { top: 10, left: 4, right: 24, bottom: 10 }, label: `Editing ${b.untitled ? baseName(b.path) : b.path}`,
-    ...lineMeasurer(hlLines, () => winFirst, () => self?.value ?? ''),
+    ...lineMeasurer(hlLines, () => winFirst, () => self?.value ?? '', line => self?.folds.row(line) ?? line),
   });
   ta.classList.add('hidden');
   ta.value = b.text;
@@ -274,11 +274,12 @@ function createSurface(b: EditorBuffer): CodeSurface {
     queueRender(); saveSession(); scheduleLint(b); lspChanged(b); autoSaveSoon();
     // Suggest words while typing one; any other edit closes the list.
     if (b.lastEdit?.kind === 'type' && Date.now() - b.lastEdit.at < 100) editorSuggest(b); else hideSuggest();
+    aiCompleteSoon(b); // AI code suggestions: asks again once typing pauses (aicomplete.ts)
   });
   ta.addEventListener('input', e => linkTagAfter(ta, e)); // after the handler above has taken the text
   ta.addEventListener('blur', hideSuggest);
   ta.addEventListener('mousedown', hideSuggest);
-  ta.addEventListener('scroll', () => { if (suggest?.owner === ta.input) scrollSuggest(ta); else placeLineHint(); }); // follow the caret
+  ta.addEventListener('scroll', () => { if (suggest?.owner === ta.input) scrollSuggest(ta); else { placeLineHint(); placeAiHint(); } }); // follow the caret
   ta.addEventListener('scroll', syncScroll);
   ta.addEventListener('keydown', e => editorKeys(e as KeyboardEvent));
   ta.addEventListener('selectionchange', updateCaret); // also fires on focus

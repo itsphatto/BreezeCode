@@ -595,6 +595,17 @@ function demoApi(): BreezeApi {
       async setModel() { return true; },
       // Canned replies for the conflict Duel: an advocate argues its side; the judge merges the two versions it was shown
       // (ours, then theirs' lines that ours doesn't have) in a fenced block.
+      async complete() { return ''; },
+      async warm() { /* nothing to start in the demo */ },
+      async copilotModels() { return []; },
+      async copilotStatus() { return { installed: false, status: 'NotInstalled' }; },
+      async copilotSignIn() { return { status: 'NotInstalled' }; },
+      async copilotSignOut() { return { status: 'NotInstalled' }; },
+      async copilotInline() { return null; },
+      async copilotAccepted() { /* demo */ },
+      async copilotLsModels() { return []; },
+      async copilotSetModel() { /* demo */ },
+      onCopilotAuth() { return () => undefined; },
       async ask({ prompt }) {
         await wait(700);
         if (!prompt.includes('You are the judge')) {

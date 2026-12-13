@@ -66,6 +66,8 @@ import type { Bp } from './debugTypes';
 import type { GdbBuild } from './debugGdb';
 import type { McpServer } from './mcp';
 import type { ServerSpec } from './lsp';
+import { CopilotLs } from './copilotls';
+import { WarmClaude } from './claudewarm';
 import type { PowerState } from './power';
 
 // JSON read from other programs' logs and streams (Claude Code, Codex, Ollama, GitHub). Its shape changes between
@@ -6504,6 +6506,111 @@ handle('agent:ask', async (_e, { agent, prompt, model, effort } = {}) => {
   const id = await writerFor(agent) || await defaultCommitAgent();
   if (!id) throw new Error('No AI agent is available');
   return agent && id !== agent ? COMMIT_WRITERS[id](base, prompt, undefined, undefined, true) : COMMIT_WRITERS[id](base, prompt, model, effort, true);
+});
+
+/* ================= AI code suggestions ================= */
+// Ghost text in the editor, as GitHub Copilot draws it in VS Code. The renderer picks the agent (Copilot when it is
+// installed, else the default agent, or the one chosen in Settings → Agents) and builds the prompt; this runs it once,
+// with no tools, and returns its reply as it came. A newer request stops Copilot's older one: only the latest matters.
+let aiCompleteChild: ReturnType<typeof spawn> | null = null;
+const warmClaude = new WarmClaude();
+app.on('will-quit', () => warmClaude.stop());
+function copilotComplete(base: string, prompt: string, model: string | undefined): Promise<string> {
+  const bin = agentBins.get('copilot');
+  if (!bin) throw new Error('GitHub Copilot was not found');
+  const args = ['--silent', '--no-ask-user', '--no-custom-instructions', ...COPILOT_READ_ONLY, '--deny-tool=read', '--deny-tool=url', '--model', model || 'auto'];
+  aiCompleteChild?.kill();
+  return new Promise<string>((resolve, reject) => {
+    const child = /\.(?:cmd|bat)$/i.test(bin)
+      ? spawn(shellCommand(bin, args), { cwd: base, windowsHide: true, env: { ...process.env, PWD: base }, shell: true })
+      : spawn(bin, args, { cwd: base, windowsHide: true, env: { ...process.env, PWD: base } });
+    aiCompleteChild = child;
+    let out = '', err = '';
+    const timer = setTimeout(() => child.kill(), 30000);
+    child.stdout!.setEncoding('utf8');
+    child.stdout!.on('data', (chunk: string) => { out += chunk; });
+    child.stderr!.setEncoding('utf8');
+    child.stderr!.on('data', (chunk: string) => { err += chunk; });
+    child.stdin!.on('error', () => { /* exited early; close reports it */ });
+    child.stdin!.end(prompt);
+    child.on('close', code => {
+      clearTimeout(timer);
+      if (aiCompleteChild === child) aiCompleteChild = null;
+      // A failed run prints its reason ("Model … is not available") where the reply would go: never pass it on as code.
+      const why = `${err}\n${out}`.split('\n').map(l => l.trim()).filter(Boolean).at(-1);
+      if (child.killed) reject(new Error('Stopped'));
+      else if (code !== 0) reject(new Error(why?.replace(/^Execution failed:\s*/i, '') || `GitHub Copilot exited with code ${code}`));
+      else resolve(out.replace(/\s+$/, ''));
+    });
+    child.on('error', e => { clearTimeout(timer); reject(e); });
+  });
+}
+const warmClaudeModel = (m: string | undefined) => m && CLAUDE_MODELS.includes(m) && m !== 'default' ? m : 'haiku';
+// Starts Claude Code's suggestion process as soon as the user starts typing, so the first suggestion doesn't also wait
+// the two or three seconds it takes to start. Nothing for other agents.
+handle('ai:warm', (_e, { agent, model } = {}) => {
+  if (agent !== 'claude') return;
+  const bin = agentBins.get('claude');
+  if (bin) warmClaude.warm(bin, warmClaudeModel(typeof model === 'string' ? model.trim().slice(0, 120) : undefined), root || boxDir());
+});
+handle('ai:complete', async (_e, { agent, model, prompt } = {}) => {
+  const base = root || boxDir();
+  if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 60000) throw new Error('The prompt must be text, up to 60,000 characters');
+  if (typeof agent !== 'string' || (agent !== 'dsh' && !Object.hasOwn(COMMIT_WRITERS, agent))) throw new Error(`Unsupported agent: ${agent}`);
+  const m = typeof model === 'string' && model.trim() ? model.trim().slice(0, 120) : undefined;
+  if (agent === 'copilot') return copilotComplete(base, prompt, m);
+  // Claude Code: one warm process (claudewarm.ts), under a second a suggestion instead of five or more.
+  if (agent === 'claude') {
+    const bin = agentBins.get('claude');
+    if (!bin) throw new Error('Claude was not found');
+    return warmClaude.ask(bin, warmClaudeModel(m), base, prompt);
+  }
+  const id = await writerFor(agent);
+  if (!id) throw new Error('No AI agent is available');
+  return COMMIT_WRITERS[id](base, prompt, id === agent ? m : undefined, undefined, true);
+});
+// GitHub Copilot's language server (copilotls.ts): fast ghost text, the way VS Code gets it. Its own GitHub sign-in.
+const copilotLs = new CopilotLs({
+  version: app.getVersion(),
+  root: () => root || HOME,
+  onAuth: a => win?.webContents.send('copilot:auth', a),
+});
+app.on('will-quit', () => copilotLs.stop());
+handle('copilot:status', async () => {
+  if (!copilotLs.installed) return { installed: false, status: 'NotInstalled' };
+  const a = await copilotLs.status().catch((e: unknown) => ({ status: 'Error', user: undefined, error: e instanceof Error ? e.message : String(e) }));
+  return { installed: true, ...a };
+});
+handle('copilot:signIn', () => copilotLs.signIn());
+handle('copilot:signOut', () => copilotLs.signOut());
+handle('copilot:inline', async (_e, o = {}) => {
+  if (!root || typeof o.text !== 'string' || o.text.length > 2_000_000) return null;
+  const file = resolveIn(String(o.path ?? ''));
+  return copilotLs.inline({
+    file, text: o.text, position: { line: Number(o.line) | 0, character: Number(o.character) | 0 },
+    tabSize: Number(o.tabSize) || 4, insertSpaces: o.insertSpaces !== false, automatic: o.automatic !== false,
+  });
+});
+handle('copilot:accepted', (_e, command) => copilotLs.accepted(command));
+handle('copilot:models', () => copilotLs.models());
+handle('copilot:setModel', (_e, id) => copilotLs.setModel(typeof id === 'string' ? id.slice(0, 120) : ''));
+// The models this Copilot CLI offers, read from `copilot help config` once (its `model` entry lists them, one per line).
+let copilotModelList: Promise<string[]> | null = null;
+handle('ai:copilotModels', () => {
+  const bin = agentBins.get('copilot');
+  if (!bin) return [];
+  copilotModelList ??= runCommitCli(bin, ['help', 'config'], root || boxDir(), '', out => out).then(text => {
+    const at = text.indexOf('`model`:');
+    if (at < 0) return [];
+    const list: string[] = [];
+    for (const line of text.slice(at).split('\n').slice(1)) {
+      const m = /^\s*-\s*"([^"]+)"\s*$/.exec(line);
+      if (!m) break;
+      list.push(m[1]);
+    }
+    return list;
+  }).catch(() => { copilotModelList = null; return []; });
+  return copilotModelList;
 });
 
 /* ================= Sign in with GitHub / Google ================= */
