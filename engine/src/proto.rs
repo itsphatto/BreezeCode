@@ -52,6 +52,8 @@ struct FindArgs { doc: u64, query: String, match_case: bool, from: WirePos, back
 struct CountArgs { doc: u64, query: String, match_case: bool }
 #[derive(Deserialize)] #[serde(rename_all = "camelCase")]
 struct FindAllArgs { doc: u64, query: String, match_case: bool, limit: u64 }
+#[derive(Deserialize)] #[serde(rename_all = "camelCase")]
+struct ReplaceAllArgs { doc: u64, query: String, match_case: bool, with: String }
 #[derive(Deserialize)] struct LintArgs { doc: u64, kind: String }
 /// `ignore`: folder names the walk does not enter. `max`: how many files it lists at most.
 #[derive(Deserialize)] struct WalkArgs { root: PathBuf, ignore: Vec<String>, max: u64 }
@@ -222,6 +224,14 @@ impl Engine {
                 let flat: Vec<usize> = hits.iter().flat_map(|p| [p.line, p.col]).collect();
                 let len = a.query.encode_utf16().count();
                 Ok(with_state(doc, fields(json!({ "hits": flat, "len": len, "capped": capped }))))
+            }
+            "replaceAll" => {
+                // Every hit replaced as one undoable edit (search.rs), journaled as the replacement it made.
+                let a: ReplaceAllArgs = args(req)?;
+                let (doc, journal) = self.open_doc(a.doc)?;
+                let (count, made) = doc.replace_all(&a.query, a.match_case, &a.with)?;
+                if let (Some(j), Some(r)) = (journal, made) { j.append(&Entry::Replaced(r)); }
+                Ok(with_state(doc, fields(json!({ "count": count }))))
             }
             "lint" => {
                 // The quick structural checks, on the text as the page holds it. A text past LINT_MAX is skipped.

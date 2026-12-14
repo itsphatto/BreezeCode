@@ -1676,15 +1676,16 @@ let findSeq = 0;
 const FIND_MAX = 20000;
 const findInput = $<HTMLInputElement>('#findInput');
 const replaceInput = $<HTMLInputElement>('#replaceInput');
+// Whether the open find bar is a huge file's (counted, stepped and replaced by the engine).
+let findBig = false;
 function openFind(replace = false): void {
-  // A huge file: find only (no replace), counted and stepped by the engine.
   const big = activeBig();
   if (big) {
-    findOpen = true;
+    findOpen = true; findBig = true;
     $('#findbar').classList.remove('hidden');
-    showReplace(false);
-    $('#findToggle').classList.add('hidden');
-    findInput.focus(); findInput.select();
+    showReplace(replace);
+    const field = replace && findInput.value ? replaceInput : findInput;
+    field.focus(); field.select();
     void bigFindCount(big);
     return;
   }
@@ -1692,7 +1693,7 @@ function openFind(replace = false): void {
   if (!b) return;
   const sel = b.ta.value.slice(b.ta.selectionStart, b.ta.selectionEnd);
   if (sel && !sel.includes('\n')) findInput.value = sel;
-  findOpen = true;
+  findOpen = true; findBig = false;
   $('#findbar').classList.remove('hidden');
   showReplace(replace);
   // Ctrl+H with a search already typed goes straight to the replacement.
@@ -1705,7 +1706,6 @@ function showReplace(on: boolean): void {
   $('#findToggle').setAttribute('aria-expanded', String(on));
 }
 function closeFind(): void {
-  $('#findToggle').classList.remove('hidden'); // hidden while the bar finds in a huge file
   if (!findOpen) return;
   findOpen = false; findHits = []; findText = null; findLen = 0; findSeq++;
   $('#findbar').classList.add('hidden');
@@ -1811,6 +1811,8 @@ $('#findToggle').onclick = () => {
 // The match under the selection is replaced; otherwise the first press only selects the next one, like VS Code.
 // Hits still being found are waited for first: only hits of the text as it is now are replaced.
 async function replaceOne(): Promise<void> {
+  const big = activeBig();
+  if (big) return bigReplace(big);
   const b = activeText();
   if (!b) return;
   if (!findFresh(b)) await runFind(false);
@@ -1827,6 +1829,8 @@ async function replaceOne(): Promise<void> {
   replaceInput.focus();
 }
 async function replaceAll(): Promise<void> {
+  const big = activeBig();
+  if (big) return bigReplaceAll(big);
   const b = activeText();
   if (!b) return;
   if (!findFresh(b)) await runFind(false);

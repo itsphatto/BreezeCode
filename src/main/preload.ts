@@ -77,6 +77,7 @@ contextBridge.exposeInMainWorld('breeze', {
     find: (id: unknown, query: unknown, matchCase: unknown, from: unknown, backward: unknown) => invoke('doc:find', id, query, matchCase, from, backward),
     count: (id: unknown, query: unknown, matchCase: unknown) => invoke('doc:count', id, query, matchCase),
     findAll: (id: unknown, query: unknown, matchCase: unknown, limit: unknown) => invoke('doc:findAll', id, query, matchCase, limit),
+    replaceAll: (id: unknown, query: unknown, matchCase: unknown, replacement: unknown) => invoke('doc:replaceAll', id, query, matchCase, replacement),
     lint: (id: unknown, kind: unknown) => invoke('doc:lint', id, kind),
     save: (id: unknown) => invoke('doc:save', id),
     changed: (id: unknown) => invoke('doc:changed', id),

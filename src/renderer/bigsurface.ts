@@ -152,6 +152,28 @@ class BigSurface extends EventTarget {
   undo() { return this.history('undo'); }
   redo() { return this.history('redo'); }
 
+  // A change made in the engine alone (Replace All): held like an undo, so keys pressed meanwhile wait for it, then the
+  // view starts again from the engine's text. Null when it was refused or failed (an 'error' event says why).
+  engineEdit<T extends DocState>(run: () => Promise<T>): Promise<T | null> {
+    if (this.refuse()) return Promise.resolve(null);
+    if (this.held) return new Promise(done => this.queue.push(() => { void this.engineEdit(run).then(done); }));
+    const p = (async () => {
+      try {
+        const r = await run();
+        this.emitChange(r);
+        await this.reset(r);
+        this.dispatchEvent(new Event('selectionchange'));
+        return r;
+      } catch (e) {
+        this.fail(e);
+        await this.recover();
+        return null;
+      }
+    })();
+    this.hold(p);
+    return p;
+  }
+
   async selectedText(): Promise<string> {
     if (!this.hasSelection) return '';
     const [lo, hi] = await this.textRange();

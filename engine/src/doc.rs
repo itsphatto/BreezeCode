@@ -220,6 +220,20 @@ impl Doc {
         true
     }
 
+    /// Applies `r` as it stands (its text is already as it sits in the rope) and records it as one undo step. Returns
+    /// the caret just after the inserted text. Refused for a read-only document or a replacement outside the text.
+    pub fn replace(&mut self, r: &Replacement) -> Result<Pos, String> {
+        if self.read_only { return Err(READ_ONLY_MSG.to_string()); }
+        let len = self.rope.len_chars();
+        if r.at > len || r.removed > len - r.at { return Err("That replacement doesn't fit the text".to_string()); }
+        let removed = self.splice(r.at, r.at + r.removed, &r.text);
+        if !removed.is_empty() || !r.text.is_empty() {
+            self.history.record(Step { at: r.at, removed, inserted: r.text.clone(), kind: EditKind::Other });
+        }
+        self.rev += 1;
+        Ok(self.pos_at(r.at + r.text.chars().count()))
+    }
+
     /// The same replacement by rope char index, with no history entry. Returns the removed text.
     pub(crate) fn splice(&mut self, from: usize, to: usize, text: &str) -> String {
         let removed = self.rope.slice(from..to).to_string();
@@ -233,7 +247,7 @@ impl Doc {
     pub fn whole(&self) -> String { self.rope.to_string() }
 
     /// `text` with every `\r` removed and each `\n` replaced by the file's line ending.
-    fn normalise_eol(&self, text: &str) -> String {
+    pub(crate) fn normalise_eol(&self, text: &str) -> String {
         let mut out = String::with_capacity(text.len());
         for c in text.chars() {
             match c {
@@ -402,6 +416,20 @@ mod tests {
         assert_eq!(doc("ééé").count("éé", false), (1, false));   // no overlap
         assert_eq!(doc("İx").count("İx", false), (1, false));   // lowers to two chars: compared as itself
     }
+    #[test] fn replace_all_is_one_undo_step_and_keeps_line_endings() {
+        let mut d = doc("Ab x\r\nab\r\nrest");
+        assert_eq!(d.replace_all("ab", false, "c\nd").unwrap().0, 2);
+        assert_eq!(d.whole(), "c\r\nd x\r\nc\r\nd\r\nrest");
+        d.undo();
+        assert_eq!(d.whole(), "Ab x\r\nab\r\nrest");
+        d.redo();
+        assert_eq!(d.whole(), "c\r\nd x\r\nc\r\nd\r\nrest");
+        assert_eq!(d.replace_all("zz", false, "y").unwrap(), (0, None));
+        let mut d = doc("ÄB äb");   // case-folded non-ASCII hits
+        assert_eq!(d.replace_all("äb", false, "-").unwrap().0, 2);
+        assert_eq!(d.whole(), "- -");
+    }
+
     #[test] fn find_all_lists_hits_in_order_and_caps() {
         let d = doc("ab\nxAB ab\r\nab");
         assert_eq!(d.find_all("ab", false, 100), (vec![p(0,0), p(1,1), p(1,4), p(2,0)], false));

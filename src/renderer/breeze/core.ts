@@ -332,6 +332,8 @@ interface BreezeApi {
     count(id: number, query: string, matchCase: boolean): Promise<DocState & { count: number; capped: boolean }>;
     // Every hit from the top, as a flat [line, col, line, col, ...] list; `len` is the query's length.
     findAll(id: number, query: string, matchCase: boolean, limit: number): Promise<DocState & { hits: number[]; len: number; capped: boolean }>;
+    // Every hit replaced as one undoable edit in the engine; `count`: how many.
+    replaceAll(id: number, query: string, matchCase: boolean, replacement: string): Promise<DocState & { count: number }>;
     // The quick structural checks (languages.ts lintKind names `kind`); `skipped` when the text is past LINT_MAX.
     lint(id: number, kind: string): Promise<DocState & { diags: Diag[]; skipped?: true }>;
     save(id: number): Promise<DocState & { bytes: number }>;

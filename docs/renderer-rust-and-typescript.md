@@ -40,6 +40,8 @@ Done so far:
 
 - **Normal files share the engine** (`docsync.ts`), as described above.
 - **Error checks.** The checkers from `languages.ts` were ported to `engine/src/lint/` and run through the `lint` request (`buffers.ts`). `languages.ts` keeps them as the fallback for a file the engine doesn't hold, and `test/lintengine.test.js` keeps the two in step.
+- **Replace in huge files.** `replaceAll` replaces every hit in the engine as one undoable, journaled edit (`search.rs`); the big-file find bar uses it (`bigReplaceAll` in `bigfile.ts`). Normal files still replace in the page, which keeps its own copy and undo.
+- **Agent session logs.** `logLines` (`logscan.rs`) finds the compaction lines of Claude's and Codex's logs, so `main.ts` never reads a whole one.
 - **Find.** For an engine-backed file, find asks the engine for every hit (`doc:findAll`, `engineFind` in `editor.ts`) and checks them against `b.text`; the page searches itself only when that fails.
 
 Still in TypeScript:

@@ -22,6 +22,8 @@ pub enum Entry {
     Edit { start: Pos, end: Pos, text: String, kind: EditKind },
     Undone(Replacement),
     Redone(Replacement),
+    /// A replace-all: one replacement as it sits in the rope, applied and recorded as one undo step.
+    Replaced(Replacement),
 }
 
 /// The first line of a journal file: which document, in which state, the entries apply to.
@@ -49,6 +51,7 @@ pub fn apply(doc: &mut Doc, entry: &Entry) -> bool {
         Entry::Edit { start, end, text, kind } => { let _ = doc.edit(*start, *end, text, *kind); true }
         Entry::Undone(r) => doc.replay_undo_redo(true, r),
         Entry::Redone(r) => doc.replay_undo_redo(false, r),
+        Entry::Replaced(r) => doc.replace(r).is_ok(),
     }
 }
 

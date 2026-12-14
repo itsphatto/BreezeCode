@@ -208,6 +208,32 @@ impl Doc {
         (hits, capped)
     }
 
+    /// Replaces every non-overlapping hit of `query` (as `find_all` finds them) with `with`, whose newlines become the
+    /// file's line ending. It is one replacement, from the first hit to the end of the last, so one undo takes it all
+    /// back. Returns how many hits were replaced and the replacement made (None for no hits), for the journal.
+    /// shortcut: the undo step holds the text between the first and last hit twice; one past UNDO_CAP_BYTES can't be
+    /// undone (as for any edit that big). Per-hit steps grouped into one undo would fix that if huge files need it.
+    pub fn replace_all(&mut self, query: &str, match_case: bool, with: &str) -> Result<(usize, Option<crate::doc::Replacement>), String> {
+        if self.read_only() { return Err(crate::doc::READ_ONLY_MSG.to_string()); }
+        let rope = self.rope();
+        let mut hits = Vec::new();
+        scan(rope, query.as_bytes(), match_case, 0, usize::MAX, &mut |b| { hits.push(rope.byte_to_char(b)); true });
+        let (Some(&first), Some(&last)) = (hits.first(), hits.last()) else { return Ok((0, None)) };
+        // In chars: a case-folded hit has the query's char count, not always its byte count.
+        let n = query.chars().count();
+        let with = self.normalise_eol(with);
+        let mut text = String::with_capacity((last + n - first) + hits.len() * with.len());
+        let mut at = first;
+        for &h in &hits {
+            for c in rope.slice(at..h).chunks() { text.push_str(c); }
+            text.push_str(&with);
+            at = h + n;
+        }
+        let r = crate::doc::Replacement { at: first, removed: last + n - first, text };
+        self.replace(&r)?;
+        Ok((hits.len(), Some(r)))
+    }
+
     /// The text from `start` to `end` (swapped if reversed, clamped to the document), with every
     /// `\r\n` returned as `\n`. Refuses a range above `TEXT_CAP_BYTES` before building anything.
     pub fn text(&self, start: Pos, end: Pos) -> Result<String, String> {

@@ -71,9 +71,9 @@ function showBig(b: EditorBuffer | undefined): boolean {
   const shown = !!b?.big;
   bigHost.classList.toggle('hidden', !shown);
   for (const x of buffers.values()) x.big?.surface.root.classList.toggle('hidden', x !== b);
-  // The find bar works one way for huge files (#findToggle hidden) and another for the rest: a switch between the two
-  // closes it, and a switch to another huge file counts its search there.
-  if (findOpen && $('#findToggle').classList.contains('hidden') !== shown) closeFind();
+  // The find bar works one way for huge files (findBig) and another for the rest: a switch between the two closes it,
+  // and a switch to another huge file counts its search there.
+  if (findOpen && findBig !== shown) closeFind();
   else if (shown && findOpen && bigShown !== b) void bigFindCount(b!);
   bigShown = shown ? b : undefined;
   return shown;
@@ -146,6 +146,29 @@ async function bigFindStep(b: EditorBuffer, dir: 1 | -1): Promise<void> {
   big.surface.setSelection(start, { line: hit.line, col: hit.col + hit.len });
   bigFindMemos.set(big, { query: q, matchCase, hit, ...big.surface.selection }); // the selection as clamped
   await big.surface.reveal(start);
+}
+
+// Replace in the find bar: the hit Enter selected (exactly, not one clamped past a cut line's end) gets the
+// replacement, then the next hit is selected. With no such hit selected, it only finds the next one.
+async function bigReplace(b: EditorBuffer): Promise<void> {
+  const big = b.big, q = findInput.value;
+  if (!big || !q) return;
+  const m = bigFindMemos.get(big), { anchor, head } = big.surface.selection;
+  const exact = m && m.query === q && m.matchCase === findCase && anchor.line === m.hit.line && head.line === m.hit.line
+    && Math.min(anchor.col, head.col) === m.hit.col && Math.max(anchor.col, head.col) === m.hit.col + m.hit.len;
+  if (exact) { big.surface.insert(replaceInput.value, 'paste'); bigFindMemos.delete(big); }
+  await bigFindStep(b, 1); // sent after the edit, so the engine searches the replaced text
+  void bigFindCount(b);
+}
+// Replace All: done in the engine as one edit that one undo takes back, then the view reloads from it.
+async function bigReplaceAll(b: EditorBuffer): Promise<void> {
+  const big = b.big, q = findInput.value, matchCase = findCase, rep = replaceInput.value;
+  if (!big || !q) return;
+  const r = await big.surface.engineEdit(() => api.doc.replaceAll(big.doc, q, matchCase, rep));
+  if (!r || b.big !== big) return;
+  bigFindMemos.delete(big);
+  toast(r.count ? `Replaced ${r.count} ${r.count === 1 ? 'match' : 'matches'}` : 'No results');
+  void bigFindCount(b);
 }
 
 // The count beside the find field (the engine stops counting at 9,999), 200 ms after the last call.
