@@ -54,6 +54,19 @@ test('lastLogLine finds the last match from the tail, or in the whole file when 
   assert.equal(ctx.lastLogLine(file, l => l.includes('rate_limits')), undefined);
 });
 
+test('lastLogLineAsync matches lastLogLine without blocking', async () => {
+  const ctx = vm.createContext({ fsp: fs.promises, Buffer });
+  vm.runInContext(stripTypeScriptTypes(lift(main, 'lastLogLineAsync'), { mode: 'transform' }), ctx);
+  const file = tmp(), filler = `${'x'.repeat(1000)}\n`.repeat(400);
+  fs.writeFileSync(file, `{"isCompactSummary":1}\n${filler}{"other":2}\n`);
+  assert.equal(await ctx.lastLogLineAsync(file, l => l.includes('isCompactSummary')), '{"isCompactSummary":1}');
+  fs.appendFileSync(file, '{"isCompactSummary":3}\n');
+  assert.equal(await ctx.lastLogLineAsync(file, l => l.includes('isCompactSummary')), '{"isCompactSummary":3}');
+  assert.equal(await ctx.lastLogLineAsync(file, l => l.includes('nothing')), undefined);
+  fs.writeFileSync(file, '');
+  assert.equal(await ctx.lastLogLineAsync(file, l => l.includes('isCompactSummary')), undefined);
+});
+
 test('a progress line keeps only its latest frame; a trailing \\r waits for its \\n', () => {
   const ctx = vm.createContext({});
   vm.runInContext(stripTypeScriptTypes(lift(read('src/renderer/breeze/terminal.ts'), 'lastFrame')), ctx);

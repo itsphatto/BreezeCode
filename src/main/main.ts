@@ -3195,6 +3195,21 @@ function lastLogLine(file: string, test: (line: string) => boolean): string | un
     }
   } finally { fs.closeSync(fd); }
 }
+// lastLogLine without blocking the main process: for logs read once per event, not on a hot path that needs it sync.
+async function lastLogLineAsync(file: string, test: (line: string) => boolean): Promise<string | undefined> {
+  const fh = await fsp.open(file, 'r');
+  try {
+    const { size } = await fh.stat();
+    for (let want = 256 * 1024; ; want *= 8) {
+      const len = Math.min(want, size), buf = Buffer.allocUnsafe(len);
+      const { bytesRead } = await fh.read(buf, 0, len, size - len);
+      const lines = buf.toString('utf8', 0, bytesRead).split('\n');
+      if (len < size) lines.shift(); // starts mid-line
+      const hit = lines.reverse().find(test);
+      if (hit || len === size) return hit;
+    }
+  } finally { await fh.close(); }
+}
 // The newest Codex session log (sessions/YYYY/MM/DD/rollout-*.jsonl) holds the latest rate_limits it was sent.
 function codexLimits() {
   try {
@@ -4274,7 +4289,7 @@ function codexEvent(runId: number, d: Loose, ctx: StreamCtx, mode: string): void
     if (mode === 'plan' && ctx.lastText) emit(runId, { t: 'plan', text: ctx.lastText });
     const ctxUse = ctx.session ? codexContext(ctx.session) : null;
     if (ctxUse) emit(runId, { t: 'ctx', ...ctxUse });
-    if (ctx.session) brainFromCodex(runBase(runId), ctx.session, chatsOf(runId));
+    if (ctx.session) void brainFromCodex(runBase(runId), ctx.session, chatsOf(runId));
     emit(runId, { t: 'done', ok: true, tokens: ctx.codexBefore === undefined ? 0 : codexTurnTokens(d.usage, ctx.codexBefore) });
   }
 }
@@ -4813,29 +4828,34 @@ function brainFacts(folder: string | null, texts: string[], agent: string, chats
 // The summary lands in the session log just after the stream says so: looked for a few times.
 function brainFromClaude(folder: string | null, session: unknown, chats?: string[], tries = 4): void {
   if (!folder || typeof session !== 'string' || !SAFE_ID.test(session)) return;
-  setTimeout(() => {
-    let lines: string[] = [];
+  setTimeout(async () => {
+    // Session logs reach tens of MB: only the end is read (the summary is the newest), and off the main thread's clock.
+    let summary: string | null = null;
     try {
       const projects = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(HOME, '.claude'), 'projects');
-      for (const dir of fs.readdirSync(projects)) {
+      for (const dir of await fsp.readdir(projects)) {
         const f = path.join(projects, dir, `${session}.jsonl`);
-        if (fs.existsSync(f)) { lines = fs.readFileSync(f, 'utf8').split('\n'); break; }
+        if (!(await stillThere(f))) continue;
+        const line = await lastLogLineAsync(f, l => claudeCompactSummary([l]) !== null);
+        summary = line ? claudeCompactSummary([line]) : null;
+        break;
       }
     } catch { /* no log yet */ }
-    if (!brainTake(folder, claudeCompactSummary(lines), 'claude', chats) && tries > 1) brainFromClaude(folder, session, chats, tries - 1);
+    if (!brainTake(folder, summary, 'claude', chats) && tries > 1) brainFromClaude(folder, session, chats, tries - 1);
   }, 1500);
 }
 // Codex's rollout log is filed under the day the thread started.
-function brainFromCodex(folder: string | null, thread: string, chats?: string[]): void {
+// Every compaction is wanted, so the whole log is read, but asynchronously: a big one no longer freezes the windows.
+async function brainFromCodex(folder: string | null, thread: string, chats?: string[]): Promise<void> {
   if (!folder || !SAFE_ID.test(thread)) return;
   try {
     const base = path.join(process.env.CODEX_HOME || path.join(HOME, '.codex'), 'sessions');
     for (let back = 0; back < 7; back++) {
       const d = new Date(Date.now() - back * 86_400_000);
       const dir = path.join(base, String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0'));
-      const name = fs.existsSync(dir) && fs.readdirSync(dir).find(n => n.endsWith(`${thread}.jsonl`));
+      const name = (await fsp.readdir(dir).catch(() => [] as string[])).find(n => n.endsWith(`${thread}.jsonl`));
       if (!name) continue;
-      for (const s of codexCompactions(fs.readFileSync(path.join(dir, name), 'utf8').split('\n'))) brainTake(folder, s, 'codex', chats);
+      for (const s of codexCompactions((await fsp.readFile(path.join(dir, name), 'utf8')).split('\n'))) brainTake(folder, s, 'codex', chats);
       return;
     }
   } catch { /* no log, or one being written */ }
