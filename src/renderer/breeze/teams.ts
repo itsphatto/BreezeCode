@@ -869,11 +869,12 @@ const AGENT_EVENTS: Partial<Record<AgentEvent['t'], (r: Run, ev: AgentEvent, tab
       const bodyEl = r.lastMsg.querySelector<HTMLElement>('.body');
       if (bodyEl) {
         bodyEl.dataset.noGrow = ''; // until settleReply
-        bodyEl.innerHTML = md(ev.text, true);
         r.lastText = ev.text;
-        sfx.play('stream'); // a light patter while the answer streams in
-        if (tab.id === activeTabId[tab.surfaceName]) scrollChat(SURFACES[tab.surfaceName]);
-        saveChat(tab);
+        // Each event carries the whole reply so far: redrawing it on every one grew with the square of its length.
+        // Only the newest text is drawn, once a frame.
+        const queued = streamText.has(bodyEl);
+        streamText.set(bodyEl, ev.text);
+        if (!queued) requestAnimationFrame(() => drawStream(bodyEl, tab));
         return;
       }
     }
@@ -931,6 +932,18 @@ const AGENT_EVENTS: Partial<Record<AgentEvent['t'], (r: Run, ev: AgentEvent, tab
 // A streamed reply is redrawn whole every 60 ms, each time all new elements; while it streams, data-no-grow keeps the grow
 // watcher (mentions.ts) from measuring and observing every one of them. Once it's complete it's drawn once more without
 // the flag, so its text eases on a panel resize like any other, and its artifacts run live; that drawing is the one saved.
+// A streaming reply's newest text, waiting for the next frame to be drawn.
+const streamText = new WeakMap<HTMLElement, string>();
+function drawStream(body: HTMLElement, tab: AgentTabState): void {
+  const text = streamText.get(body);
+  streamText.delete(body);
+  if (text === undefined || !('noGrow' in body.dataset)) return; // settleReply drew it whole meanwhile
+  body.innerHTML = md(text, true);
+  sfx.play('stream'); // a light patter while the answer streams in
+  if (tab.id === activeTabId[tab.surfaceName]) scrollChat(SURFACES[tab.surfaceName]);
+  saveChat(tab);
+}
+
 function settleReply(r: Run, tab: AgentTabState): void {
   const body = r.lastMsg?.querySelector<HTMLElement>('.body[data-no-grow]');
   if (!body) return;
