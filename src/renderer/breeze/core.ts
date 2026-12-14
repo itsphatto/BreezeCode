@@ -410,6 +410,8 @@ interface BreezeApi {
     // `remote`: Remote Control is on (Settings → Agents), so a Claude Code chat stays open in the Claude app.
     run(opts: { agent: string; mode: AgentMode; prompt: string; session: string | null; chat?: string; remote?: boolean }): Promise<number>;
     remoteControl(on: boolean): Promise<boolean>;
+    // Device Control (Settings → Agents): on or off, kept by main. With no argument it only reads it.
+    deviceControl(on?: boolean): Promise<boolean>;
     // A turn a message from the Claude app started in a chat that is open in Breeze.
     onRemote(cb: (r: { runId: number; chat: string; agent: string; mode: AgentMode; text: string }) => void): () => void;
 

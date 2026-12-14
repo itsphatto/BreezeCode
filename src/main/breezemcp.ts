@@ -92,6 +92,18 @@ const MOVE_TO_FOLDER: McpTool = {
 };
 const BREEZE_TOOLS: McpTool[] = [ASK_USER, PROPOSE_PLAN, SHOW_IMAGE, CAPTURE_PREVIEW, CHECK_ARTIFACT];
 
+// Device Control (main.ts `extra`): Claude chats only, with the Settings switch on. The names are the ones
+// deviceguard.ts checks. x and y are always pixels in the last screen_capture picture.
+const XY = { x: { type: 'integer', description: 'Pixels from the left of the screen_capture picture' }, y: { type: 'integer', description: 'Pixels from the top of the screen_capture picture' } };
+const DEVICE_TOOLS: McpTool[] = [
+  { name: 'screen_capture', description: 'Take a screenshot of the user\'s main screen. Take one before you click, and again after, to see what happened. The user is asked first whether you may use their screen, mouse and keyboard in this reply.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
+  { name: 'mouse_click', description: 'Click at a point on the user\'s screen.', inputSchema: { type: 'object', properties: { ...XY, button: { type: 'string', enum: ['left', 'right', 'middle'] }, double: { type: 'boolean', description: 'Double-click' } }, required: ['x', 'y'] } },
+  { name: 'mouse_move', description: 'Move the mouse to a point on the user\'s screen, such as to show a tooltip.', inputSchema: { type: 'object', properties: XY, required: ['x', 'y'] } },
+  { name: 'mouse_scroll', description: 'Scroll with the mouse wheel over a point on the screen. dy below 0 scrolls up, above 0 down; dx scrolls sideways. One unit is one wheel notch.', inputSchema: { type: 'object', properties: { ...XY, dy: { type: 'integer' }, dx: { type: 'integer' } }, required: ['x', 'y'] } },
+  { name: 'key_type', description: 'Type text where the keyboard focus is (up to 4000 characters). Breeze refuses keys, tokens and passwords, and asks the user about card numbers.', inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } },
+  { name: 'key_press', description: 'Press a key or a combination, like enter, esc, ctrl+s or alt+tab.', inputSchema: { type: 'object', properties: { keys: { type: 'string', description: 'Key names joined with +' } }, required: ['keys'] } },
+];
+
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 // Sent with initialize: agents that read MCP instructions (Claude Code does) format a closing question so Breeze can
 // show its answers as buttons under the reply (followup.ts).
@@ -241,4 +253,4 @@ class BreezeMcpServer {
   }
 }
 
-export { BREEZE_TOOLS, MOVE_TO_FOLDER, handleRpc, BreezeMcpServer };
+export { BREEZE_TOOLS, DEVICE_TOOLS, MOVE_TO_FOLDER, handleRpc, BreezeMcpServer };

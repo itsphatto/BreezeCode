@@ -206,6 +206,8 @@ contextBridge.exposeInMainWorld('breeze', {
     onEvent: (cb: Listener) => listen('agent:event', cb),
     // Remote Control: on or off for every Claude Code chat; a turn started from the Claude app.
     remoteControl: (on: unknown) => invoke('agent:remoteControl', on),
+    // Device Control: Claude chats may see the screen and use the mouse and keyboard. No argument reads it.
+    deviceControl: (on?: unknown) => invoke('agent:deviceControl', on),
     onRemote: (cb: Listener) => listen('agent:remote', cb),
   },
   // Agentic tasks in Breeze Space: classify a message, run tasks, memory, and the tray (main.ts "Agentic tasks").

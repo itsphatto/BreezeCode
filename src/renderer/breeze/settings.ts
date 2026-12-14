@@ -50,6 +50,7 @@ function withAgentInstructions(prompt: string): string {
 }
 // The local agent's web search runs on the user's own Brave Search API key, kept in main's secrets.
 let braveKeySaved = false; // read each time Settings opens
+let deviceControlOn = false; // kept by main, which checks it on every device tool call; read each time Settings opens
 const webSearchRowHtml = () => (braveKeySaved
   ? settingRow('Web search', 'Brave Search key saved. Local agents can search the web.', '<button class="btn btn-sm" id="sBraveRemove">Remove</button>')
   : settingRow('Web search', 'Add a Brave Search API key so local agents can search the web. <button class="link-btn" id="sBraveGet">Get a key</button>',
@@ -1077,6 +1078,7 @@ function settingsBody(tab: SettingsTab): string {
         ${aiCompleteSettingsHtml()}
         <h5>Claude Code</h5>
         ${settingRow('Remote Control', 'Your Claude Code chats also show in the Claude app and on claude.ai, and you can reply from there. Needs a Claude subscription sign-in.', switchHtml('sClaudeRemote', appState.claudeRemote, 'Remote Control'))}
+        ${settingRow('Device Control', 'Claude can take screenshots of your screen and use your mouse and keyboard. It asks you first in each reply.', switchHtml('sDeviceControl', deviceControlOn, 'Device Control'))}
         <h5>API keys</h5>
         ${apiKeyRowsHtml(agents)}
         ${webSearchRowHtml()}
@@ -1679,6 +1681,11 @@ function bindSettings(m: HTMLElement, slide = false): void {
     flip(el, appState.claudeRemote);
     background(api.agent.remoteControl(appState.claudeRemote));
   });
+  on('sDeviceControl', el => {
+    deviceControlOn = !deviceControlOn;
+    flip(el, deviceControlOn);
+    background(api.agent.deviceControl(deviceControlOn));
+  });
   const usageEl = pane.querySelector<HTMLElement>('#sUsage');
   // A kept list (a redraw of this section) is left exactly as it is, timer and all: no fetch, so
   // nothing in it moves because of the redraw.
@@ -1857,6 +1864,7 @@ document.addEventListener('powerchange', refreshSettings);
 function openSettings(gear: HTMLElement, tab?: SettingsTab): void {
   if (settingsRoot()) { closeModal(); return; }
   background(api.web.searchKey().then(v => { if (v !== braveKeySaved) { braveKeySaved = v; refreshSettings(); } }));
+  background(api.agent.deviceControl().then(v => { if (v !== deviceControlOn) { deviceControlOn = v; refreshSettings(); } }));
   closeMenu();
   if (tab) settingsTab = tab;
   const gears = [$('#settingsBtn'), $('#homeSettings')];

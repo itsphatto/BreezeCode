@@ -34,7 +34,9 @@ import { createLiveHandler } from './liveserver';
 import { inspectRepo, isTrusted, gateGitArgs, gitReadOnly, trustEntries } from './gittrust';
 import type { RepoRisk } from './gittrust';
 import { normalizeQuestion, normalizePlan, QuestionDesk, NO_ANSWER, NO_APPROVAL } from './askuser';
-import { BreezeMcpServer, BREEZE_TOOLS, BREEZE_MCP, MOVE_TO_FOLDER } from './breezemcp';
+import { BreezeMcpServer, BREEZE_TOOLS, BREEZE_MCP, MOVE_TO_FOLDER, DEVICE_TOOLS } from './breezemcp';
+import { Hands } from './hands';
+import { toolVerdict } from './deviceguard';
 import type { ToolReply, McpTool } from './breezemcp';
 import * as core from './agentcore';
 import { MemoryStore, scopeOf } from './agentmemory';
@@ -4234,6 +4236,7 @@ function streamCli(runId: number, run: Run, child: ChildProcess, parse: (runId: 
     if (host) host.runId = null;
     runs.delete(id);
     breezeMcp.close(id);
+    deviceAnswers.delete(id);
     questions.cancelRun(id);
     if (!ctx.done && !ctx.retry && NO_SESSION.test(ctx.lastError + ctx.stderr)) ctx.retry = ctx.lastError + ctx.stderr;
     if (ctx.retry && !r.stopped && id === runId && ctx.retryModel?.(ctx.retry)) return;
@@ -4746,12 +4749,74 @@ const breezeMcp = new BreezeMcpServer({
     if (BRAIN_TOOL_FNS[name]) return BRAIN_TOOL_FNS[name](runId, args);
     if (AGENT_TOOL_FNS[name]) return AGENT_TOOL_FNS[name](runId, args);
     if (!runs.has(runId)) throw new Error('That run has ended.');
+    if (DEVICE_TOOL_NAMES.has(name)) return deviceCall(runId, name, args, signal);
     return BREEZE_TOOL_FNS[name](runId, args, signal);
   },
   // Every run can search and add to its folder's second brain; agentic tasks also get the task and memory tools.
   // An Agent Board chat can also move itself, and the user, to another folder.
-  extra: runId => [...BRAIN_MCP_TOOLS, ...(taskRuns.has(runId) ? AGENT_TOOLS : []), ...(boardRunFolder(runId) ? [movingTool()] : [])],
+  extra: runId => [...BRAIN_MCP_TOOLS, ...(taskRuns.has(runId) ? AGENT_TOOLS : []), ...(boardRunFolder(runId) ? [movingTool()] : []), ...(deviceOffered(runId) ? DEVICE_TOOLS : [])],
 });
+
+/* ----- Device Control: Claude chats see the screen and use the mouse and keyboard ----- */
+// Off until the user turns it on (Settings → Agents → Claude Code). Then a Claude chat gets screen_capture and the
+// mouse and keyboard tools, and the first one it calls in a reply asks the user first. The breeze-hands sidecar
+// (hands.ts) does the clicking; deviceguard.ts refuses secrets in typed text and asks about card numbers. Agentic
+// tasks never get these tools: they may run with nobody there to say yes.
+const DEVICE_TOOL_NAMES = new Set(DEVICE_TOOLS.map(t => t.name));
+const deviceOn = () => loadState().deviceControl === true;
+handle('agent:deviceControl', (_e, on) => {
+  if (typeof on === 'boolean') { saveState({ deviceControl: on }); if (!on) hands?.kill(); }
+  return deviceOn();
+});
+const deviceOffered = (runId: number) => deviceOn() && !taskRuns.has(runId) && runs.get(runId)?.agent === 'claude';
+let hands: Hands | null = null;
+const handsNow = () => (hands ??= new Hands(unpacked(path.join(ROOT, 'runtime', isWin ? 'breeze-hands.exe' : 'breeze-hands'))));
+const deviceAnswers = new Map<number, boolean>(); // run id -> whether the user let this reply use the device
+const ALLOW_DEVICE = 'Allow for this reply';
+const SHOT_MAX = 1280; // the picture's long edge: big enough to read, small enough that the model sees it unscaled
+// The main screen in the hands' own coordinates, and the size of the picture the agent's x and y refer to.
+async function deviceFrame(): Promise<{ w: number; h: number; pw: number; ph: number }> {
+  const r = await handsNow().request('size');
+  const w = Number(r.width), h = Number(r.height), s = Math.min(1, SHOT_MAX / Math.max(w, h));
+  return { w, h, pw: Math.round(w * s), ph: Math.round(h * s) };
+}
+async function deviceCall(runId: number, name: string, args: Loose, signal: AbortSignal): Promise<ToolReply> {
+  if (!deviceOn()) throw new Error('Device Control is off in Breeze Settings. Ask the user to do it, or to turn it on.');
+  if (!deviceAnswers.has(runId)) {
+    const a = await askUser(runId, { question: 'Let Claude see your screen and use your mouse and keyboard for this reply?', options: [
+      { label: ALLOW_DEVICE, description: 'Until this reply ends. Stop the reply to take control back.' }, { label: "Don't allow" }] }, signal);
+    deviceAnswers.set(runId, a.startsWith(`The user chose: ${JSON.stringify(ALLOW_DEVICE)}`));
+  }
+  if (!deviceAnswers.get(runId)) throw new Error("The user didn't allow screen, mouse and keyboard control in this reply. Don't call these tools again in it.");
+  // The user is watching this chat and allowed this reply, so it runs at Auto: only the floor (secrets, cards) applies.
+  const verdict = toolVerdict(name, args, { level: 'auto', unattended: false });
+  if (verdict.kind === 'block') throw new Error(verdict.why);
+  if (verdict.kind === 'ask') {
+    const a = await askUser(runId, { question: `${verdict.why} Type it?`, options: [{ label: 'Type it' }, { label: "Don't" }] }, signal);
+    if (!a.startsWith('The user chose: "Type it"')) throw new Error('The user said no to typing that.');
+  }
+  const f = await deviceFrame();
+  if (name === 'screen_capture') {
+    const found = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: f.pw, height: f.ph } });
+    const main = found.find(x => x.display_id === String(screen.getPrimaryDisplay().id)) ?? found[0];
+    if (!main || main.thumbnail.isEmpty()) throw new Error("Breeze couldn't capture the screen. On macOS, allow Breeze under Screen Recording in System Settings.");
+    const size = main.thumbnail.getSize();
+    return { text: `The main screen, ${size.width}×${size.height}. Give x and y in this picture's pixels.`, images: [{ data: main.thumbnail.toJPEG(80).toString('base64'), mimeType: 'image/jpeg' }] };
+  }
+  const at = () => ({ x: Math.round(Number(args.x) * f.w / f.pw), y: Math.round(Number(args.y) * f.h / f.ph) });
+  const h = handsNow();
+  // Stopping the reply ends the hands process, which stops whatever it was doing.
+  const stop = () => h.kill();
+  signal.addEventListener('abort', stop, { once: true });
+  try {
+    if (name === 'mouse_click') await h.request('click', { ...at(), button: args.button ?? 'left', double: args.double === true });
+    else if (name === 'mouse_move') await h.request('move', at());
+    else if (name === 'mouse_scroll') { await h.request('move', at()); await h.request('scroll', { dy: Number(args.dy ?? 0), dx: Number(args.dx ?? 0) }); }
+    else if (name === 'key_type') await h.request('type', { text: String(args.text ?? '') });
+    else if (name === 'key_press') await h.request('key', { keys: String(args.keys ?? '') });
+  } finally { signal.removeEventListener('abort', stop); }
+  return { text: 'Done. Take a screen_capture to see the result.' };
+}
 
 /* ================= Agentic tasks in Breeze Space ================= */
 // agentcore.ts is the brain (plan → steps → check → retry, the queue, schedules, trigger limits); this is its
