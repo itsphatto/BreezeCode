@@ -290,6 +290,7 @@ let tooltipTimer: TimeoutId | undefined;
 let cursorX = 0;
 let cursorY = 0;
 let lastTooltipTime = 0;
+const TOOLTIP_DELAY = 800; // ms of hover before a tip shows
 
 function initTooltip(): void {
   tooltipEl = document.createElement('div');
@@ -341,7 +342,7 @@ function initTooltip(): void {
   document.addEventListener('pointerover', (e) => {
     cursorX = e.clientX;
     cursorY = e.clientY;
-    const target = (e.target as HTMLElement).closest<HTMLElement>('[title], [data-tooltip], [alt], button[aria-label], [role="button"][aria-label]');
+    const target = (e.target as HTMLElement).closest<HTMLElement>('[title], [data-tooltip], [alt]:not([alt=""]), button[aria-label], [role="button"][aria-label]'); // alt="": decoration inside a control, whose own tip shows
     if (!target) {
       hideTooltip();
       return;
@@ -391,7 +392,9 @@ function initTooltip(): void {
       lastTooltipTime = Date.now();
       return;
     }
-    const warmDelay = (Date.now() - lastTooltipTime < 600) ? 0 : 120;
+    // A tip waits for 0.8s of hover, so passing over controls shows nothing; one that just closed (moving along a
+    // toolbar) comes back at once.
+    const warmDelay = (Date.now() - lastTooltipTime < 600) ? 0 : TOOLTIP_DELAY;
     tooltipTimer = setTimeout(() => {
       if (!target.isConnected || !tooltipEl) return;
       tooltipEl.textContent = tip;
