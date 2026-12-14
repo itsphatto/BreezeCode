@@ -883,15 +883,6 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   border-radius: 4px;
 }
 
-/* Claude's artwork is a bare white mark, so its tile keeps the orange behind it. */
-.tint-claude.has-img {
-  background: var(--tint) !important;
-}
-
-.tint-claude.has-img .brand-img {
-  transform: scale(.68);
-}
-
 .brand-img {
   display: block;
   width: 100%;
@@ -6370,6 +6361,9 @@ body.resizing-h .term-body {
 .msg .meta b {
   color: var(--text-2);
   font-weight: 600;
+  /* As tall as the 18px agent mark beside it. */
+  font-size: 14px;
+  line-height: 18px;
 }
 
 .msg .body {
@@ -10332,6 +10326,18 @@ body.vibing .ide {
 
 .tool-line.note .tl {
   white-space: normal;
+  color: var(--warn);
+}
+
+/* A note wraps, so the icon sits centred on its first line instead of on a baseline it doesn't have. */
+.tool-line.note {
+  align-items: flex-start;
+}
+
+.tool-line.note .ti {
+  display: grid;
+  place-items: center;
+  height: 1lh;
   color: var(--warn);
 }
 

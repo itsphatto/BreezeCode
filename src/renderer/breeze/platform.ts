@@ -1025,7 +1025,7 @@ const SOCIAL_SITES: SocialSite[] = [
 // Brand artwork for agents and feeds, keyed by the same id as the tint class. Anything without a file falls back to its letter or symbol.
 const BRAND_ICONS: Record<string, string> = {
   codex: 'codex.png',
-  claude: 'claude_white.png', // white mark on the orange tile (breeze.css)
+  claude: 'claude-mark.svg', // the orange mark alone, no tile behind it
   antigravity: 'antigravity.png',
   opencode: 'opencode.svg',
   copilot: 'githubcopilot_white.png', // light theme swaps in githubcopilot.png (breeze.css)
