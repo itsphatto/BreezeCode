@@ -180,6 +180,13 @@ class Engine extends EventEmitter {
     return links;
   }
 
+  // An agent's session log (logscan.rs): its lines holding every one of `has`, or just the last such line when `last`.
+  async logLines(path: string, has: string[], last: boolean): Promise<string[]> {
+    const { lines } = await this.request('logLines', { path, has, last });
+    if (!Array.isArray(lines)) throw new Error('The engine sent a bad reply');
+    return lines;
+  }
+
   stop(): void {
     const child = this.child, s = this.session;
     this.watches.clear(); // they end with the process; whoever stops it knows

@@ -4825,19 +4825,26 @@ function brainFacts(folder: string | null, texts: string[], agent: string, chats
   const fresh = texts.filter(t => !secondBrain.seen(summaryKey(`${folder}\n${t}`)));
   if (fresh.length && secondBrain.addFacts(folder, fresh, agent, undefined, chats)) brainChanged(folder);
 }
+// The lines of an agent's session log holding every one of `has` (only the last, read from the end, when `last`). The
+// engine's second process reads them, so a log of tens of MB never passes through here; without the engine, read here.
+async function logLines(file: string, has: string[], last: boolean): Promise<string[]> {
+  try { return await searchEngine().logLines(file, has, last); } catch { /* not built, or it failed: read here */ }
+  const test = (l: string) => has.every(h => l.includes(h));
+  if (last) { const l = await lastLogLineAsync(file, test); return l === undefined ? [] : [l]; }
+  return (await fsp.readFile(file, 'utf8')).split('\n').filter(test);
+}
 // The summary lands in the session log just after the stream says so: looked for a few times.
 function brainFromClaude(folder: string | null, session: unknown, chats?: string[], tries = 4): void {
   if (!folder || typeof session !== 'string' || !SAFE_ID.test(session)) return;
   setTimeout(async () => {
-    // Session logs reach tens of MB: only the end is read (the summary is the newest), and off the main thread's clock.
+    // Session logs reach tens of MB: only the end is read (the summary is the newest), by the engine.
     let summary: string | null = null;
     try {
       const projects = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(HOME, '.claude'), 'projects');
       for (const dir of await fsp.readdir(projects)) {
         const f = path.join(projects, dir, `${session}.jsonl`);
         if (!(await stillThere(f))) continue;
-        const line = await lastLogLineAsync(f, l => claudeCompactSummary([l]) !== null);
-        summary = line ? claudeCompactSummary([line]) : null;
+        summary = claudeCompactSummary(await logLines(f, ['isCompactSummary'], true));
         break;
       }
     } catch { /* no log yet */ }
@@ -4845,7 +4852,7 @@ function brainFromClaude(folder: string | null, session: unknown, chats?: string
   }, 1500);
 }
 // Codex's rollout log is filed under the day the thread started.
-// Every compaction is wanted, so the whole log is read, but asynchronously: a big one no longer freezes the windows.
+// Every compaction is wanted, so the whole log is scanned, by the engine: only the compaction lines come back.
 async function brainFromCodex(folder: string | null, thread: string, chats?: string[]): Promise<void> {
   if (!folder || !SAFE_ID.test(thread)) return;
   try {
@@ -4855,7 +4862,7 @@ async function brainFromCodex(folder: string | null, thread: string, chats?: str
       const dir = path.join(base, String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0'));
       const name = (await fsp.readdir(dir).catch(() => [] as string[])).find(n => n.endsWith(`${thread}.jsonl`));
       if (!name) continue;
-      for (const s of codexCompactions((await fsp.readFile(path.join(dir, name), 'utf8')).split('\n'))) brainTake(folder, s, 'codex', chats);
+      for (const s of codexCompactions(await logLines(path.join(dir, name), ['"compacted"'], false))) brainTake(folder, s, 'codex', chats);
       return;
     }
   } catch { /* no log, or one being written */ }

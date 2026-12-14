@@ -73,6 +73,8 @@ fn matcher(query: &str, match_case: bool, regex: bool) -> Result<crate::project:
 struct WatchArgs { root: PathBuf, ignore: Vec<String>, #[serde(default = "watch_batch")] batch_ms: u64 }
 fn watch_batch() -> u64 { 20 }
 #[derive(Deserialize)] struct UnwatchArgs { watch: u64 }
+/// An agent's session log: the lines holding every one of `has`, or only the last such line when `last`.
+#[derive(Deserialize)] struct LogLinesArgs { path: PathBuf, has: Vec<String>, #[serde(default)] last: bool }
 /// `fileIds`: each file node's text, lower case, and its id. `maxPerNode`: null for no limit.
 #[derive(Deserialize)] #[serde(rename_all = "camelCase")]
 struct LinksArgs { mems: Vec<crate::links::Mem>, file_ids: Vec<(String, String)>, max_per_node: Option<usize>, min_jaccard: f64 }
@@ -300,6 +302,12 @@ impl Engine {
                 let links = crate::brain::with_edges(&a.nodes, links, &a.edges);
                 crate::brain::save(&a.dir, &a.nodes, &links, &a.edges, &a.read)?;
                 Ok(fields(json!({ "links": links.len() })))
+            }
+            "logLines" => {
+                // Claude's and Codex's session logs (logscan.rs), read here so main.ts never holds one whole.
+                let a: LogLinesArgs = args(req)?;
+                let lines = if a.last { crate::logscan::last(&a.path, &a.has)?.into_iter().collect() } else { crate::logscan::all(&a.path, &a.has)? };
+                Ok(fields(json!({ "lines": lines })))
             }
             #[cfg(test)]
             "__panic" => panic!("test panic"),

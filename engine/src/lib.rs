@@ -6,6 +6,7 @@ pub mod jsregex;
 pub mod journal;
 pub mod lint;
 pub mod links;
+pub mod logscan;
 pub mod project;
 pub mod proto;
 pub mod search;
