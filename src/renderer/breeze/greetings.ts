@@ -794,7 +794,7 @@ const GREET_DATES: Record<string, string[]> = {
   '10-15': ['Fun fact: Did you know BreezeCode was built on this day?','Fun Fact: Did you know BreezeCode Foundation was built during a Hackathon!'],
   '05-19': ['Happy Birthday to @itsphatto'],
   '01-15': ['Happy Birthday to @Sapfire151'],
-  '11-13':['Happy Birthday to @LangZab','Happy Birthday to Porsche!'],
+  '11-13':['Happy Birthday to @LangZab'],
   
 };
 
