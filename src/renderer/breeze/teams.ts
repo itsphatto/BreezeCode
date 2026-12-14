@@ -1014,20 +1014,28 @@ api.agent.onEvent((runId, ev) => {
 });
 
 // The files changed show on their own line (editsHtml), so the Done line only has the time and usage.
-function runSummary(r: Run, ev: AgentEvent): string[] {
+function runSummary(ev: AgentEvent): { time: string; usage: string } {
   const time = ev.ms ? `${Math.max(1, Math.round(ev.ms / 1000))}s` : '';
   let usage = '';
   if (ev.cost) usage = `$${ev.cost.toFixed(2)}`;
   else if (ev.tokens) usage = `${ev.tokens.toLocaleString()} tokens`;
-  return [time, usage].filter(Boolean);
+  return { time, usage };
+}
+// A quiet tick under the reply with the run's time and usage ("✓ 12s · 599 tokens"); with neither, the tick alone.
+function runDoneHtml(time: string, usage: string): string {
+  const text = [time, usage].filter(Boolean).join(' · ');
+  return `<div class="run-done" aria-label="${escAttr(text ? `Done, ${text}` : 'Done')}">${svgIcon('check', 14)}${text ? `<span>${esc(text)}</span>` : ''}</div>`;
 }
 
-// A chat saved before the tick was an icon wrote "✓ Done · 12s · 599 tokens": shown again, it reads like a new one.
+// Saved chats wrote "✓ Done · 12s · 599 tokens" (before the tick was an icon), then "✓ 12s · 599 tokens" or "✓ Done":
+// shown again, each is drawn as runDoneHtml draws it now.
 function upgradeRunDone(root: Element): void {
-  for (const span of root.querySelectorAll<HTMLElement>('.run-done > span:only-child')) {
-    const rest = (span.textContent ?? '').replace(/^✓\s*Done\s*(·\s*)?/, '');
-    span.textContent = rest || 'Done';
-    span.insertAdjacentHTML('beforebegin', svgIcon('check', 14));
+  for (const el of root.querySelectorAll<HTMLElement>('.run-done')) {
+    const span = el.querySelector('span');
+    if (!span || el.hasAttribute('aria-label')) continue; // already the current form
+    const parts = (span.textContent ?? '').replace(/^✓\s*/, '').split('·').map(p => p.trim()).filter(p => p && p !== 'Done');
+    const time = parts.find(p => /^\d+s$/.test(p)) ?? '';
+    el.outerHTML = runDoneHtml(time, parts.filter(p => p !== time).join(' · '));
   }
 }
 
@@ -1179,14 +1187,13 @@ function finishRun(r: Run, ev: AgentEvent, tab: AgentTabState): void {
   sfx.play('success');
   if (allDone) vibeDone(true);
 
-  const bits = runSummary(r, ev);
-  // A tick and the run's time and usage ("✓ 12s · 599 tokens"); "Done" only when there is neither to show.
+  const { time, usage } = runSummary(ev);
   if (r.files.size) {
     const files = [...r.files];
     const edits = addMsg(editsHtml(files, r.commands ?? 0), tab);
     if (!away) background(fillEditCounts(edits, files, tab));
   }
-  addMsg(`<div class="run-done">${svgIcon('check', 14)}<span>${bits.length ? bits.join(' · ') : 'Done'}</span></div>`, tab);
+  addMsg(runDoneHtml(time, usage), tab);
   followUpCard(r, tab);
   if (!isBoardSurface(s.name)) s.prompt.placeholder = ' '; // a board box keeps its own
   if (r.files.size && !away && idePreview.running) autoReloadPreview();

@@ -10476,23 +10476,30 @@ body.vibing .ide {
   line-height: 1.6;
 }
 
-/* Sized to its text (not the full chat width), with room below before the composer's divider. */
+/* A quiet footnote to the reply above it: the timestamps' muted colour, a size below the reply, and pulled up to
+   sit 4px under it (the chat's gap is 10px), with the chat's usual gap below. */
 .run-done {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  gap: 4px;
   width: fit-content;
   max-width: 100%;
   align-self: flex-start;
   box-sizing: border-box;
-  margin-bottom: 14px;
-  color: #86efac;
+  margin-top: -6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .run-done > svg {
   flex: none;
+  width: 12px;
+  height: 12px;
   stroke-width: 2.5;
+  color: #86efac;
+  opacity: .6;
 }
 
 /* "Edited app.ts, ran a command +12 −3 · View changes ▸": opens to the files, each with its own counts. */
@@ -17888,7 +17895,7 @@ body.layout-animating #previewPane {
 
 /* Agent output, status and errors */
 :root[data-theme="light"] :is(.tool-line.edit .tl),
-:root[data-theme="light"] :is(.run-done:not(._pad):not(._pad)),
+:root[data-theme="light"] :is(.run-done > svg:not(._pad)),
 :root[data-theme="light"] :is(.sb.live:not(._pad)),
 :root[data-theme="light"] :is(.vibe-ready:not(._pad):not(._pad)) { color: #126832; }
 :root[data-theme="light"] :is(.card.error pre:not(._pad)),

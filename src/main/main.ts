@@ -3788,7 +3788,7 @@ const effortArg = (effort: unknown) => EFFORT_ARGS[String(effort || '').toLowerC
 // Command-line flags for a CLI agent, and the prompt it reads from stdin.
 // What to start an agent CLI with: its arguments, what it reads on stdin, and the files this run created.
 interface CliSpec { args: string[]; prompt?: string; deny?: string[]; mcpFile?: string | null; env?: Record<string, string> }
-interface StreamCtx { limitResetsAt?: number; dsh?: ReturnType<typeof dshReader>; done: boolean; lastError: string; stderr: string; lastText: string; writes?: Map<string, string>; shells?: Set<string>; retryModel?: (errText: string) => boolean; retry?: string; session?: string; tokens?: number; final?: Loose; ctxUsed?: number; ctxWindow?: number; codexBefore?: CodexUsage | null; subagents?: Set<string>; subSaid?: Set<string>; subModels?: Map<string, string> }
+interface StreamCtx { limitResetsAt?: number; ms?: number; dsh?: ReturnType<typeof dshReader>; done: boolean; lastError: string; stderr: string; lastText: string; writes?: Map<string, string>; shells?: Set<string>; retryModel?: (errText: string) => boolean; retry?: string; session?: string; tokens?: number; final?: Loose; ctxUsed?: number; ctxWindow?: number; codexBefore?: CodexUsage | null; subagents?: Set<string>; subSaid?: Set<string>; subModels?: Map<string, string> }
 const STEPS_NOTE = '<breeze>If this request takes more than one step, call the update_steps tool (from the breeze MCP server) with your whole list of steps before you start, and again as each step starts and finishes, so the user sees a checklist in the chat.</breeze>';
 // `breezeUrl`: this run's address on Breeze's own MCP server (ask_user and the rest), or null when it couldn't start.
 function cliArgs(agent: string, mode: string, prompt: string, session: string | null | undefined, team: Loose, shell: boolean, pick?: { model?: string; effort?: string } | null, breezeUrl?: string | null): CliSpec {
@@ -4035,7 +4035,8 @@ function claudeResult(runId: number, d: Loose, ctx: StreamCtx, mode: string): vo
   // Done is sent when the process ends (streamCli): a message added mid-task can take it through one more turn, and
   // the tokens of every turn count.
   ctx.tokens = (ctx.tokens || 0) + (d.usage?.input_tokens || 0) + (d.usage?.output_tokens || 0);
-  ctx.final = { t: 'done', ok: true, tokens: ctx.tokens };
+  ctx.ms = (ctx.ms || 0) + (Number(d.duration_ms) || 0); // the Done line's time, every turn of this run added up
+  ctx.final = { t: 'done', ok: true, tokens: ctx.tokens, ...(ctx.ms ? { ms: ctx.ms } : {}) };
 }
 // How full the chat's context window is: the last request's whole prompt (cached parts too) and its reply, out of the
 // model's window: 1M tokens for current Claude models, 200k for Haiku. The result names the real window and corrects it.
