@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 import { isLocalHost } from './guard';
 
 export const BREEZE_MCP = 'breeze';
-export interface McpTool { name: string; description: string; inputSchema: Record<string, unknown>; annotations?: Record<string, unknown> }
+export interface McpTool { name: string; description: string; inputSchema: Record<string, unknown>; annotations?: Record<string, unknown>; _meta?: Record<string, unknown> }
 // What a tool gives back: text for the agent, and optionally pictures it can look at.
 export interface ToolReply { text: string; isError?: boolean; images?: { data: string; mimeType: string }[] }
 export type ToolCall = (runId: number, name: string, args: Record<string, unknown>, signal: AbortSignal) => Promise<ToolReply>;
@@ -90,7 +90,23 @@ const MOVE_TO_FOLDER: McpTool = {
     required: ['path'],
   },
 };
-const BREEZE_TOOLS: McpTool[] = [ASK_USER, PROPOSE_PLAN, SHOW_IMAGE, CAPTURE_PREVIEW, CHECK_ARTIFACT];
+// The chat's step card (a checklist above the reply). Claude Code's print mode has no to-do tool of its own any more,
+// so every agent Breeze runs gets this one; Codex's and OpenCode's own lists still draw the same card.
+const UPDATE_STEPS: McpTool = {
+  name: 'update_steps',
+  description: 'Show the user your steps as a checklist in the chat. Call it at the start of any request that takes more than one step, with the whole list, then again each time a step starts or finishes. Send the whole list every time: exactly one step in_progress while you work, all completed when you are done.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      steps: { type: 'array', items: { type: 'object', properties: { text: { type: 'string', description: 'A short step, at most about 7 words' }, status: { type: 'string', enum: ['pending', 'in_progress', 'completed'] } }, required: ['text', 'status'] } },
+    },
+    required: ['steps'],
+  },
+  annotations: { readOnlyHint: true },
+  // Claude Code hides MCP tools behind its tool search; one the agent should reach for unasked has to be in view.
+  _meta: { 'anthropic/alwaysLoad': true },
+};
+const BREEZE_TOOLS: McpTool[] = [ASK_USER, PROPOSE_PLAN, UPDATE_STEPS, SHOW_IMAGE, CAPTURE_PREVIEW, CHECK_ARTIFACT];
 
 // Device Control (main.ts `extra`): Claude chats only, with the Settings switch on. The names are the ones
 // deviceguard.ts checks. x and y are always pixels in the last screen_capture picture.
@@ -107,7 +123,7 @@ const DEVICE_TOOLS: McpTool[] = [
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 // Sent with initialize: agents that read MCP instructions (Claude Code does) format a closing question so Breeze can
 // show its answers as buttons under the reply (followup.ts).
-const INSTRUCTIONS = 'When your reply ends with a question for the user that has a few likely answers, put the question on its own line and the answers right under it as a bulleted list: 2 to 4 items, each starting with a bold label of a few words. Breeze shows them as buttons the user can click instead of typing. For a question that needs the answer before you can go on, use ask_user instead. If the user wants to see or try something rather than add it to the project (a demo, chart, diagram, mockup, small game), reply with an artifact instead of writing a file, without asking which: one complete HTML page in a fenced block named with a file, like ```html chart.html, an SVG as ```svg logo.svg, or a diagram as ```mermaid. Breeze runs it live in the chat, so there is nothing for the user to open or save. Make it finished and complete, as a careful designer would: cover the cases the user would want to compare, show its content at once rather than behind tabs, and base anything about the project on its real code. It must work from its first moment: nothing should start or end before the user acts. It shows in a 16:10 frame in the chat (760×475) that the user can open large (1000×700), so lay it out to fill either without scrolling or empty space. Keep it to that one block: CSS and JS inline, libraries only from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com, pictures as inline SVG or data: URLs (it can\'t load other sites or project files), and give body a background. Before you reply, run it through check_artifact and look at both screenshots and the console; fix anything broken, cut off, overlapping, cramped or left empty, and check again after a fix. Write nothing while you check: the reply says what you made and what you checked, not the fixes on the way, and holds the code you checked.';
+const INSTRUCTIONS = 'For any request that takes more than one step, call update_steps first with your whole plan, and again as each step starts and finishes, so the user can follow along. When your reply ends with a question for the user that has a few likely answers, put the question on its own line and the answers right under it as a bulleted list: 2 to 4 items, each starting with a bold label of a few words. Breeze shows them as buttons the user can click instead of typing. For a question that needs the answer before you can go on, use ask_user instead. If the user wants to see or try something rather than add it to the project (a demo, chart, diagram, mockup, small game), reply with an artifact instead of writing a file, without asking which: one complete HTML page in a fenced block named with a file, like ```html chart.html, an SVG as ```svg logo.svg, or a diagram as ```mermaid. Breeze runs it live in the chat, so there is nothing for the user to open or save. Make it finished and complete, as a careful designer would: cover the cases the user would want to compare, show its content at once rather than behind tabs, and base anything about the project on its real code. It must work from its first moment: nothing should start or end before the user acts. It shows in a 16:10 frame in the chat (760×475) that the user can open large (1000×700), so lay it out to fill either without scrolling or empty space. Keep it to that one block: CSS and JS inline, libraries only from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com, pictures as inline SVG or data: URLs (it can\'t load other sites or project files), and give body a background. Before you reply, run it through check_artifact and look at both screenshots and the console; fix anything broken, cut off, overlapping, cramped or left empty, and check again after a fix. Write nothing while you check: the reply says what you made and what you checked, not the fixes on the way, and holds the code you checked.';
 const MAX_BODY = 1024 * 1024;
 const KEEPALIVE_MS = 15000;
 

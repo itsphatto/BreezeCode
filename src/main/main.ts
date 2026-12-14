@@ -3038,7 +3038,7 @@ function rcReuse(runId: number, run: Run, chat: string, key: string, session: st
   Object.assign(host, { runId, run, mcpRun: runId, ctx: rcCtx(), used: Date.now() });
   run.child = host.child;
   run.steerable = true;
-  const text = claudeTurnPrompt(mode, prompt);
+  const text = claudeTurnPrompt(mode, `${STEPS_NOTE}\n\n${prompt}`); // as cliArgs words a new process's first turn
   host.sent.push(text);
   host.child.stdin.write(claudeUserLine(text));
   return true;
@@ -3789,8 +3789,12 @@ const effortArg = (effort: unknown) => EFFORT_ARGS[String(effort || '').toLowerC
 // What to start an agent CLI with: its arguments, what it reads on stdin, and the files this run created.
 interface CliSpec { args: string[]; prompt?: string; deny?: string[]; mcpFile?: string | null; env?: Record<string, string> }
 interface StreamCtx { limitResetsAt?: number; dsh?: ReturnType<typeof dshReader>; done: boolean; lastError: string; stderr: string; lastText: string; writes?: Map<string, string>; shells?: Set<string>; retryModel?: (errText: string) => boolean; retry?: string; session?: string; tokens?: number; final?: Loose; ctxUsed?: number; ctxWindow?: number; codexBefore?: CodexUsage | null; subagents?: Set<string>; subSaid?: Set<string>; subModels?: Map<string, string> }
+const STEPS_NOTE = '<breeze>If this request takes more than one step, call the update_steps tool (from the breeze MCP server) with your whole list of steps before you start, and again as each step starts and finishes, so the user sees a checklist in the chat.</breeze>';
 // `breezeUrl`: this run's address on Breeze's own MCP server (ask_user and the rest), or null when it couldn't start.
 function cliArgs(agent: string, mode: string, prompt: string, session: string | null | undefined, team: Loose, shell: boolean, pick?: { model?: string; effort?: string } | null, breezeUrl?: string | null): CliSpec {
+  // The step card: the tool's own description and the server's instructions alone don't get it used (seen with Haiku),
+  // so each turn says it too.
+  if (breezeUrl && (agent === 'claude' || agent === 'codex')) prompt = `${STEPS_NOTE}\n\n${prompt}`;
   if (agent === 'claude') return claudeArgs(mode, prompt, session, team, shell, pick, breezeUrl);
   if (agent === 'opencode') return opencodeArgs(mode, prompt, session, team, pick);
   if (agent === 'copilot') return copilotArgs(mode, prompt, session);
@@ -4416,6 +4420,7 @@ const LLM_TOOLS = [
   { name: 'web_search', description: 'Search the web; returns titles, addresses and snippets. The user may have to OK it.', parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
   { name: 'ask_user', description: 'Ask the user one question and wait for the answer.', parameters: { type: 'object', properties: { question: { type: 'string' }, options: { type: 'array', description: '2 to 4 choices; the user can also type one', items: { type: 'object', properties: { label: { type: 'string' }, description: { type: 'string' } }, required: ['label'] } }, multi_select: { type: 'boolean' } }, required: ['question'] } },
   { name: 'propose_plan', description: 'Show the user your plan and wait for their OK before changing files.', parameters: { type: 'object', properties: { plan: { type: 'string', description: 'Short numbered list of changes, file by file' } }, required: ['plan'] } },
+  { name: 'update_steps', description: 'Show your steps as a checklist in the chat. For any request with more than one step, call it first with the whole list, then again as each step starts and finishes. Send the whole list every time.', parameters: { type: 'object', properties: { steps: { type: 'array', items: { type: 'object', properties: { text: { type: 'string', description: 'A short step' }, status: { type: 'string', enum: ['pending', 'in_progress', 'completed'] } }, required: ['text', 'status'] } } }, required: ['steps'] } },
   { name: 'capture_preview', description: 'Screenshot a page of the project as the Preview pane shows it, and show it to the user. Use it to check a page you built or changed.', parameters: { type: 'object', properties: { page: { type: 'string', description: 'An .html or .md file; index.html by default' }, width: { type: 'integer', description: 'Pixels; 1280 by default' }, height: { type: 'integer' } } } },
   { name: 'check_artifact', description: 'Run an artifact the way the chat will show it, in its frame (760×475) and opened large (1000×700), and get both screenshots and its console. The user doesn\'t see them.', parameters: { type: 'object', properties: { language: { type: 'string', enum: ['html', 'svg', 'mermaid'] }, code: { type: 'string', description: 'The whole artifact, as it will go in your reply' } }, required: ['language', 'code'] } },
   { name: 'show_image', description: 'Show the user a picture from the project (png, jpg, gif, webp, svg) in the chat.', parameters: { type: 'object', properties: { path: { type: 'string' }, caption: { type: 'string', description: 'One short line' } }, required: ['path'] } },
@@ -4503,6 +4508,7 @@ handle('agent:reply', (_e, id, reply) => questions.answer(String(id), reply && t
 const BREEZE_TOOL_FNS: Record<string, (runId: number, args: Loose, signal: AbortSignal) => Promise<ToolReply>> = {
   ask_user: async (runId, args, signal) => ({ text: await askUser(runId, args, signal) }),
   propose_plan: async (runId, args, signal) => ({ text: await askUser(runId, args, signal, true) }),
+  update_steps: async (runId, args) => { emitTodos(runId, args.steps); return { text: 'The steps are on screen.' }; },
   show_image: async (runId, args) => ({ text: showImage(runId, args.path, args.caption) }),
   // The agent sees the screenshot too, so it can check its own work.
   capture_preview: async (runId, args, signal) => {
@@ -5410,6 +5416,7 @@ async function bodyText(r: Response, max: number): Promise<string> {
 const LLM_TOOL_FNS: Record<string, (ctx: LlmCtx, a: Loose) => Promise<ToolOut>> = {
   ask_user: (ctx, a) => askUser(ctx.runId, a, ctx.signal),
   propose_plan: (ctx, a) => askUser(ctx.runId, a, ctx.signal, true),
+  update_steps: async (ctx, a) => { emitTodos(ctx.runId, a.steps); return 'The steps are on screen.'; },
   // agentPath keeps the file tools' rules (inside the project, no .env or .git) before showImage checks it again.
   // The model sees the screenshot too, when it can take pictures (wireMessages), so it can check its own work.
   capture_preview: (ctx, a) => capturePreview(ctx.runId, a, ctx.signal).then(shot => ({ text: `${shot.text} It is attached below, so you can check it.`, images: [{ data: shot.png.toString('base64'), mime: 'image/png', label: `The screenshot of ${a.page || 'index.html'}:` }] })),
