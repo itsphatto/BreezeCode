@@ -401,6 +401,7 @@ function paintComposer(c: Composer): void {
     const fill = $<HTMLElement>('.cmp-ctx-bar i', meter);
     fill.style.width = `${pct}%`;
     fill.style.setProperty('--usage-left', String(100 - pct));
+    cmpText($('.cmp-ctx-lbl', meter), `${tight.label} limit`);
     cmpText($('.cmp-ctx-pct', meter), `${pct}%`);
     meter.setAttribute('aria-valuenow', String(pct));
     const name = appState.detect?.agents.find(a => a.id === id)?.name ?? 'This agent';

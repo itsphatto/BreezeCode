@@ -61,7 +61,7 @@ async function swapWorkspace(info: RootInfo): Promise<void> {
   loadMarks();
   loadBreakpoints();
   background(holdStartup(loadNpmScripts()));
-  for (const el of $$('.cmd-label .project')) { swapText(el, info.name); el.title = info.root; } // the IDE's pill and the board's
+  for (const el of $$('.cmd-label .project')) { swapText(el, `Search ${info.name}`); el.title = info.root; } // the IDE's pill and the board's
   document.title = `${info.name} — Breeze Code`;
   const s = store.get<Session>(sessionKey(), { tabs: [], active: null, expanded: [], pos: {} });
   const dirty = store.get<Record<string, string>>(hotExitKey(), {});
@@ -90,7 +90,7 @@ function resetWorkspace(): void {
   treeOrder = {};
   openTabs = []; active = null; rootInfo = null;
   stopPreview();
-  for (const el of $$('.cmd-label .project')) swapText(el, 'No folder');
+  for (const el of $$('.cmd-label .project')) swapText(el, 'Search files and commands');
   document.title = 'Breeze Code';
   gitState = { repo: false }; gitLog = { head: null, commits: [] };
   renderScm(); renderBranch(); emptyChat();
