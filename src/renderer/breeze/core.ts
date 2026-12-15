@@ -427,6 +427,9 @@ interface BreezeApi {
     // The answer to an agent's question; false when it had already stopped waiting.
     reply(id: string, reply: AskReply | null): Promise<boolean>;
     setModel(agent: string, model: string, effort?: string): Promise<boolean>;
+    // The model card's mode toggles ('claude.fast', 'claude.ultracode', 'codex.persistent'), kept by main.
+    setMode(agent: string, mode: string, on: boolean): Promise<boolean>;
+    modes(): Promise<Record<string, boolean>>;
     usage(): Promise<AgentUsage>;
     history(): Promise<AgentHistory>;
     // Chats from Claude Code's and Codex's own logs (main/agentlogs.ts), newest first; one of them's messages.

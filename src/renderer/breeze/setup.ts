@@ -526,6 +526,26 @@ async function applyModelAndEffort(a: DetectedAgent, model: string, effort: Effo
   }
 }
 
+// The effort card's mode toggles, kept by main (agent:setMode) and read once at start. Claude: fast mode (lightning,
+// top left) and ultracode (</>, top right). Codex: persistent mode, for GPT Astra 6.3 only.
+const CODEX_ASTRA = 'gpt-6.3-astra';
+let agentModes: Record<string, boolean> = {};
+queueMicrotask(() => { api.agent.modes().then(m => { agentModes = m ?? {}; }, () => { /* main has none yet: all off */ }); });
+function cardModes(a: DetectedAgent, model: string): MenuMode[] {
+  const mode = (side: MenuMode['side'], key: string, icon: string, label: string, sound: MenuMode['sound']): MenuMode => ({
+    side, icon, label, sound,
+    on: () => !!agentModes[`${a.id}.${key}`],
+    toggle: () => {
+      const next = !agentModes[`${a.id}.${key}`];
+      agentModes = { ...agentModes, [`${a.id}.${key}`]: next };
+      background(api.agent.setMode(a.id, key, next));
+      toast(`${label} ${next ? 'on' : 'off'}`);
+    },
+  });
+  if (a.id === 'claude') return [mode('left', 'fast', 'zap', 'Fast mode', 'fast'), mode('right', 'ultracode', 'code', 'Ultracode', 'ultra')];
+  if (a.id === 'codex' && model === CODEX_ASTRA) return [mode('right', 'persistent', 'infinity', 'Persistent mode', 'persist')];
+  return [];
+}
 // "Switch Model": the agent's models in a flat list, then a slider for its effort (a local server has none).
 // Every surface that picks a model uses this, so they all behave the same.
 // makeDefault (an agent's own chip): setting its model or effort also makes it the default agent.
@@ -643,6 +663,7 @@ function modelPickerItems(a: DetectedAgent, makeDefault = false, target?: ModelT
     value: () => EFFORTS.indexOf(effortNow()),
     set: i => apply(current(), EFFORTS[i]),
     hint: i => EFFORT_HINTS[EFFORTS[i]],
+    modes: cardModes(a, current()),
   } }];
   const list: MenuItem[] = [{ label: 'Switch Model', enabled: () => false }, ...models, ...effort];
   // The search field on top finds a model by name across this agent and, with `others`, every other one found.

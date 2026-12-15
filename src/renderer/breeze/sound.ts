@@ -302,9 +302,12 @@ const sfx = (() => {
   // to the current effort's level, then keeps whirring there: a filtered saw pair under a tremolo. More effort is
   // higher, brighter, louder and pulses faster; Extra adds a crackle. set() glides to a new level (with a small
   // "ready" ping), stop() powers it down. The menu owns the handle, so it never plays anywhere else.
-  interface ChargeHum { set(level: number, max: boolean): void; stop(): void }
-  function chargeHum(level: number, max = false): ChargeHum {
-    const none: ChargeHum = { set() {}, stop() {} };
+  // With fast mode on (the model card's lightning) a bright square whine rides on top and each step zaps; with
+  // ultracode on a looped patter of square "compute" blips runs under it and each step chirps a short arpeggio.
+  interface HumFlavor { fast?: boolean; ultra?: boolean }
+  interface ChargeHum { set(level: number, max: boolean): void; flavor(f: HumFlavor): void; stop(): void }
+  function chargeHum(level: number, max = false, flavor: HumFlavor = {}): ChargeHum {
+    const none: ChargeHum = { set() {}, flavor() {}, stop() {} };
     if (!on || !volume || document.hidden || document.documentElement.hasAttribute('data-starting')) return none;
     if (!ctx) unlock();
     if (!ctx || !master) return none;
@@ -359,10 +362,40 @@ const sfx = (() => {
     const cg = c.createGain();
     cg.gain.setValueAtTime(0, t0);
     crack.connect(cbp).connect(cg).connect(out);
+    // Fast mode's whine: a square two octaves up, past the low-pass so it stays bright at low effort.
+    const zip = c.createOscillator();
+    const zg = c.createGain();
+    zip.type = 'square';
+    zip.frequency.setValueAtTime(280, t0);
+    zg.gain.setValueAtTime(0, t0);
+    wobDepth.connect(zip.detune);
+    zip.connect(zg).connect(trem);
+    voices.push([zip, 4]);
+    // Ultracode's patter: 12 short square blips on the pentatonic scale, looped.
+    const patLen = Math.floor(c.sampleRate * 0.72);
+    const patBuf = c.createBuffer(1, patLen, c.sampleRate);
+    const pd = patBuf.getChannelData(0);
+    const PENTA = [523, 587, 659, 784, 880, 1047, 1175, 1319];
+    for (let b = 0; b < 12; b++) {
+      const f = PENTA[Math.floor(secureRandom() * PENTA.length)], start = Math.floor(b * patLen / 12), len = Math.floor(c.sampleRate * 0.022);
+      for (let i = 0; i < len; i++) pd[start + i] = (Math.sin(2 * Math.PI * f * i / c.sampleRate) >= 0 ? 1 : -1) * (1 - i / len);
+    }
+    const pat = c.createBufferSource();
+    pat.buffer = patBuf;
+    pat.loop = true;
+    const pg = c.createGain();
+    pg.gain.setValueAtTime(0, t0);
+    pat.connect(pg).connect(out);
     for (const n of [...voices.map(v => v[0]), lfo, wob]) n.start(t0);
     crack.start(t0);
+    pat.start(t0);
 
     let stopped = false;
+    let flav: HumFlavor = flavor;
+    const flavorGains = (now: number) => {
+      zg.gain.setTargetAtTime(flav.fast ? 0.09 : 0, now, 0.06);
+      pg.gain.setTargetAtTime(flav.ultra ? 0.16 : 0, now, 0.06);
+    };
     const apply = (lv: number, mx: boolean, first: boolean) => {
       const L = Math.max(0, Math.min(1, lv));
       const now = c.currentTime + (first ? 0.012 : 0);
@@ -371,17 +404,21 @@ const sfx = (() => {
       for (const [o, mult] of voices) o.frequency.setTargetAtTime(f * mult, now, glide);
       lp.frequency.setTargetAtTime(500 + L * 2600, now, glide);
       lp.Q.setTargetAtTime(3 + L * 7, now, glide);
-      lfo.frequency.setTargetAtTime(5 + L * 13 + (mx ? 8 : 0), now, glide);
+      lfo.frequency.setTargetAtTime(5 + L * 13 + (mx ? 8 : 0) + (flav.fast ? 10 : 0), now, glide);
       out.gain.setTargetAtTime(0.022 + L * 0.026, now, first ? 0.06 : 0.05);
       cg.gain.setTargetAtTime(mx ? 0.22 : 0, now, 0.08);
       if (!first) { snip(4000 + L * 2500, 0.06, { q: 2 }); tone(587 * Math.pow(2, L * 1.2), 0.08, { vol: 0.045 + L * 0.02, ...C }); }
       if (!first && mx) [1175, 1480, 1760].forEach((fr, i) => tone(fr, 0.07, { vol: 0.04, at: 0.05 + i * 0.05, ...C }));
+      if (!first && flav.fast) tone(f * 2, 0.09, { type: 'sawtooth', vol: 0.03, to: f * 8 });
+      if (!first && flav.ultra) [784, 1047, 1319].forEach((fr, i) => tone(fr * (1 + L * 0.5), 0.04, { type: 'square', vol: 0.02, at: 0.03 + i * 0.035, ...C }));
     };
+    flavorGains(c.currentTime + 0.012);
     apply(level, max, true);
     humming++;
     lastAt = anyAt = performance.now();
     return {
       set(lv, mx) { if (!stopped && on && volume) apply(lv, mx, false); },
+      flavor(f) { if (stopped) return; flav = f; flavorGains(c.currentTime); },
       stop() {
         if (stopped) return;
         stopped = true;
@@ -393,9 +430,26 @@ const sfx = (() => {
         out.gain.cancelScheduledValues(now);
         out.gain.setValueAtTime(out.gain.value, now);
         out.gain.setTargetAtTime(0.0001, now, 0.05);
-        for (const n of [...voices.map(v => v[0]), lfo, wob, crack]) { try { n.stop(now + 0.35); } catch { /* already stopped */ } }
+        for (const n of [...voices.map(v => v[0]), lfo, wob, crack, pat]) { try { n.stop(now + 0.35); } catch { /* already stopped */ } }
       },
     };
+  }
+
+  // The model card's mode toggles: fast mode switches on with a rising zap, ultracode with a run of square "compute"
+  // blips, persistent mode with three rising notes; switching any off is one falling blip.
+  function modeSound(kind: 'fast' | 'ultra' | 'persist', turnedOn: boolean): void {
+    if (!on || !volume || document.hidden) return;
+    if (!ctx) unlock();
+    if (!ctx) return;
+    if (ctx.state !== 'running') void ctx.resume().catch(() => {});
+    lastAt = anyAt = performance.now(); // the button's own sound: no extra click
+    panNow = performance.now() - placeAt < 1500 ? place : 0;
+    dryNow = false;
+    heard(900);
+    if (!turnedOn) tone(880, 0.09, { type: 'triangle', vol: 0.05, to: 440, ...C });
+    else if (kind === 'fast') { tone(300, 0.14, { type: 'sawtooth', vol: 0.035, to: 2400 }); snip(6500, 0.07, { q: 3, at: 0.1 }); tone(1760, 0.08, { vol: 0.05, at: 0.12, ...C }); }
+    else if (kind === 'ultra') [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.05, { type: 'square', vol: 0.022, at: i * 0.045, ...C }));
+    else [440, 660, 880].forEach((f, i) => tone(f, 0.12, { vol: 0.04, at: i * 0.06, ...C }));
   }
 
   // Super Error Alert's siren (Settings → Miscellaneous): a wailing two-tone horn that rises and falls for `secs`.
@@ -579,6 +633,6 @@ const sfx = (() => {
     if (row && !row.contains(e.relatedTarget as Node | null)) play('rowHover');
   });
 
-  return { play, chargeHum, siren, toggle, setVolume, get on() { return on; }, get volume() { return on ? volume : 0; } };
+  return { play, chargeHum, modeSound, siren, toggle, setVolume, get on() { return on; }, get volume() { return on ? volume : 0; } };
 })();
 

@@ -2336,6 +2336,8 @@ async function detectAgent(a: AgentDef) {
     const cm = codexModels();
     models = cm.length ? cm : ['gpt-4o', 'gpt-4o-mini', 'o1', 'o1-mini', 'o3-mini', 'chatgpt-4o-latest'];
     version = loadState().codexModel || models[0]; // one this Codex offers, not an API model it may refuse
+    // Offered even before Codex's own cache lists it; the default above stays one the cache had.
+    if (!models.includes(CODEX_ASTRA)) models = [CODEX_ASTRA, ...models];
   } else if (a.id === 'antigravity') {
     models = bin ? await antigravityModels(bin) : [...AntigravityAgentService.DEFAULT_MODELS];
     version = loadState().antigravityModel || models[0] || 'claude-sonnet-4-6';
@@ -2555,6 +2557,18 @@ handle('agent:setModel', async (_e, { agent, model, effort }) => {
     return true;
   }
   return false;
+});
+// The model card's mode toggles: Claude's fast mode and ultracode, Codex's persistent mode (GPT Astra 6.3).
+const AGENT_MODES: Record<string, string> = { 'claude.fast': 'claudeFast', 'claude.ultracode': 'claudeUltracode', 'codex.persistent': 'codexPersistent' };
+handle('agent:setMode', async (_e, { agent, mode, on }) => {
+  const key = AGENT_MODES[`${agent}.${mode}`];
+  if (!key) return false;
+  saveState({ [key]: !!on });
+  return true;
+});
+handle('agent:modes', async () => {
+  const st = loadState();
+  return Object.fromEntries(Object.entries(AGENT_MODES).map(([k, s]) => [k, !!st[s]]));
 });
 handle('live:status', async () => ({ available: await hasLiveIndex(), running: !!liveServer, url: await liveIndexUrl() }));
 handle('live:start', () => startLiveServer());
@@ -3016,7 +3030,7 @@ const RC_MAX_HOSTS = 3; // each open chat costs a Claude Code process; the least
 let rcRefused = false; // Claude Code refused Remote Control (no subscription sign-in): not asked again until restart
 const rcAnnounced = new Set<string>(); // chats told this session that they are open in the Claude app
 const rcCtx = (): StreamCtx => ({ done: false, lastError: '', stderr: '', lastText: '' });
-const rcKey = (mode: string, pick: Run['pick'], base: string) => JSON.stringify([mode, pick?.model ?? null, pick?.effort ?? null, base, loadState().claudeModel ?? null, loadState().claudeEffort ?? null]);
+const rcKey = (mode: string, pick: Run['pick'], base: string) => JSON.stringify([mode, pick?.model ?? null, pick?.effort ?? null, base, loadState().claudeModel ?? null, loadState().claudeEffort ?? null, !!loadState().claudeFast, !!loadState().claudeUltracode]);
 const rcHostOfRun = (runId: number): RcHost | undefined => [...rcHosts.values()].find(h => h.runId === runId);
 const rcText = (content: unknown): string => typeof content === 'string' ? content
   : Array.isArray(content) ? content.map((c: Loose) => (c?.type === 'text' && typeof c.text === 'string' ? c.text : c?.type === 'image' ? '[image]' : '')).filter(Boolean).join('\n') : '';
@@ -3787,10 +3801,12 @@ async function runAntigravity(runId: number, run: Run, { mode, prompt, session, 
 // OpenCode, agy). Codex has nothing above xhigh, so its Max is xhigh (codexEffort).
 const EFFORT_ARGS: Record<string, string> = { low: 'low', medium: 'medium', high: 'high', extra: 'xhigh', max: 'max' };
 const codexEffort = (effort: string) => (effort === 'max' ? 'xhigh' : effort);
+const CODEX_ASTRA = 'gpt-6.3-astra';
+const PERSIST_NOTE = '<breeze>Persistent mode is on: keep working until the whole request is done and checked. Do not stop to ask or to report part-way unless you are truly blocked.</breeze>';
 const effortArg = (effort: unknown) => EFFORT_ARGS[String(effort || '').toLowerCase()] || null;
 // Command-line flags for a CLI agent, and the prompt it reads from stdin.
 // What to start an agent CLI with: its arguments, what it reads on stdin, and the files this run created.
-interface CliSpec { args: string[]; prompt?: string; deny?: string[]; mcpFile?: string | null; env?: Record<string, string> }
+interface CliSpec { args: string[]; prompt?: string; deny?: string[]; mcpFile?: string | null; env?: Record<string, string>; settings?: Record<string, unknown> }
 interface StreamCtx { limitResetsAt?: number; ms?: number; dsh?: ReturnType<typeof dshReader>; done: boolean; lastError: string; stderr: string; lastText: string; writes?: Map<string, string>; shells?: Set<string>; retryModel?: (errText: string) => boolean; retry?: string; session?: string; tokens?: number; final?: Loose; ctxUsed?: number; ctxWindow?: number; codexBefore?: CodexUsage | null; subagents?: Set<string>; subSaid?: Set<string>; subModels?: Map<string, string> }
 const STEPS_NOTE = '<breeze>If this request takes more than one step, call the update_steps tool (from the breeze MCP server) with your whole list of steps before you start, and again as each step starts and finishes, so the user sees a checklist in the chat.</breeze>';
 // `breezeUrl`: this run's address on Breeze's own MCP server (ask_user and the rest), or null when it couldn't start.
@@ -3808,6 +3824,8 @@ function cliArgs(agent: string, mode: string, prompt: string, session: string | 
   const st = loadState();
   const model = pick?.model ?? st.codexModel;
   if (model && SAFE_MODEL.test(model)) args.push('-m', model);
+  // Persistent mode (GPT Astra 6.3 only): keeps going until the whole task is done instead of stopping to check in.
+  if (st.codexPersistent && model === CODEX_ASTRA) prompt = `${PERSIST_NOTE}\n\n${prompt}`;
   const effort = effortArg(pick?.effort ?? st.codexEffort);
   // Unquoted: Codex reads a -c value that is not valid TOML as a plain string, and quotes can't pass the npm shim's shell.
   if (effort) args.push('-c', `model_reasoning_effort=${codexEffort(effort)}`);
@@ -3852,11 +3870,15 @@ function claudeArgs(mode: string, prompt: string, session: string | null | undef
   if (model && model !== 'default' && CLAUDE_MODELS.includes(model)) args.push('--model', model);
   const effort = effortArg(pick?.effort ?? st.claudeEffort);
   if (effort) args.push('--effort', effort);
+  // Fast mode (the lightning toggle) and ultracode (the </> toggle) from the model card. Ultracode is a settings key
+  // with no flag of its own, so it goes in the run's settings file (startRun).
+  if (st.claudeFast) args.push('--fast-mode', 'on');
+  const settings = st.claudeUltracode ? { ultracode: true } : undefined;
   if (session) args.push('--resume', session);
   // Sends a subagent's words along with its tool calls, for its own chat. A variable, not the flag: an older Claude Code ignores it.
   const env = { CLAUDE_CODE_FORWARD_SUBAGENT_TEXT: '1' };
-  if (build) return deny.length && shell ? { args, prompt, deny, mcpFile, env } : { args, prompt, mcpFile, env };
-  return { args, prompt: claudeTurnPrompt(mode, prompt), mcpFile, env };
+  if (build) return deny.length && shell ? { args, prompt, deny, mcpFile, env, settings } : { args, prompt, mcpFile, env, settings };
+  return { args, prompt: claudeTurnPrompt(mode, prompt), mcpFile, env, settings };
 }
 // Ask and plan modes say so with each message, as well as denying the write tools.
 function claudeTurnPrompt(mode: string, prompt: string): string {
@@ -3907,10 +3929,10 @@ function dshSpec(mode: string, prompt: string, session: string | null | undefine
 }
 // A Claude Code settings file holding a team member's deny rules, for `--settings`. Null when its path can't
 // pass through the shell (a user name with a space, say) or it can't be written.
-function teamSettingsFile(runId: number, deny: string[]): string | null {
+function teamSettingsFile(runId: number, deny: string[] | undefined, extra?: Record<string, unknown>): string | null {
   const file = path.join(os.tmpdir(), `breeze-team-${runId}-${crypto.randomBytes(6).toString('hex')}.json`).replaceAll('\\', '/');
   try { shellCommand('', [file]); } catch { return null; }
-  try { fs.writeFileSync(file, JSON.stringify({ permissions: { deny } }), { flag: 'wx', mode: 0o600 }); } catch { return null; }
+  try { fs.writeFileSync(file, JSON.stringify({ ...extra, ...(deny ? { permissions: { deny } } : {}) }), { flag: 'wx', mode: 0o600 }); } catch { return null; }
   return file;
 }
 function dropSettingsFile(run: Run): void {
@@ -4131,10 +4153,10 @@ async function startRun(runId: number, { agent, mode, prompt, session, box, team
     run.mcpFile = cli.mcpFile ?? null;
     const rc = hosted && !rcRefused; // a retry after Claude Code refused Remote Control runs without it
     if (rc) cli.args.push('--replay-user-messages'); // our own messages read back, told apart from the app's
-    if (cli.deny) {
-      run.settingsFile = teamSettingsFile(runId, cli.deny);
+    if (cli.deny || cli.settings) {
+      run.settingsFile = teamSettingsFile(runId, cli.deny, cli.settings);
       if (run.settingsFile) cli.args.push('--settings', run.settingsFile);
-      else if (!run.noBlockNoted) { run.noBlockNoted = true; emit(runId, { t: 'note', text: NO_BLOCK_NOTE }); } // the coordinator still undoes it
+      else if (cli.deny && !run.noBlockNoted) { run.noBlockNoted = true; emit(runId, { t: 'note', text: NO_BLOCK_NOTE }); } // the coordinator still undoes it
     }
     // The prompt goes through stdin, so it never reaches a shell command line. Only fixed flags,
     // a validated model name and a validated session id do (npm .cmd shims need a shell on Windows).

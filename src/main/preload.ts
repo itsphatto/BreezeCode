@@ -187,6 +187,8 @@ contextBridge.exposeInMainWorld('breeze', {
     answer: (id: unknown, answer: unknown) => invoke('agent:answer', id, answer),
     reply: (id: unknown, reply: unknown) => invoke('agent:reply', id, reply),
     setModel: (agent: unknown, model: unknown, effort: unknown) => invoke('agent:setModel', { agent, model, effort }),
+    setMode: (agent: unknown, mode: unknown, on: unknown) => invoke('agent:setMode', { agent, mode, on }),
+    modes: () => invoke('agent:modes'),
     usage: () => invoke('agent:usage'),
     history: () => invoke('agent:history'),
     chatLogs: () => invoke('agent:chatLogs'),

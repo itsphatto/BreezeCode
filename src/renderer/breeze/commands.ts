@@ -20,7 +20,10 @@ interface MenuSlider {
   hint?: (i: number) => string;       // a line under the value
   reset?: () => void;                 // shows a reset button
   charge?: boolean;                   // a charge-up hum while the pointer is on it, pitched by the step (the effort slider)
+  modes?: MenuMode[];                 // toggles in the card's top corners (the model card's fast, ultracode and persistent modes)
 }
+// A mode toggle on a slider card. `sound`: what it plays when switched, and which layer it adds to the charge hum.
+interface MenuMode { side: 'left' | 'right'; icon: string; label: string; sound: 'fast' | 'ultra' | 'persist'; on: () => boolean; toggle: () => void }
 const hasFile = () => !!activeText();
 function searchSelection(): void {
   showView('search', true);
@@ -723,8 +726,9 @@ function menuHeaderHtml(u: User): string {
 function menuSliderHtml(sl: MenuSlider, i: number): string {
   const dots = sl.steps.map((_s, k) => `<i data-style="--at:${k / (sl.steps.length - 1)}"></i>`).join('');
   const reset = sl.reset ? `<button type="button" class="ms-reset" aria-label="Reset ${escAttr(sl.label)}">${svgIcon('rotateCcw', 13)}</button>` : '';
+  const modes = (sl.modes ?? []).map((m, k) => `<button type="button" class="ms-mode ms-${m.side} mode-${m.sound}" data-mode="${k}" aria-pressed="${m.on()}" aria-label="${escAttr(m.label)}" title="${escAttr(m.label)}">${svgIcon(m.icon, 14)}</button>`).join('');
   return `<div class="menu-slider" data-ms="${i}" data-style="--i:${i}">
-    <div class="ms-head"><b class="ms-val"></b>${sl.hint ? '<small class="ms-hint"></small>' : ''}${reset}</div>
+    <div class="ms-head"><b class="ms-val"></b>${sl.hint ? '<small class="ms-hint"></small>' : ''}${reset}${modes}</div>
     <div class="ms-track" role="slider" tabindex="0" aria-label="${escAttr(sl.label)}" aria-valuemin="0" aria-valuemax="${sl.steps.length - 1}"><span class="ms-fill"></span>${dots}<span class="ms-thumb"></span></div>
   </div>`;
 }
@@ -752,12 +756,13 @@ function bindMenuSlider(row: HTMLElement, sl: MenuSlider): void {
   // The charge hum: held while the pointer is on the slider (or a drag that started on it), following the step shown,
   // and powered down when the pointer leaves or the menu closes (the row leaves the page).
   let shown = sl.value();
-  let hum: { set(level: number, max: boolean): void; stop(): void } | null = null;
+  let hum: ReturnType<typeof sfx.chargeHum> | null = null;
   let watch = 0;
+  const flavor = () => ({ fast: !!sl.modes?.some(m => m.sound === 'fast' && m.on()), ultra: !!sl.modes?.some(m => m.sound === 'ultra' && m.on()) });
   const humOff = () => { hum?.stop(); hum = null; clearInterval(watch); };
   const humOn = () => {
     if (!sl.charge || hum) return;
-    hum = sfx.chargeHum(shown / last, shown === last);
+    hum = sfx.chargeHum(shown / last, shown === last, flavor());
     watch = window.setInterval(() => { if (!row.isConnected) humOff(); }, 50);
   };
   if (sl.charge) {
@@ -808,6 +813,16 @@ function bindMenuSlider(row: HTMLElement, sl: MenuSlider): void {
   };
   const reset = row.querySelector<HTMLElement>('.ms-reset');
   if (reset && sl.reset) { const r = sl.reset; reset.onclick = () => { r(); paint(sl.value()); }; }
+  row.querySelectorAll<HTMLElement>('[data-mode]').forEach(btn => {
+    const m = sl.modes![Number(btn.dataset.mode)];
+    btn.onclick = () => {
+      m.toggle();
+      const isOn = m.on();
+      btn.setAttribute('aria-pressed', String(isOn));
+      sfx.modeSound(m.sound, isOn);
+      hum?.flavor(flavor());
+    };
+  });
 }
 function menuItemHtml(it: MenuItem, i: number): string {
   if (it.sep) return `<div class="menu-sep" data-style="--i:${i}"></div>`;

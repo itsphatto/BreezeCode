@@ -2835,6 +2835,35 @@ textarea:focus-visible {
   color: var(--text);
 }
 
+/* Mode toggles in the effort card's top corners (cardModes, setup.ts): lightning left, </> or ∞ right. */
+.ms-mode {
+  position: absolute;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-3);
+  transition: background-color .15s ease, color .15s ease, transform .2s var(--spring);
+}
+
+.ms-mode.ms-left { left: 0; }
+.ms-mode.ms-right { right: 0; }
+
+.ms-mode:hover {
+  background: rgba(var(--ink), .08);
+  color: var(--text);
+}
+
+.ms-mode:active { transform: scale(.88); }
+
+.ms-mode[aria-pressed="true"].mode-fast { color: #ffb020; background: rgba(255, 176, 32, .16); }
+.ms-mode[aria-pressed="true"].mode-ultra { color: #a98bff; background: rgba(169, 139, 255, .16); }
+.ms-mode[aria-pressed="true"].mode-persist { color: var(--blue-text); background: rgba(80, 140, 255, .16); }
+
 .ms-track {
   position: relative;
   height: 24px;
