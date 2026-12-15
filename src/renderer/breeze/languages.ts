@@ -304,6 +304,8 @@ function markSelectors(toks: Tok[]): Tok[] {
 // HTML with its <style> and <script> blocks coloured as CSS and JavaScript (TS/JSX and JSON scripts too).
 // Comments come first in the pattern, so a commented-out <script> stays a comment.
 const EMBEDDED = /<!--[\s\S]*?(?:-->|$)|(<(style|script)\b[^>]*>)([\s\S]*?)(?=<\/\2\s*>|$)/gi;
+const SCRIPT_TYPE = /\b(?:type|lang)\s*=\s*["']?([^"'\s>]+)/i;
+const SCRIPT_JS = /javascript|ecmascript|module|babel|jsx|tsx?$|typescript/;
 function htmlToks(text: string): Tok[] {
   const out: Tok[] = [];
   let last = 0;
@@ -311,9 +313,9 @@ function htmlToks(text: string): Tok[] {
     if (!m[1]) continue; // a comment: lexed as HTML with the text around it
     const start = (m.index ?? 0) + m[1].length, inner = m[3];
     out.push(...lex(text.slice(last, start), LEXERS.html));
-    const type = (/\b(?:type|lang)\s*=\s*["']?([^"'\s>]+)/i.exec(m[1])?.[1] ?? '').toLowerCase();
+    const type = (SCRIPT_TYPE.exec(m[1])?.[1] ?? '').toLowerCase();
     if (m[2].toLowerCase() === 'style') out.push(...markSelectors(lex(inner, LEXERS.css)));
-    else if (!type || /javascript|ecmascript|module|babel|jsx|tsx?$|typescript/.test(type)) out.push(...lex(inner, LEXERS.js));
+    else if (!type || SCRIPT_JS.test(type)) out.push(...lex(inner, LEXERS.js));
     else if (type.includes('json')) out.push(...lex(inner, LEXERS.json));
     else out.push([null, inner]); // templates and other data blocks stay plain
     last = start + inner.length;
@@ -358,6 +360,14 @@ function fullToks(text: string, lexerName: string): HlToks {
 // Lexers whose tokens depend only on the text around them (not HTML's embedded blocks or CSS's selector depth),
 // so an edit is re-lexed from just above it until the tokens fall back in step with the old ones.
 const INCREMENTAL = new Set(['js', 'json', 'cs', 'py', 'java', 'rs', 'cpp', 'md', 'ignore', 'yaml', 'toml', 'sh', 'ps', 'bat', 'docker', 'env', 'lua', 'sql']);
+// Every regex the engine needs to colour a file the same way (engine/src/hl.rs), sent once with hlDefine.
+function HL_SOURCES(): Record<string, { source: string; flags: string; incremental: boolean }> {
+  const out: Record<string, { source: string; flags: string; incremental: boolean }> = {};
+  const add = (name: string, re: RegExp, incremental = false) => { out[name] = { source: re.source, flags: re.flags, incremental }; };
+  for (const [name, re] of Object.entries(LEXERS)) add(name, re, INCREMENTAL.has(name));
+  add('html_tag', HTML_TAG); add('html_embedded', EMBEDDED); add('html_type', SCRIPT_TYPE); add('html_scripttype', SCRIPT_JS); add('php_block', PHP_BLOCK);
+  return out;
+}
 // The lengths of the unchanged head and tail of an edit, compared a chunk at a time first (string === is a native compare).
 function editSpan(old: string, text: string): [head: number, tail: number] {
   const min = Math.min(old.length, text.length);
