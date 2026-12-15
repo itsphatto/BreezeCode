@@ -100,7 +100,7 @@ function wireComposer(c: Composer): void {
     $$<HTMLElement>('.cmp-ctx-bar i', m).forEach(i => { i.style.width = `${i.dataset.w}%`; i.style.setProperty('--usage-left', String(100 - Number(i.dataset.w))); });
     const r = more.getBoundingClientRect();
     m.style.left = `${Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8))}px`;
-    m.style.top = `${Math.max(8, r.top - m.offsetHeight - 6)}px`;
+    dropMenu(m, r.bottom + 6, r.top - 6); // drops down under the meter, like the model card
   };
   const mic = $<HTMLButtonElement>('.cmp-mic', c.box);
   // Voice typing is local Whisper; where it can't run (the browser build, non-Windows) the system's dictation still works.

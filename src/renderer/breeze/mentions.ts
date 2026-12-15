@@ -330,11 +330,7 @@ function onPromptModelClick(e: MouseEvent, kit: PromptKit = IDE_KIT): void {
     const r = chip.getBoundingClientRect();
     m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
     const box = (chip.closest('.composer-box') ?? chip).getBoundingClientRect();
-    const h = m.offsetHeight;
-    const down = box.bottom + 6 + h <= innerHeight - 8;
-    const above = box.top - h - 6 >= 8 ? box.top - 6 : r.top - 4;
-    m.style.top = `${down ? box.bottom + 6 : Math.max(8, above - h)}px`;
-    m.classList.toggle('up', !down);
+    dropMenu(m, box.bottom + 6, box.top - m.offsetHeight - 6 >= 8 ? box.top - 6 : r.top - 4);
   }
 }
 // The Agents tab: an agent tagged in the prompt has its @mention swapped for the new one; with none tagged, the new

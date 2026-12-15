@@ -718,6 +718,19 @@ function popupMenu(x: number, y: number, items: MenuItem[], onClose?: () => void
     onClose?.();
   };
 }
+// Drops an open menu down from `below` (a scrolling list shrinks to the room left); only when even a short one can't
+// fit there does it open upwards, ending at `above`.
+function dropMenu(m: HTMLElement, below: number, above: number): void {
+  const room = innerHeight - 8 - below;
+  const h = m.offsetHeight;
+  const down = h <= room || (m.classList.contains('scrolls') && room >= 240);
+  if (down && h > room) {
+    m.style.maxHeight = `${room}px`;
+    m.querySelector('.menu-scroll')?.dispatchEvent(new Event('scroll')); // resizes its slider
+  }
+  m.style.top = `${down ? below : Math.max(8, above - h)}px`;
+  m.classList.toggle('up', !down);
+}
 // A non-clickable row showing who is signed in.
 function menuHeaderHtml(u: User): string {
   const detail = [u.email ?? u.login, u.provider].filter(Boolean).join(' · ');
