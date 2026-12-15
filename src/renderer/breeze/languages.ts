@@ -339,7 +339,8 @@ function phpToks(text: string): Tok[] {
 }
 // A highlighted document is a flat token stream: token k runs from starts[k] to starts[k + 1] (or the end).
 // Lines are turned into HTML only when they are drawn, so a 10,000-line file costs the same as the lines in view.
-interface HlDoc { text: string; lexer: string; starts: number[]; kinds: (string | null)[]; lines: number[]; html: (string | undefined)[]; }
+// `eng`: the engine tokens it was made from (hlsync.ts); those cover only the lines fetched, the rest plain.
+interface HlDoc { text: string; lexer: string; starts: number[]; kinds: (string | null)[]; lines: number[]; html: (string | undefined)[]; eng?: object; }
 type HlToks = Pick<HlDoc, 'starts' | 'kinds'>;
 // Files up to HL_MAX are coloured; bigger ones (main.js opens up to 50 MB) show as plain text. HTML and CSS past HL_EXACT_MAX are lexed in full
 // only once typing pauses, since they can't be re-lexed near an edit.

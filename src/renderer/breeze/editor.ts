@@ -720,13 +720,29 @@ const OVERSCAN = 40;
 let winFirst = 0, winLast = 0, winTotal = 1;
 
 const hlCache = new WeakMap<EditorBuffer, HlDoc>();
-// Re-lexes only when the text changed (and then only around the edit), so scrolling never re-highlights.
-function highlighted(b: EditorBuffer): HlDoc {
+// Lines past the view whose engine colours are fetched with it, so the minimap and a short scroll have them.
+const HL_MARGIN = 150;
+// Re-lexes only when the text changed (and then only around the edit), so scrolling never re-highlights. A file the
+// engine holds gets its tokens from there (hlsync.ts), for the lines around the ones `view` shows.
+function highlighted(b: EditorBuffer, view: CodeSurface | null = b.ta): HlDoc {
   const lexer = langOf(b.path)[0];
   const c = hlCache.get(b);
-  if (c?.text === b.text && c.lexer === lexer) return c;
   const text = b.text;
-  const prev = c && c.lexer === lexer && LEXERS[lexer] && text.length <= HL_MAX && c.text.length <= HL_MAX ? c : undefined;
+  if (b.doc != null && view) {
+    const lines = c?.text === text ? c.lines : lineStartsOf(text);
+    const rows = view.folds.count(lines.length), [vf, vl] = visibleLines(view, rows);
+    const first = view.folds.line(Math.max(0, vf - HL_MARGIN)), last = view.folds.line(Math.max(0, Math.min(rows, vl + HL_MARGIN) - 1));
+    const e = engineHl(b, lexer, lines, first, last - first + 1);
+    if (e) {
+      if (c?.text === text && c.lexer === lexer && c.eng === e.key) return c;
+      const d: HlDoc = { text, lexer, starts: e.starts, kinds: e.kinds, lines, html: [], eng: e.key };
+      hlCache.set(b, d);
+      return d;
+    }
+  }
+  if (c?.text === text && c.lexer === lexer && !c.eng) return c;
+  // Engine tokens cover only the lines fetched, so they are never re-lexed from.
+  const prev = c && !c.eng && c.lexer === lexer && LEXERS[lexer] && text.length <= HL_MAX && c.text.length <= HL_MAX ? c : undefined;
   let toks: HlToks;
   if (prev && INCREMENTAL.has(lexer)) toks = relex(prev, text);
   else if (prev && text.length > HL_EXACT_MAX) { toks = shiftToks(prev, text); exactLater(b); }
@@ -1177,7 +1193,7 @@ function renderSplit(): void {
 function paintSplit(): void {
   const b = splitBuf();
   if (!b) return;
-  const doc = highlighted(b);
+  const doc = highlighted(b, splitTa);
   const count = doc.lines.length;
   const cur = lineOfOffset(doc.lines, splitTa.selectionStart);
   const [vf, vl] = visibleLines(splitTa, count);

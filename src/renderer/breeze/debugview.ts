@@ -220,7 +220,7 @@ function dbgMarkedLines(path: string): { at: number; sel: number } {
 function paintDbg(): void {
   const b = dbgShown ? dbgBuf(dbgShown) : undefined;
   if (!b) return;
-  const doc = highlighted(b);
+  const doc = highlighted(b, dbgTa);
   const count = doc.lines.length;
   const cur = lineOfOffset(doc.lines, dbgTa.selectionStart);
   const [vf, vl] = visibleLines(dbgTa, count);
