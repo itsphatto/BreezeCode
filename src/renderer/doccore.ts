@@ -57,7 +57,8 @@ class DocQueue {
   /** Line count from the newest reply, or null before any. */
   lines: number | null = null;
   dead = false;
-  private items: { edit: DocEdit; kind: DocKind }[] = [];
+  // An op is a request that changes the engine's text itself (an engine replace all) in place of an edit.
+  private items: { edit?: DocEdit; kind: DocKind; op?: () => Promise<DocState> }[] = [];
   private running = false;
   /** Edits pushed, and edits sent or skipped. Equal when the queue is idle. */
   private pushed = 0;
@@ -70,6 +71,15 @@ class DocQueue {
   push(edits: DocEdit[], kind: DocKind): void {
     if (this.dead) return;
     for (const edit of edits) { this.items.push({ edit, kind }); this.pushed++; }
+    if (!this.running) void this.run();
+  }
+
+  /** Queues `op`, in order with the edits: a request that makes the engine's text match the page's by itself, so the
+   *  change needn't be sent. It must reject when the engine's result may differ: the page's text is then sent whole. */
+  pushOp(op: () => Promise<DocState>): void {
+    if (this.dead) return;
+    this.items.push({ kind: 'other', op });
+    this.pushed++;
     if (!this.running) void this.run();
   }
 
@@ -87,9 +97,9 @@ class DocQueue {
   private async run(): Promise<void> {
     this.running = true;
     while (this.items.length && !this.dead) {
-      const { edit, kind } = this.items.shift()!;
+      const { edit, kind, op } = this.items.shift()!;
       try {
-        this.lines = (await this.io.send(edit, kind)).lines;
+        this.lines = (await (op ? op() : this.io.send(edit!, kind))).lines;
         this.settled++;
       } catch {
         // The edits still waiting are in the text the resync sends, so they are skipped.

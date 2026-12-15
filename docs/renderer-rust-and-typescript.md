@@ -40,6 +40,7 @@ Done so far:
 
 - **Normal files share the engine** (`docsync.ts`), as described above.
 - **Error checks.** The checkers from `languages.ts` were ported to `engine/src/lint/` and run through the `lint` request (`buffers.ts`). `languages.ts` keeps them as the fallback for a file the engine doesn't hold, and `test/lintengine.test.js` keeps the two in step.
+- **Replace all in normal files.** For an engine-backed file whose find hits came from the engine, replace all asks the engine to make the same replacement (a queued op, `DocQueue.pushOp`) instead of sending the new text; if the engine reports another count or line count, the page's text is sent whole.
 - **Replace in huge files.** `replaceAll` replaces every hit in the engine as one undoable, journaled edit (`search.rs`); the big-file find bar uses it (`bigReplaceAll` in `bigfile.ts`). Normal files still replace in the page, which keeps its own copy and undo.
 - **Agent session logs.** `logLines` (`logscan.rs`) finds the compaction lines of Claude's and Codex's logs, so `main.ts` never reads a whole one.
 - **Find.** For an engine-backed file, find asks the engine for every hit (`doc:findAll`, `engineFind` in `editor.ts`) and checks them against `b.text`; the page searches itself only when that fails.
@@ -49,17 +50,15 @@ Still in TypeScript:
 
 | Priority | Existing Breeze code | Rust replacement | Why it can help |
 | --- | --- | --- | --- |
-| Medium | `src/renderer/breeze/editor.ts`: `replaceAll` | One engine-side, undoable replace-all edit | Replace all still rebuilds the string in the renderer and sends the result as an edit. |
 | Medium | `src/renderer/editcore.ts`: line-start scanning, edit-span comparison, and position calculations | Engine-owned line index and position/range APIs | These operations are correct in TypeScript, but they duplicate facts Rust can keep beside the rope. This matters most after every open file is engine-backed. |
 | Medium | `src/renderer/bigcore.ts`: `LineCache.apply`, newline counting, and split/rejoin work | Let Rust return revised line windows after an edit | The current cache is small and useful, but it mirrors document-edit logic in JavaScript. Rust can make the cache authoritative and reduce duplicated string work. |
 | Later | `src/renderer/breeze/docview.ts`: `dfParse` and Office XML parsing | Background Rust/XML parsing that returns a document-view model | This can help with very large `.docx`, `.pptx`, or `.xlsx` files, but it is a larger feature because the TypeScript view relies on browser DOM XML objects. |
 
 ### Next changes
 
-Normal files are on the engine, but the page still keeps and scans its own full copy for positions. The highest-value additions now are:
+Normal files are on the engine, but the page still keeps and scans its own full copy for positions. The highest-value addition now is:
 
-1. `replaceAll(doc, query, replacement, options)` performing one engine-side undoable edit.
-2. Position and line-index operations exposed by document id instead of recomputing them from a renderer-owned string.
+1. Position and line-index operations exposed by document id instead of recomputing them from a renderer-owned string.
 
 TypeScript should still convert these results into HTML spans, gutter markers, selection boxes, and the caret. Moving DOM construction or input handling to Rust would not improve rendering performance because Chromium must do that work in the renderer.
 

@@ -104,9 +104,16 @@ async function docOpenFirst(b: EditorBuffer, bytes: number): Promise<string | nu
  *  it (a keystroke's lastEdits), so the change needn't be found by comparing the texts. */
 function docSync(b: EditorBuffer, before: string, after: string, edits?: readonly TextEdit[] | null): void {
   collabHook?.(b, before, after, edits ?? null);
+  const via = docVia.get(b);
+  docVia.delete(b);
   if (!b.docQ) return;
+  if (via) { b.docQ.pushOp(via); return; }
   docPush(b, b.docQ, docEditsFor(before, after, edits ?? null), docKindOf(b.lastEdit?.kind));
 }
+
+// The engine makes the next change to b by itself (docVia): an op for its queue (DocQueue.pushOp), used by the next
+// docSync of b in place of sending the change. Set right before the edit that fires that docSync.
+const docVia = new WeakMap<EditorBuffer, () => Promise<DocState>>();
 
 // Queues edits on the buffer's queue `q`, unless one carries a \r (which the engine would drop): then the document
 // goes and the buffer saves the old way, exactly.

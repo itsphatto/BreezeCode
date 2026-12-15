@@ -68,6 +68,23 @@ test('DocQueue: flush waits for edits pushed before it', async () => {
   await q.flush();
   assert.deepEqual(sent, ['a', 'b']);
 });
+test('DocQueue: an op runs in order with the edits, in place of a send', async () => {
+  const sent = [];
+  const q = new DocQueue({ send: async e => { sent.push(e.text); return state(1); }, resync: async () => state(0), dropped() {} });
+  q.push([E('a')], 'type'); q.pushOp(async () => { sent.push('op'); return state(7); }); q.push([E('b')], 'type');
+  q.pushOp(async () => { sent.push('op2'); return state(8); });
+  await q.flush();
+  assert.deepEqual(sent, ['a', 'op', 'b', 'op2']);
+  assert.equal(q.lines, 8);
+  assert.equal(q.idle, true);
+});
+test('DocQueue: an op that rejects resyncs the whole text', async () => {
+  let resyncs = 0;
+  const q = new DocQueue({ send: async () => state(1), resync: async () => { resyncs++; return state(4); }, dropped() {} });
+  q.pushOp(async () => { throw new Error('other matches'); });
+  await q.flush();
+  assert.equal(resyncs, 1); assert.equal(q.lines, 4); assert.equal(q.dead, false);
+});
 test('DocQueue: flush with nothing queued resolves', async () => {
   const q = new DocQueue({ send: async () => state(1), resync: async () => state(0), dropped() {} });
   await q.flush();

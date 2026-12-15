@@ -1685,6 +1685,8 @@ let findHits: number[] = [];
 let findText: string | null = null;
 let findQuery = '', findQueryCase = false; // what findHits are hits of
 let findCapped = false;
+// The hits came from the engine (checked against the text), so its replace all finds exactly these.
+let findByEngine = false;
 let findIdx = -1;
 let findLen = 0;
 let findCase = false;
@@ -1761,6 +1763,7 @@ async function engineFind(b: EditorBuffer, q: string, jump: boolean, seq: number
     const hits = hitOffsets(text, r.hits, q, matchCase);
     if (!hits) break;
     takeHits(b, q, matchCase, hits, text, r.capped, jump);
+    findByEngine = true;
     return;
   }
   if (seq !== findSeq) return;
@@ -1778,7 +1781,7 @@ function hitOffsets(text: string, flat: number[], q: string, matchCase: boolean)
   return hits;
 }
 function takeHits(b: EditorBuffer | undefined, q: string, matchCase: boolean, hits: number[], text: string | null, capped: boolean, jump: boolean): void {
-  findHits = hits; findText = text; findCapped = capped; findLen = q.length; findQuery = q; findQueryCase = matchCase;
+  findHits = hits; findText = text; findCapped = capped; findByEngine = false; findLen = q.length; findQuery = q; findQueryCase = matchCase;
   const from = b?.ta?.selectionStart ?? 0;
   findIdx = findHits.length ? Math.max(0, findHits.findIndex(h => h >= from)) : -1;
   if (findIdx === -1 && findHits.length) findIdx = 0;
@@ -1855,7 +1858,20 @@ async function replaceAll(): Promise<void> {
   let out = '', at = 0;
   for (const h of findHits) { out += b.text.slice(at, h) + rep; at = h + findLen; }
   out += b.text.slice(at);
+  // An engine-backed file: the engine replaces the same hits itself, so the new text isn't sent to it. It must report
+  // as many hits and the same line count; otherwise the page's text is sent whole (DocQueue.pushOp).
+  const q = b.docQ, id = b.doc, query = findQuery, matchCase = findQueryCase;
+  if (q && id != null && findByEngine && !findCapped && !rep.includes('\r')) {
+    const lines = lineStartsOf(out).length;
+    docVia.set(b, async () => {
+      if (b.docQ !== q || b.doc !== id) throw new Error('The document was reopened');
+      const r = await api.doc.replaceAll(id, query, matchCase, rep);
+      if (r.count !== n || r.lines !== lines) throw new Error('The engine replaced other matches');
+      return r;
+    });
+  }
   replaceRange(b.ta, 0, b.text.length, out, Math.min(b.ta.selectionStart, out.length)); // one undo step for all of them
+  docVia.delete(b); // used by that edit's docSync; never by a later one
   replaceInput.focus();
   toast(`Replaced ${n} ${n === 1 ? 'match' : 'matches'}`);
 }
