@@ -2930,50 +2930,50 @@ textarea:focus-visible {
   pointer-events: none;
 }
 
-/* Fast mode: a white-gold lightning streak races through the fill, flickering as it goes, and the thumb glows amber. */
-.menu-slider.fast .ms-fill::after {
+/* Fast mode only speeds the bubbles up (bindMenuSlider). */
+
+/* Ultracode: the fill turns to a violet-magenta band that races and surges, with code glyphs streaming through it
+   (made in bindMenuSlider). Over Max's red too. */
+.ms-fill::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(105deg, transparent 38%, rgba(255, 214, 90, .85) 47%, #fff 50%, rgba(255, 214, 90, .85) 53%, transparent 62%) 0 0 / 70px 100% no-repeat;
-  mix-blend-mode: screen;
-  animation: ms-bolt .7s linear infinite, ms-flicker .23s steps(2) infinite;
+  background: linear-gradient(90deg in oklab, #c9a8ff, #7a2cff 22%, #b01cff 42%, #ff3df2 58%, #6a3dff 78%, #c9a8ff) 0 0 / var(--band) 100% repeat-x;
+  opacity: 0;
+  transition: opacity .3s ease;
+  animation: ms-sky 1.4s linear var(--loop, infinite);
 }
 
-@keyframes ms-bolt {
-  from { background-position-x: -70px; }
-  to { background-position-x: calc(100% + 70px); }
+.menu-slider.ultra .ms-fill::after {
+  opacity: 1;
 }
 
-@keyframes ms-flicker {
-  50% { opacity: .55; }
+.menu-slider.ultra .ms-fill {
+  animation: ms-sky 6s linear var(--loop, infinite), ms-surge 1.1s ease-in-out var(--loop, infinite);
 }
 
-/* Ultracode: code glyphs stream through the fill (made in bindMenuSlider), and the thumb glows violet. */
+@keyframes ms-surge {
+  50% { filter: brightness(1.35) saturate(1.2); }
+}
+
+.ms-bubble,
+.ms-glyph {
+  z-index: 1; /* above the ultracode band */
+}
+
 .ms-glyph {
   position: absolute;
   left: 0;
   color: #fff;
-  font: 600 10px/20px var(--mono, monospace);
+  font: 700 10px/20px var(--mono, monospace);
+  text-shadow: 0 0 4px #ff9cf6;
   opacity: 0;
   pointer-events: none;
   transition: opacity .25s ease;
 }
 
 .menu-slider.ultra .ms-glyph {
-  opacity: .7;
-}
-
-.menu-slider.fast .ms-thumb {
-  box-shadow: 0 1px 4px rgba(0, 0, 0, .35), 0 0 10px 2px rgba(255, 176, 32, .75);
-}
-
-.menu-slider.ultra .ms-thumb {
-  box-shadow: 0 1px 4px rgba(0, 0, 0, .35), 0 0 10px 2px rgba(169, 139, 255, .8);
-}
-
-.menu-slider.fast.ultra .ms-thumb {
-  box-shadow: 0 1px 4px rgba(0, 0, 0, .35), -4px 0 10px 1px rgba(255, 176, 32, .75), 4px 0 10px 1px rgba(169, 139, 255, .8);
+  opacity: .95;
 }
 
 .ms-track i {

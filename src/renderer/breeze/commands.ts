@@ -754,7 +754,7 @@ function bindMenuSlider(row: HTMLElement, sl: MenuSlider): void {
     }
     // Ultracode's code glyphs: they stream through the fill like the bubbles, shown only while it is on (CSS).
     if (sl.modes?.some(m => m.sound === 'ultra')) {
-      for (let k = 0; k < 9; k++) {
+      for (let k = 0; k < 14; k++) {
         const g = document.createElement('span');
         g.className = 'ms-glyph';
         g.textContent = '01{}<>/;='[Math.floor(Math.random() * 9)];
@@ -787,8 +787,9 @@ function bindMenuSlider(row: HTMLElement, sl: MenuSlider): void {
     row.style.setProperty('--pos', String(at));
     // The top step (Max) turns the fill red and races the bubbles.
     row.classList.toggle('max', i === last);
-    // More effort, faster bubbles (and faster again in fast mode); updatePlaybackRate keeps each where it is.
-    for (const a of bubbles) a.updatePlaybackRate((i === last ? 6 : .6 + at * 2.4) * (row.classList.contains('fast') ? 1.8 : 1));
+    // More effort, faster bubbles (fast mode triples them, ultracode adds half); updatePlaybackRate keeps each where it is.
+    const boost = (row.classList.contains('fast') ? 3 : 1) * (row.classList.contains('ultra') ? 1.5 : 1);
+    for (const a of bubbles) a.updatePlaybackRate((i === last ? 6 : .6 + at * 2.4) * boost);
     swapText(row.querySelector('.ms-val') as HTMLElement, sl.steps[i]);
     const hint = row.querySelector<HTMLElement>('.ms-hint');
     if (hint && sl.hint) swapText(hint, sl.hint(i));
