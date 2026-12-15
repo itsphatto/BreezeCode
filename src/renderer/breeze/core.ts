@@ -336,6 +336,10 @@ interface BreezeApi {
     replaceAll(id: number, query: string, matchCase: boolean, replacement: string): Promise<DocState & { count: number }>;
     // The quick structural checks (languages.ts lintKind names `kind`); `skipped` when the text is past LINT_MAX.
     lint(id: number, kind: string): Promise<DocState & { diags: Diag[]; skipped?: true }>;
+    // The page's lexers (languages.ts HL_SOURCES) for this engine process; `failed`: the ones it can't run.
+    hlDefine(lexers: Record<string, { source: string; flags: string; incremental: boolean }>): Promise<{ failed: string[] }>;
+    // Colour tokens (absolute UTF-16 offsets) covering lines first..first+count; `skipped` past HL_MAX.
+    tokens(id: number, lexer: string, first: number, count: number, exact: boolean): Promise<DocState & { starts: number[]; kinds: (string | null)[]; skipped?: true }>;
     save(id: number): Promise<DocState & { bytes: number }>;
     changed(id: number): Promise<DocState & { changed: boolean }>;
     reload(id: number): Promise<DocOpen>;

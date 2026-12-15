@@ -276,7 +276,7 @@ pub struct DocHl { units: Vec<u16>, lexer: String, toks: Toks, exact: bool }
 
 /// The document's whole token stream for `units` (its page text now), brought up to date from the cache.
 /// A non-incremental lexer past HL_EXACT_MAX only shifts its old tokens, until a request with `exact`.
-pub fn tokens<'a>(cache: &'a mut Option<DocHl>, lx: &Lexers, units: Vec<u16>, lexer: &str, exact: bool) -> &'a Toks {
+pub fn tokens<'a>(cache: &'a mut Option<DocHl>, lx: &Lexers, units: Vec<u16>, lexer: &str, exact: bool) -> (&'a Toks, &'a [u16]) {
     let fresh = cache.as_ref().is_some_and(|c| c.lexer == lexer && c.units == units && (c.exact || !exact));
     if !fresh {
         let prev = cache.take().filter(|c| c.lexer == lexer && lx.has(lexer) && c.units.len() <= HL_MAX && units.len() <= HL_MAX);
@@ -287,7 +287,8 @@ pub fn tokens<'a>(cache: &'a mut Option<DocHl>, lx: &Lexers, units: Vec<u16>, le
         };
         *cache = Some(DocHl { units, lexer: lexer.to_string(), toks, exact });
     }
-    &cache.as_ref().expect("cache was just filled").toks
+    let c = cache.as_ref().expect("cache was just filled");
+    (&c.toks, &c.units)
 }
 
 /// The tokens that overlap lines `first .. first + count` of `units`; the first may start before the window.
@@ -391,7 +392,7 @@ pub(crate) mod tests {
         for before in texts { for after in texts {
             let mut cache = None;
             tokens(&mut cache, &lx, u(before), "t", false);
-            let got = tokens(&mut cache, &lx, u(after), "t", false).clone();
+            let got = tokens(&mut cache, &lx, u(after), "t", false).0.clone();
             assert_eq!(got, full(&lx, &u(after), "t"), "{before:?} -> {after:?}");
         } }
     }
@@ -405,7 +406,7 @@ pub(crate) mod tests {
         let mut cache = None;
         tokens(&mut cache, &lx, u(&before), "t", false);
         RELEXED.with(|c| c.set(0));
-        let got = tokens(&mut cache, &lx, u(&after), "t", false).clone();
+        let got = tokens(&mut cache, &lx, u(&after), "t", false).0.clone();
         assert_eq!(got, full(&lx, &u(&after), "t"));
         assert!(RELEXED.with(|c| c.get()) < 50);
     }
@@ -417,12 +418,12 @@ pub(crate) mod tests {
         let mut after = before.clone();
         after.insert(3, 'z'); // "letz a": the first token is no longer a keyword, but shifting keeps it
         let mut cache = None;
-        let old = tokens(&mut cache, &lx, u(&before), "h", false).clone();
-        let shifted = tokens(&mut cache, &lx, u(&after), "h", false).clone();
+        let old = tokens(&mut cache, &lx, u(&before), "h", false).0.clone();
+        let shifted = tokens(&mut cache, &lx, u(&after), "h", false).0.clone();
         assert!(!cache.as_ref().unwrap().exact);
         // as shiftToks: tokens up to the edit kept, the next one starts just after it, the rest move by one
         assert_eq!(&shifted.starts[..4], &[0, 3, 4, old.starts[2] + 1]);
-        let exact = tokens(&mut cache, &lx, u(&after), "h", true).clone();
+        let exact = tokens(&mut cache, &lx, u(&after), "h", true).0.clone();
         assert_eq!(exact, full(&lx, &u(&after), "h"));
     }
 

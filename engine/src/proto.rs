@@ -16,6 +16,8 @@ const NOT_OPEN: &str = "That file isn't open";
 const INTERNAL: &str = "The engine hit an internal error";
 /// A regex with no exact Rust equivalent (lookaround, backreferences, ...): the caller runs it in JS instead.
 const UNSUPPORTED_REGEX: &str = "The engine can't run that regex";
+/// A lexer the page never defined in this engine process (or one that failed): the page sends `hlDefine` again.
+const UNKNOWN_LEXER: &str = "Unknown lexer";
 
 /// The extra fields of one reply, after `id` and `ok`.
 type Fields = Map<String, Value>;
@@ -29,6 +31,9 @@ pub struct Engine {
     /// Where watch events go (main.rs: stdout, shared with the replies). Without one, `watch` is refused.
     events: Option<crate::watch::Sink>,
     watches: crate::watch::Watches,
+    /// The page's syntax lexers, and each document's tokens from the last `tokens` request.
+    lexers: crate::hl::Lexers,
+    hl: HashMap<u32, Option<crate::hl::DocHl>>,
 }
 
 /// A number from the page, clamped to what this machine can index.
@@ -55,6 +60,9 @@ struct FindAllArgs { doc: u64, query: String, match_case: bool, limit: u64 }
 #[derive(Deserialize)] #[serde(rename_all = "camelCase")]
 struct ReplaceAllArgs { doc: u64, query: String, match_case: bool, with: String }
 #[derive(Deserialize)] struct LintArgs { doc: u64, kind: String }
+#[derive(Deserialize)] struct LexerArgs { source: String, flags: String, incremental: bool }
+#[derive(Deserialize)] struct HlDefineArgs { lexers: HashMap<String, LexerArgs> }
+#[derive(Deserialize)] struct TokensArgs { doc: u64, lexer: String, first: u64, count: u64, #[serde(default)] exact: bool }
 /// `ignore`: folder names the walk does not enter. `max`: how many files it lists at most.
 #[derive(Deserialize)] struct WalkArgs { root: PathBuf, ignore: Vec<String>, max: u64 }
 #[derive(Deserialize)] #[serde(rename_all = "camelCase")]
@@ -125,7 +133,7 @@ fn open_fields(doc: &Doc, recovered: bool) -> Fields {
 
 impl Engine {
     pub fn new(journal_dir: Option<PathBuf>) -> Engine {
-        Engine { docs: HashMap::new(), next_id: 1, journal_dir, events: None, watches: crate::watch::Watches::default() }
+        Engine { docs: HashMap::new(), next_id: 1, journal_dir, events: None, watches: crate::watch::Watches::default(), lexers: crate::hl::Lexers::new(), hl: HashMap::new() }
     }
 
     /// The same engine, sending watch events to `sink`.
@@ -241,6 +249,31 @@ impl Engine {
                 let f = match crate::lint::page_units(doc.rope()) {
                     Some(units) => json!({ "diags": crate::lint::lint(&units, kind) }),
                     None => json!({ "diags": [], "skipped": true }),
+                };
+                Ok(with_state(doc, fields(f)))
+            }
+            "hlDefine" => {
+                let a: HlDefineArgs = args(req)?;
+                let defs = a.lexers.into_iter()
+                    .map(|(n, d)| (n, crate::hl::LexerDef { source: d.source, flags: d.flags, incremental: d.incremental }))
+                    .collect();
+                Ok(fields(json!({ "failed": self.lexers.define(defs) })))
+            }
+            "tokens" => {
+                // The colour tokens covering lines first..first+count, re-lexed only around the edits since the last ask.
+                let a: TokensArgs = args(req)?;
+                if !self.lexers.has(&a.lexer) { return Err(UNKNOWN_LEXER.to_string()); }
+                let id = u32::try_from(a.doc).ok().filter(|id| self.docs.contains_key(id)).ok_or_else(|| NOT_OPEN.to_string())?;
+                let (doc, _) = &self.docs[&id];
+                let f = match crate::lint::units_within(doc.rope(), crate::hl::HL_MAX) {
+                    Some(units) => {
+                        let cache = self.hl.entry(id).or_insert(None);
+                        let (toks, units) = crate::hl::tokens(cache, &self.lexers, units, &a.lexer, a.exact);
+                        let (starts, kinds) = crate::hl::window(toks, units, clamp(a.first), clamp(a.count));
+                        let kinds: Vec<Option<&str>> = kinds.iter().map(|k| k.as_deref()).collect();
+                        json!({ "starts": starts, "kinds": kinds })
+                    }
+                    None => json!({ "starts": [], "kinds": [], "skipped": true }),
                 };
                 Ok(with_state(doc, fields(f)))
             }
@@ -395,6 +428,7 @@ impl Engine {
     }
 
     fn close(&mut self, id: u64) -> Result<Fields, String> {
+        if let Ok(id) = u32::try_from(id) { self.hl.remove(&id); }
         let (_, journal) = u32::try_from(id).ok().and_then(|id| self.docs.remove(&id)).ok_or_else(|| NOT_OPEN.to_string())?;
         if let Some(mut j) = journal { j.delete(); }
         Ok(Fields::new())
@@ -492,6 +526,30 @@ mod tests {
         call(&mut e, json!({"id":5,"op":"open","path":g}));
         let r = call(&mut e, json!({"id":6,"op":"lint","doc":2,"kind":"json"}));
         assert_eq!((r["diags"].clone(), r["skipped"].clone()), (json!([]), json!(true)));
+    }
+    #[test] fn tokens_shape() {
+        let t = TempDir::new(); let f = t.file("f.js", b"let a"); let mut e = Engine::new(None);
+        call(&mut e, json!({"id":1,"op":"open","path":f}));
+        let lexers = json!({"t":{"source":"(?<kw>\\b(?:let|if)\\b)","flags":"g","incremental":true},"bad":{"source":"(","flags":"g","incremental":true}});
+        assert_eq!(call(&mut e, json!({"id":2,"op":"hlDefine","lexers":lexers}))["failed"], json!(["bad"]));
+        let r = call(&mut e, json!({"id":3,"op":"tokens","doc":1,"lexer":"t","first":0,"count":10}));
+        assert_eq!(r, json!({"id":3,"ok":true,"starts":[0,3],"kinds":["kw",null],"rev":0,"lines":1,"dirty":false}));
+    }
+    #[test] fn unknown_lexer_error() {
+        let t = TempDir::new(); let f = t.file("f.js", b"let a"); let mut e = Engine::new(None);
+        call(&mut e, json!({"id":1,"op":"open","path":f}));
+        assert_eq!(call(&mut e, json!({"id":2,"op":"tokens","doc":1,"lexer":"zz","first":0,"count":1}))["error"], json!("Unknown lexer"));
+    }
+    #[test] fn tokens_follow_edits() {
+        let t = TempDir::new(); let f = t.file("f.js", b"let a\r\nlet b"); let mut e = Engine::new(None);
+        call(&mut e, json!({"id":1,"op":"open","path":f}));
+        call(&mut e, json!({"id":2,"op":"hlDefine","lexers":{"t":{"source":"(?<kw>\\b(?:let|if)\\b)","flags":"g","incremental":true}}}));
+        call(&mut e, json!({"id":3,"op":"tokens","doc":1,"lexer":"t","first":0,"count":9}));
+        call(&mut e, edit(4, 0, 0, "if "));
+        let r = call(&mut e, json!({"id":5,"op":"tokens","doc":1,"lexer":"t","first":0,"count":9}));
+        // "if let a\nlet b": the CRLF counts as one unit, as on the page
+        assert_eq!((r["starts"].clone(), r["kinds"].clone()), (json!([0,2,3,6,9,12]), json!(["kw",null,"kw",null,"kw",null])));
+        assert_eq!(call(&mut e, json!({"id":6,"op":"tokens","doc":1,"lexer":"t","first":1,"count":1}))["starts"], json!([9,12]));
     }
     #[test] fn walk_and_grep_shapes() {
         let t = TempDir::new(); t.dir("src"); t.dir("node_modules");

@@ -18,3 +18,11 @@ test('boundaries', () => {
   assert.equal(a.docCount(0), 0);
   assert.equal(a.docQuery('x'.repeat(1000)).length, 1000);
 });
+test('docLexers', () => {
+  assert.deepEqual(a.docLexers({ js: { source: 'a', flags: 'g', incremental: true, extra: 1 } }), { js: { source: 'a', flags: 'g', incremental: true } });
+  assert.equal(a.docLexer('html_tag'), 'html_tag');
+  for (const v of [null, [], { 'A!': { source: 'a', flags: 'g', incremental: true } }, { js: { source: 'x'.repeat(65537), flags: 'g', incremental: true } },
+    { js: { source: 'a', flags: 'x', incremental: true } }, { js: { source: 'a', flags: 'g' } }, { js: null },
+    Object.fromEntries(Array.from({ length: 65 }, (_, i) => ['l' + 'a'.repeat(i % 20) + String.fromCharCode(97 + (i % 26)), { source: 'a', flags: '', incremental: false }]))]) bad(() => a.docLexers(v));
+  for (const v of ['', 'Js', 'x'.repeat(25), 5]) bad(() => a.docLexer(v));
+});

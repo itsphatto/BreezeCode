@@ -43,4 +43,26 @@ function docLintKind(v: unknown): string {
   return v;
 }
 
-export { docId, docPos, docLine, docCount, docText, docQuery, docKind, docHitLimit, docLintKind };
+// The page's syntax lexers (languages.ts HL_SOURCES): names, regex sources and flags, copied field by field.
+const LEXER_NAME = /^[a-z_]{1,24}$/;
+const MAX_LEXERS = 64;
+const MAX_SOURCE = 65536;
+function docLexer(v: unknown): string {
+  if (typeof v !== 'string' || !LEXER_NAME.test(v)) throw bad();
+  return v;
+}
+function docLexers(v: unknown): Record<string, { source: string; flags: string; incremental: boolean }> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad();
+  const entries = Object.entries(v);
+  if (entries.length > MAX_LEXERS) throw bad();
+  const out: Record<string, { source: string; flags: string; incremental: boolean }> = {};
+  for (const [name, d] of entries) {
+    const { source, flags, incremental } = (d ?? {}) as { source?: unknown; flags?: unknown; incremental?: unknown };
+    if (typeof source !== 'string' || source.length > MAX_SOURCE) throw bad();
+    if (typeof flags !== 'string' || !/^[gimsy]{0,5}$/.test(flags) || typeof incremental !== 'boolean') throw bad();
+    out[docLexer(name)] = { source, flags, incremental };
+  }
+  return out;
+}
+
+export { docId, docPos, docLine, docCount, docText, docQuery, docKind, docHitLimit, docLintKind, docLexer, docLexers };

@@ -60,9 +60,12 @@ pub fn lint(t: &[u16], kind: Kind) -> Vec<Diag> {
 
 /// The rope's text as the page holds it: UTF-16 units, each `\r\n` as `\n`. None when it is longer
 /// than `LINT_MAX` units, decided before anything is built.
-pub fn page_units(rope: &Rope) -> Option<Vec<u16>> {
+pub fn page_units(rope: &Rope) -> Option<Vec<u16>> { units_within(rope, LINT_MAX) }
+
+/// The page's text as UTF-16 units (`\r\n` as one), or None past `max` units.
+pub fn units_within(rope: &Rope, max: usize) -> Option<Vec<u16>> {
     // Each \r\n loses one unit, and there are fewer of those than lines.
-    if rope.len_utf16_cu() > LINT_MAX + rope.len_lines() { return None; }
+    if rope.len_utf16_cu() > max + rope.len_lines() { return None; }
     let mut out = Vec::with_capacity(rope.len_utf16_cu());
     let mut chars = rope.chars().peekable();
     let mut buf = [0u16; 2];
@@ -70,7 +73,7 @@ pub fn page_units(rope: &Rope) -> Option<Vec<u16>> {
         if c == '\r' && chars.peek() == Some(&'\n') { continue; }
         out.extend_from_slice(c.encode_utf16(&mut buf));
     }
-    if out.len() > LINT_MAX { None } else { Some(out) }
+    if out.len() > max { None } else { Some(out) }
 }
 
 /// Offsets to lines and columns, sorted (stably) by line then column, like the page's `toDiags`.

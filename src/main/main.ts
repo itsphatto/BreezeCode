@@ -1387,6 +1387,9 @@ handle('doc:replaceAll', (_e, id, query, matchCase, replacement) => {
   return textEngine().request('replaceAll', { doc, query: docargs.docQuery(query), matchCase: matchCase === true, with: docargs.docText(replacement) });
 });
 handle('doc:lint', (_e, id, kind) => textEngine().request('lint', { doc: openDocId(id), kind: docargs.docLintKind(kind) }));
+handle('doc:hlDefine', (_e, lexers) => textEngine().request('hlDefine', { lexers: docargs.docLexers(lexers) }));
+handle('doc:tokens', (_e, id, lexer, first, count, exact) => textEngine().request('tokens',
+  { doc: openDocId(id), lexer: docargs.docLexer(lexer), first: docargs.docLine(first), count: docargs.docCount(count), exact: exact === true }));
 handle('doc:save', (_e, id) => textEngine().request('save', { doc: openDocId(id) }));
 handle('doc:changed', (_e, id) => textEngine().request('changed', { doc: openDocId(id) }));
 handle('doc:reload', (_e, id) => textEngine().request('reload', { doc: openDocId(id) }));

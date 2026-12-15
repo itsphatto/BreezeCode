@@ -779,6 +779,8 @@ A skill from the browser preview. In the app this shows the skill's SKILL.md.`; 
       async findAll() { throw new Error('Large files need the desktop app'); },
       async replaceAll() { throw new Error('Large files need the desktop app'); },
       async lint() { throw new Error('Large files need the desktop app'); },
+      async hlDefine() { throw new Error('Large files need the desktop app'); },
+      async tokens() { throw new Error('Large files need the desktop app'); },
       async save() { throw new Error('Large files need the desktop app'); },
       async changed() { throw new Error('Large files need the desktop app'); },
       async reload() { throw new Error('Large files need the desktop app'); },
