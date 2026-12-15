@@ -101,6 +101,8 @@ function whenText(t: AgentTask): string {
   if (t.schedule?.kind === 'every') return t.schedule.hours === 1 ? 'every hour' : `every ${t.schedule.hours} hours`;
   if (t.trigger?.kind === 'save') return t.trigger.match ? `when ${t.trigger.match} is saved` : 'when a file is saved';
   if (t.trigger?.kind === 'testFail') return 'when tests fail';
+  if (t.trigger?.kind === 'commit') return 'after each commit';
+  if (t.trigger?.kind === 'prComment') return 'when someone comments on a pull request';
   return '';
 }
 const handoff = (text: string, tab: AgentTabState) => addMsg(`<div class="handoff">${esc(text)}</div>`, tab);

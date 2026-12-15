@@ -5254,9 +5254,56 @@ handle('agent:memory:clear', () => { agentMemory.clear(); sendTask({ type: 'memo
 // Schedules: checked every minute, and once at launch so a run missed while Breeze was closed fires once.
 setInterval(() => agentCore.tick(), 60000).unref();
 app.whenReady().then(() => setTimeout(() => agentCore.tick(), 5000)).catch(logError('agent tick'));
-// Triggers. A file saved in the open project fires 'save'; a run's failing tests fire 'testFail' for its project.
+// Triggers. A file saved in the open project fires 'save'; a run's failing tests fire 'testFail' for its project; a new
+// commit fires 'commit' and a new pull request comment 'prComment' (both polled below, only while a task waits on one).
 function agentTrigger(ev: core.TriggerEvent): void {
   try { agentCore.trigger(ev, samePath); } catch (e) { logError('agent trigger')(e); }
+}
+// The projects whose waiting tasks have a trigger of `kind`.
+const triggerProjects = (kind: core.TriggerKind): string[] => [...new Set(agentCore.list().filter(t => t.status === 'waiting' && t.trigger?.kind === kind).map(t => t.project))];
+// Commits: the newest reflog entry of each such project, every 15 s. A new entry made by a commit (not a checkout,
+// reset or pull) fires, with the commit's subject as the text a match is checked against. The first look only records.
+const seenHead = new Map<string, string>();
+setInterval(() => {
+  const projects = triggerProjects('commit');
+  for (const p of [...seenHead.keys()]) if (!projects.includes(p)) seenHead.delete(p);
+  for (const project of projects) {
+    runGitIn(project, ['reflog', '-1', '--format=%H%x00%gs%x00%s', 'HEAD']).then(out => {
+      const [hash, how = '', subject = ''] = out.trim().split('\0');
+      if (!hash) return;
+      const was = seenHead.get(project);
+      seenHead.set(project, `${hash}\0${how}`);
+      if (was != null && was !== `${hash}\0${how}` && how.startsWith('commit')) agentTrigger({ kind: 'commit', project, text: subject });
+    }, () => { /* not a repository yet, or no commits */ });
+  }
+}, 15000).unref();
+// Pull request comments: each such project's GitHub repository, every 2 minutes, for comments made since the last
+// look (the first look only starts the clock). The signed-in account's own comments don't fire, so a task that replies
+// on a pull request doesn't set itself off.
+const prCommentsSince = new Map<string, string>();
+setInterval(() => {
+  const projects = triggerProjects('prComment');
+  for (const p of [...prCommentsSince.keys()]) if (!projects.includes(p)) prCommentsSince.delete(p);
+  for (const project of projects) void pollPrComments(project).catch(logError('pr comment trigger'));
+}, 120000).unref();
+async function pollPrComments(project: string): Promise<void> {
+  const since = prCommentsSince.get(project), now = new Date().toISOString();
+  if (!since) { prCommentsSince.set(project, now); return; }
+  let url: string;
+  try { url = (await runGitIn(project, ['remote', 'get-url', 'origin'])).trim(); } catch { return; }
+  const remote = parseGithubRemote(url);
+  const { accounts, active } = accountsState();
+  const acct = accounts.find(a => accountId(a) === active && a.provider === 'GitHub') || accounts.find(a => a.provider === 'GitHub');
+  const token = acct && await githubToken(accountId(acct));
+  if (!remote || !token) return;
+  const comments = await githubClient({ token, fetch: fetch as unknown as GhFetchFn }).pullCommentsSince(remote.owner, remote.repo, since);
+  prCommentsSince.set(project, now); // only once the look worked: a failed one is tried again from the same time
+  const mine = String(acct.login || '').toLowerCase();
+  for (const c of comments) {
+    if (c.createdAt && c.createdAt < since) continue; // edited since, not new
+    if (mine && String(c.author || '').toLowerCase() === mine) continue;
+    agentTrigger({ kind: 'prComment', project, text: `${c.url}\n${c.author}: ${c.body}` });
+  }
 }
 
 /* ----- Tray: Breeze keeps running for agentic tasks when its window is closed ----- */

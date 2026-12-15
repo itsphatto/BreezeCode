@@ -37,6 +37,8 @@ export function readWhen(text: string): { schedule: Schedule | null; trigger: Tr
     const glob = /([\w./-]*\*[\w./*-]*|[\w-]+\.\w{1,6})(?:\s+files?)?\s+(?:is|are)\s+saved/.exec(t)?.[1];
     return { schedule: null, trigger: glob ? { kind: 'save', match: glob } : { kind: 'save' } };
   }
+  if (/\bwhen(?:ever)?\s+(?:someone|anyone|somebody|a\s+reviewer)\s+(?:comments?|replies)\s+on\s+(?:a\s+|an\s+|my\s+|the\s+|any\s+|our\s+)?(?:pr|pull\s+request)s?\b|\bwhen(?:ever)?\s+(?:a|my|the|any|our)\s+(?:pr|pull\s+request)\s+gets?\s+(?:a\s+)?(?:new\s+)?comments?\b|\b(?:on|for|after)\s+(?:each|every|any|new)\s+(?:pr|pull\s+request)\s+comments?\b/.test(t)) return { schedule: null, trigger: { kind: 'prComment' } };
+  if (/\bwhen(?:ever)?\s+(?:i|we|someone|anyone|somebody)\s+commits?\b|\b(?:after|on|for)\s+(?:each|every)\s+(?:new\s+)?commit\b|\b(?:each|every)\s+time\s+(?:i|we|someone)\s+commits?\b/.test(t)) return { schedule: null, trigger: { kind: 'commit' } };
   const every = /\bevery\s+(\d{1,3})\s*(?:hours?|hrs?|h)\b/.exec(t);
   if (every) { const hours = Number(every[1]); if (hours >= 1 && hours <= 168) return { schedule: { kind: 'every', hours }, trigger: null }; }
   if (/\b(?:every|each)\s+hour\b|\bhourly\b/.test(t)) return { schedule: { kind: 'every', hours: 1 }, trigger: null };

@@ -12,7 +12,7 @@ Status: **built, then merged into Breeze Space. Device Control (section 11) was 
 
 **What changed from the plan while building:**
 - **Device Control was not built.** Its tool layer couldn't be completed in this build. The `breeze-hands` sidecar (`hands/`, `src/main/hands.ts`) and the block list and control rules (`src/main/deviceguard.ts`, with tests) are in the repo, but nothing starts the sidecar or runs a device tool. Only the Control level type (`agentcore.ts`) and the secret check that keeps keys out of task memory (`agentmemory.ts`) are used. The composer has no Device Control toggle, and every task is created with `device: false`.
-- **Triggers wired:** "file saved" (open project only, from the folder watcher) and "tests failed" (from any run's test output). "Git commit" and "PR comment" are in the brain and its tests, but nothing fires them yet, so the UI doesn't offer them.
+- **Triggers wired:** "file saved" (open project only, from the folder watcher), "tests failed" (from any run's test output), "git commit" ("after each commit": the project's reflog, checked every 15 s while a task waits on it; only entries a commit made fire) and "PR comment" ("when someone comments on a PR": the project's GitHub repository, checked every 2 minutes through the signed-in GitHub account; the account's own comments don't fire).
 - **Kill switch:** `Ctrl+Alt+Esc` while Breeze has focus, the **Stop all** button, and the tray's **Stop all tasks**. It is not a system-wide hotkey.
 - **Vision check:** not needed without screen tools.
 

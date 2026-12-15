@@ -43,6 +43,12 @@ test('schedules and triggers are read and make it a task', () => {
   assert.deepEqual(readWhen('nightly run the full test suite').schedule, { kind: 'daily', at: '21:00' });
   assert.deepEqual(readWhen('when tests fail, find the cause and fix it').trigger, { kind: 'testFail' });
   assert.deepEqual(readWhen('whenever I save, run the linter').trigger, { kind: 'save' });
+  assert.deepEqual(readWhen('after each commit, update the changelog').trigger, { kind: 'commit' });
+  assert.deepEqual(readWhen('whenever I commit, run the linter on the changed files').trigger, { kind: 'commit' });
+  assert.deepEqual(readWhen('when someone comments on a PR, draft a reply').trigger, { kind: 'prComment' });
+  assert.deepEqual(readWhen('on every pull request comment, summarize it for me').trigger, { kind: 'prComment' });
+  assert.equal(readWhen('commit and push the fix').trigger, null);
+  assert.equal(readWhen('Every morning summarize yesterday’s commits').trigger, null);
   assert.deepEqual(readWhen('when *.ts files are saved run tsc').trigger, { kind: 'save', match: '*.ts' });
   assert.deepEqual(readWhen('fix the bug'), { schedule: null, trigger: null });
   const i = detectIntent('Every morning, summarize what changed in git');

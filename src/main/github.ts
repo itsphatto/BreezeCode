@@ -169,6 +169,16 @@ function githubClient({ token, fetch: f = fetch as unknown as GhFetch }: { token
     async listComments(o: string, r: string, n: number) {
       return (await paged<GhComment>(`${rp(o, r)}/issues/${n}/comments`, MAX_COMMENTS)).map(normalizeComment);
     },
+    // New comments on any of the repository's pull requests since `since` (ISO time): conversation comments (an issue
+    // comment whose page is a /pull/ one) and review comments on lines. One page of each, oldest first.
+    async pullCommentsSince(o: string, r: string, since: string) {
+      const q = `since=${encodeURIComponent(since)}&sort=created&direction=asc&per_page=100`;
+      const [talk, review] = await Promise.all([
+        request('GET', `${rp(o, r)}/issues/comments?${q}`) as Promise<GhComment[]>,
+        request('GET', `${rp(o, r)}/pulls/comments?${q}`) as Promise<GhComment[]>,
+      ]);
+      return [...talk.filter(c => /\/pull\/\d+/.test(c.html_url ?? '')), ...review].map(normalizeComment);
+    },
     async addComment(o: string, r: string, n: number, body: unknown) {
       if (typeof body !== 'string' || !body.trim()) throw new Error('addComment needs a body');
       if (body.length > MAX_COMMENT_LEN) throw new Error('That comment is too long for GitHub');
