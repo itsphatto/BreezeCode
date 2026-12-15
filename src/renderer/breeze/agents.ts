@@ -812,8 +812,9 @@ function blurSwap(el: HTMLElement, text: string): void {
 }
 // A native placeholder can't blur, so while a box shows its usual one (`home`), a layer on top draws an example from
 // the list instead. Any other placeholder (a question about a plan, say) shows as usual.
-interface PlaceholderRotator { ta: HTMLTextAreaElement; list: string[]; layer: HTMLElement }
-function rotatePlaceholder(ta: HTMLTextAreaElement, home: string, list: string[]): void {
+interface PlaceholderRotator { ta: HTMLTextAreaElement; list: string[]; layer: HTMLElement; every: number; at: number }
+// every: ms between swaps (the 2 s tick by default).
+function rotatePlaceholder(ta: HTMLTextAreaElement, home: string, list: string[], every = 2000): void {
   const layer = document.createElement('span');
   layer.className = 'ph-rot';
   layer.setAttribute('aria-hidden', 'true');
@@ -832,14 +833,15 @@ function rotatePlaceholder(ta: HTMLTextAreaElement, home: string, list: string[]
   new ResizeObserver(place).observe(ta);
   new MutationObserver(sync).observe(ta, { attributes: true, attributeFilter: ['placeholder'] });
   place(); sync();
-  phRotators.set(layer, { ta, list, layer });
+  phRotators.set(layer, { ta, list, layer, every, at: Date.now() });
   // Typing mid-swap: drop the swap so the placeholder can blur away at once.
   ta.addEventListener('input', () => stopTextMorph(layer));
 }
 // Keyed by layer, so a closed box's composer drops out on its own.
 const phRotators = new WeakMap<HTMLElement, PlaceholderRotator>();
 function nextPlaceholder(r: PlaceholderRotator): void {
-  if (r.ta.value || !r.ta.classList.contains('ph-rotating')) return;
+  if (r.ta.value || !r.ta.classList.contains('ph-rotating') || Date.now() - r.at < r.every - 500) return;
+  r.at = Date.now();
   morphText(r.layer, pickOther(r.list, r.layer.textContent ?? ''));
 }
 // Every 2 s each visible composer shows another example, power saver included (one small swap); it rests only while

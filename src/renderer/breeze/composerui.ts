@@ -195,7 +195,9 @@ async function startVoice(mic: HTMLButtonElement, ta: HTMLTextAreaElement): Prom
   node.onaudioprocess = e => { chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
   src.connect(node);
   node.connect(ctx.destination);
+  const stopWave = showWave(mic, ta, ctx, src);
   const close = () => {
+    stopWave();
     node.disconnect(); src.disconnect();
     stream.getTracks().forEach(t => t.stop());
     void ctx.close();
@@ -221,6 +223,58 @@ async function startVoice(mic: HTMLButtonElement, ta: HTMLTextAreaElement): Prom
     },
     cancel: () => { close(); setMic(mic, 'idle'); },
   };
+}
+
+/* While the mic listens, a live waveform takes the row's middle (in place of the model chip) and the prompt says
+   "Listening…": the newest level enters at the right, older ones scroll left, silence is a dotted line. */
+function showWave(mic: HTMLButtonElement, ta: HTMLTextAreaElement, ctx: AudioContext, src: MediaStreamAudioSourceNode): () => void {
+  const row = mic.closest<HTMLElement>('.cmp-row')!;
+  const cv = document.createElement('canvas');
+  cv.className = 'cmp-wave';
+  cv.setAttribute('aria-hidden', 'true');
+  row.insertBefore(cv, row.querySelector('.flex-1'));
+  const placeholder = ta.placeholder;
+  ta.placeholder = 'Listening…';
+  const an = ctx.createAnalyser();
+  an.fftSize = 1024;
+  src.connect(an);
+  const buf = new Float32Array(an.fftSize);
+  const STEP = 5, BAR_MS = 70; // px and ms per bar
+  const levels: number[] = [];
+  let last = 0, raf = 0, level = 0;
+  const color = getComputedStyle(cv).color;
+  const draw = (t: number) => {
+    raf = requestAnimationFrame(draw);
+    an.getFloatTimeDomainData(buf);
+    let sum = 0;
+    for (const v of buf) sum += v * v;
+    const now = Math.min(1, Math.sqrt(sum / buf.length) * 6);
+    // Rises fast, falls slowly, so bars don't flicker between frames.
+    level += (now - level) * (now > level ? 0.5 : 0.12);
+    if (!last) last = t;
+    while (t - last >= BAR_MS) { levels.push(level); last += BAR_MS; }
+    const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const g = cv.getContext('2d')!;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = color;
+    const n = Math.floor(w / STEP) + 1;
+    if (levels.length > n) levels.splice(0, levels.length - n);
+    // The whole row glides left between bars instead of jumping a bar at a time.
+    const shift = ((t - last) / BAR_MS) * STEP;
+    for (let i = 0; i < n; i++) {
+      const lv = levels[levels.length - n + i] ?? 0;
+      const x = i * STEP + 1 - shift;
+      if (x < 0) continue;
+      const bh = Math.max(1.5, lv * (h - 4));
+      g.beginPath();
+      g.roundRect(x, (h - bh) / 2, 1.5, bh, 0.75);
+      g.fill();
+    }
+  };
+  raf = requestAnimationFrame(draw);
+  return () => { cancelAnimationFrame(raf); an.disconnect(); cv.remove(); ta.placeholder = placeholder; };
 }
 
 async function finishVoice(): Promise<void> {

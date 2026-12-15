@@ -7725,6 +7725,19 @@ textarea:not(:placeholder-shown) + .ph-rot {
   }
 }
 
+/* The live waveform while the mic listens: it takes the row's middle, so the model chip steps aside. */
+.cmp-row .cmp-wave {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  margin: 0 10px;
+  color: var(--text-3);
+}
+
+.cmp-row:has(.cmp-wave) :is(.flex-1, .prompt-models) {
+  display: none;
+}
+
 .cmp-mic .spinner {
   display: none;
 }
@@ -7830,19 +7843,31 @@ textarea:not(:placeholder-shown) + .ph-rot {
   padding: 0;
   border: 0;
   border-radius: 9px;
-  background: var(--blue);
-  color: var(--on-blue);
+  background: none;
+  color: var(--text-2);
   cursor: pointer;
   transition: background-color .35s ease, opacity .25s ease, transform .45s var(--spring);
 }
 
 .composer-box.cmp :is(.cmp-send, #send):hover {
+  background: rgba(var(--ink), .07);
+  color: var(--text);
+}
+
+/* Something typed: the send fills blue. */
+.composer-box.cmp:has(textarea:not(:placeholder-shown)) :is(.cmp-send, #send):not(.stop) {
+  background: var(--blue);
+  color: var(--on-blue);
+}
+
+.composer-box.cmp:has(textarea:not(:placeholder-shown)) :is(.cmp-send, #send):not(.stop):hover {
   filter: brightness(1.08);
 }
 
-/* Stop: the blue morphs to red while the agent works. Needs the send rule's weight, which beats #send.stop. */
+/* Stop: turns red while the agent works. Needs the send rule's weight, which beats #send.stop. */
 .composer-box.cmp :is(#send, .cmp-send).stop {
   background: var(--err);
+  color: var(--on-blue);
 }
 
 .composer-box.cmp :is(#send, .cmp-send) .ico-svg {

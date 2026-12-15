@@ -944,7 +944,7 @@ function wireBox(box: BoardBox): void {
   wirePromptKit(kit);
   wireSlash(s); // before the send handler below, so Enter picks a skill instead of sending
   wireMentions(s, foundAgents); // "@Codex" brings another agent into this chat (sendBox)
-  rotatePlaceholder(s.prompt, ' ', IDE_PLACEHOLDERS);
+  rotatePlaceholder(s.prompt, ' ', IDE_PLACEHOLDERS, 5 * 60_000); // a board of boxes all swapping every 2 s is too busy
   s.send.onclick = () => (tabBusy(box.tab) ? stopBox(box) : void sendBox(box));
   // The composer's own buttons (+, paperclip, access, mic) and the line under it; drops go through drop.ts and
   // pasted images through mentions.ts, as before.
