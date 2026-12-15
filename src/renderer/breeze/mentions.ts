@@ -328,7 +328,10 @@ function onPromptModelClick(e: MouseEvent, kit: PromptKit = IDE_KIT): void {
   if (m) {
     const r = chip.getBoundingClientRect();
     m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
-    m.style.top = `${Math.max(8, r.top - m.offsetHeight - 4)}px`;
+    // Above the whole chat box, so it never covers what is being typed; just above the chip when there's no room.
+    const boxTop = (chip.closest('.composer-box') ?? chip).getBoundingClientRect().top;
+    const above = boxTop - m.offsetHeight - 6 >= 8 ? boxTop - 6 : r.top - 4;
+    m.style.top = `${Math.max(8, above - m.offsetHeight)}px`;
     m.classList.add('up');
   }
 }
