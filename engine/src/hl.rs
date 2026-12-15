@@ -105,7 +105,7 @@ impl Lexers {
         let mut depth = 0usize;
         let mut out = Pieces::new();
         let mut at = 0;
-        let mut part = |p: &[u16], depth: &mut usize, out: &mut Pieces| {
+        let part = |p: &[u16], depth: &mut usize, out: &mut Pieces| {
             let brace = |c: u8| p.len() == 1 && p[0] == c as u16;
             if brace(b'{') { *depth += 1; } else if brace(b'}') { *depth = depth.saturating_sub(1); }
             let selector = *depth == 0 && !brace(b'}') && !p.iter().all(|&c| js_space(c));
@@ -200,6 +200,113 @@ pub fn full(lx: &Lexers, units: &[u16], lexer: &str) -> Toks {
     toks
 }
 
+const NL: u16 = b'\n' as u16;
+fn line_start(v: &[u16], pos: usize) -> usize { v[..pos].iter().rposition(|&c| c == NL).map_or(0, |i| i + 1) }
+fn line_end(v: &[u16], pos: usize) -> usize { v[pos..].iter().position(|&c| c == NL).map_or(v.len(), |i| pos + i) }
+/// editcore.ts lineOfOffset: the last token starting at or before `off` (0 when none does).
+fn token_at(starts: &[u32], off: i64) -> usize { starts.partition_point(|&s| (s as i64) <= off).saturating_sub(1) }
+
+/// The lengths of the unchanged head and tail of an edit (languages.ts editSpan).
+fn edit_span(old: &[u16], new: &[u16]) -> (usize, usize) {
+    let min = old.len().min(new.len());
+    let p = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+    let s = old.iter().rev().zip(new.iter().rev()).take(min - p).take_while(|(a, b)| a == b).count();
+    (p, s)
+}
+
+#[cfg(test)]
+thread_local! { static RELEXED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+
+/// languages.ts relex: re-lexes from two lines above the edit until a token falls back in step with the old ones.
+fn relex(lexer: &Lexer, prev: &Toks, old: &[u16], text: &[u16]) -> Toks {
+    let (p, s) = edit_span(old, text);
+    let delta = text.len() as i64 - old.len() as i64;
+    let mut from = line_start(text, p);
+    for _ in 0..2 { if from == 0 { break; } from = line_start(text, from - 1); }
+    let k = token_at(&prev.starts, from as i64);
+    let at = prev.starts[k] as usize;
+    let mut out = Toks { starts: prev.starts[..k].to_vec(), kinds: prev.kinds[..k].to_vec() };
+    // Below the line the edit ends on nothing can see it: a token starting where an old one did means the rest is unchanged.
+    let settle = line_end(text, text.len() - s) + 1;
+    let push = |out: &mut Toks, kind: Option<Arc<str>>, start: usize| -> bool {
+        #[cfg(test)] RELEXED.with(|c| c.set(c.get() + 1));
+        if start >= settle {
+            let was = start as i64 - delta;
+            let j = token_at(&prev.starts, was);
+            if prev.starts[j] as i64 == was && prev.kinds[j] == kind {
+                out.starts.extend(prev.starts[j..].iter().map(|&x| (x as i64 + delta) as u32));
+                out.kinds.extend_from_slice(&prev.kinds[j..]);
+                return true;
+            }
+        }
+        out.starts.push(start as u32);
+        out.kinds.push(kind);
+        false
+    };
+    let mut last = at;
+    for m in lexer.re.find_from_ucs2(text, at) {
+        let r = m.range();
+        if r.is_empty() { continue; }
+        if r.start > last && push(&mut out, None, last) { return out; }
+        if push(&mut out, Lexers::kind_of(lexer, &m), r.start) { return out; }
+        last = r.end;
+    }
+    if last < text.len() || out.starts.is_empty() { push(&mut out, None, last); }
+    out
+}
+
+/// languages.ts shiftToks: the old tokens kept around the edit and moved along with the text after it.
+fn shift(prev: &Toks, old: &[u16], text: &[u16]) -> Toks {
+    let (p, s) = edit_span(old, text);
+    let delta = text.len() as i64 - old.len() as i64;
+    let old_end = old.len() - s;
+    let k = token_at(&prev.starts, p as i64);
+    let mut out = Toks { starts: prev.starts[..=k].to_vec(), kinds: prev.kinds[..=k].to_vec() };
+    for j in token_at(&prev.starts, old_end as i64)..prev.starts.len() {
+        let at = (prev.starts[j] as i64).max(old_end as i64) + delta;
+        if out.starts.last().is_some_and(|&l| at <= l as i64) { out.starts.pop(); out.kinds.pop(); }
+        if at < text.len() as i64 { out.starts.push(at as u32); out.kinds.push(prev.kinds[j].clone()); }
+    }
+    if out.starts.is_empty() { out.starts.push(0); out.kinds.push(None); }
+    out
+}
+
+/// One document's tokens, kept so the next request re-lexes only around the edits since.
+pub struct DocHl { units: Vec<u16>, lexer: String, toks: Toks, exact: bool }
+
+/// The document's whole token stream for `units` (its page text now), brought up to date from the cache.
+/// A non-incremental lexer past HL_EXACT_MAX only shifts its old tokens, until a request with `exact`.
+pub fn tokens<'a>(cache: &'a mut Option<DocHl>, lx: &Lexers, units: Vec<u16>, lexer: &str, exact: bool) -> &'a Toks {
+    let fresh = cache.as_ref().is_some_and(|c| c.lexer == lexer && c.units == units && (c.exact || !exact));
+    if !fresh {
+        let prev = cache.take().filter(|c| c.lexer == lexer && lx.has(lexer) && c.units.len() <= HL_MAX && units.len() <= HL_MAX);
+        let (toks, exact) = match (&prev, lx.map.get(lexer)) {
+            (Some(c), Some(l)) if l.incremental => (relex(l, &c.toks, &c.units, &units), true),
+            (Some(c), Some(_)) if units.len() > HL_EXACT_MAX && !exact => (shift(&c.toks, &c.units, &units), false),
+            _ => (full(lx, &units, lexer), true),
+        };
+        *cache = Some(DocHl { units, lexer: lexer.to_string(), toks, exact });
+    }
+    &cache.as_ref().expect("cache was just filled").toks
+}
+
+/// The tokens that overlap lines `first .. first + count` of `units`; the first may start before the window.
+pub fn window(toks: &Toks, units: &[u16], first: usize, count: usize) -> (Vec<u32>, Vec<Option<Arc<str>>>) {
+    let mut line = 0;
+    let (mut from, mut to) = (None, units.len());
+    if first == 0 { from = Some(0); }
+    for (i, &c) in units.iter().enumerate() {
+        if c != NL { continue; }
+        line += 1;
+        if line == first { from = Some(i + 1); }
+        if line == first + count { to = i + 1; break; }
+    }
+    let Some(from) = from else { return (Vec::new(), Vec::new()) };
+    let k = token_at(&toks.starts, from as i64);
+    let end = k + toks.starts[k..].partition_point(|&s| (s as usize) < to.max(from + 1));
+    (toks.starts[k..end].to_vec(), toks.kinds[k..end].to_vec())
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -276,5 +383,57 @@ pub(crate) mod tests {
         let t = full(&lx, &u("<p><script>let</script>"), "html");
         assert_eq!(kinds(&t), vec![Some("tag"), Some("tag"), Some("tag"), Some("tag"), Some("kw"), Some("tag"), Some("tag")]);
         assert_eq!(t.starts, vec![0, 2, 3, 10, 11, 14, 22]);
+    }
+
+    #[test] fn relex_matches_full() {
+        let lx = t_lexers();
+        let texts = ["let a", "let ab", "\"let\nif\"", "if\nlet\n\"x", "", "let a\nif b\nlet"];
+        for before in texts { for after in texts {
+            let mut cache = None;
+            tokens(&mut cache, &lx, u(before), "t", false);
+            let got = tokens(&mut cache, &lx, u(after), "t", false).clone();
+            assert_eq!(got, full(&lx, &u(after), "t"), "{before:?} -> {after:?}");
+        } }
+    }
+
+    #[test] fn relex_settles_early() {
+        let lx = t_lexers();
+        let before: String = (0..2000).map(|i| format!("let x{i} = \"s\"\n")).collect();
+        let mut after = before.clone();
+        let at = before.match_indices('\n').nth(999).unwrap().0;
+        after.insert(at, 'z');
+        let mut cache = None;
+        tokens(&mut cache, &lx, u(&before), "t", false);
+        RELEXED.with(|c| c.set(0));
+        let got = tokens(&mut cache, &lx, u(&after), "t", false).clone();
+        assert_eq!(got, full(&lx, &u(&after), "t"));
+        assert!(RELEXED.with(|c| c.get()) < 50);
+    }
+
+    #[test] fn big_html_shifts_until_exact() {
+        let mut lx = Lexers::new();
+        def(&mut lx, "h", r"(?<kw>\blet\b)", false);
+        let before = "let a\n".repeat(HL_EXACT_MAX / 6 + 10);
+        let mut after = before.clone();
+        after.insert(3, 'z'); // "letz a": the first token is no longer a keyword, but shifting keeps it
+        let mut cache = None;
+        let old = tokens(&mut cache, &lx, u(&before), "h", false).clone();
+        let shifted = tokens(&mut cache, &lx, u(&after), "h", false).clone();
+        assert!(!cache.as_ref().unwrap().exact);
+        // as shiftToks: tokens up to the edit kept, the next one starts just after it, the rest move by one
+        assert_eq!(&shifted.starts[..4], &[0, 3, 4, old.starts[2] + 1]);
+        let exact = tokens(&mut cache, &lx, u(&after), "h", true).clone();
+        assert_eq!(exact, full(&lx, &u(&after), "h"));
+    }
+
+    #[test] fn window_covers_lines() {
+        let lx = t_lexers();
+        let text = u("a\nlet\nb");
+        let t = full(&lx, &text, "t");
+        assert_eq!(t.starts, vec![0, 2, 5]);
+        assert_eq!(window(&t, &text, 1, 1).0, vec![2, 5]);
+        assert_eq!(window(&t, &text, 0, 1).0, vec![0]);
+        assert_eq!(window(&t, &text, 2, 5).0, vec![5]);
+        assert!(window(&t, &text, 9, 1).0.is_empty());
     }
 }
