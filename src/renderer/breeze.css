@@ -2930,6 +2930,52 @@ textarea:focus-visible {
   pointer-events: none;
 }
 
+/* Fast mode: a white-gold lightning streak races through the fill, flickering as it goes, and the thumb glows amber. */
+.menu-slider.fast .ms-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 214, 90, .85) 47%, #fff 50%, rgba(255, 214, 90, .85) 53%, transparent 62%) 0 0 / 70px 100% no-repeat;
+  mix-blend-mode: screen;
+  animation: ms-bolt .7s linear infinite, ms-flicker .23s steps(2) infinite;
+}
+
+@keyframes ms-bolt {
+  from { background-position-x: -70px; }
+  to { background-position-x: calc(100% + 70px); }
+}
+
+@keyframes ms-flicker {
+  50% { opacity: .55; }
+}
+
+/* Ultracode: code glyphs stream through the fill (made in bindMenuSlider), and the thumb glows violet. */
+.ms-glyph {
+  position: absolute;
+  left: 0;
+  color: #fff;
+  font: 600 10px/20px var(--mono, monospace);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .25s ease;
+}
+
+.menu-slider.ultra .ms-glyph {
+  opacity: .7;
+}
+
+.menu-slider.fast .ms-thumb {
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .35), 0 0 10px 2px rgba(255, 176, 32, .75);
+}
+
+.menu-slider.ultra .ms-thumb {
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .35), 0 0 10px 2px rgba(169, 139, 255, .8);
+}
+
+.menu-slider.fast.ultra .ms-thumb {
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .35), -4px 0 10px 1px rgba(255, 176, 32, .75), 4px 0 10px 1px rgba(169, 139, 255, .8);
+}
+
 .ms-track i {
   position: absolute;
   top: 50%;

@@ -752,6 +752,19 @@ function bindMenuSlider(row: HTMLElement, sl: MenuSlider): void {
       bubbles.push(b.animate([{ transform: 'translate(-6px, 0)' }, { transform: `translate(${w}px, ${drift}px)` }],
         { duration: dur, delay: -Math.random() * dur, iterations: Infinity }));
     }
+    // Ultracode's code glyphs: they stream through the fill like the bubbles, shown only while it is on (CSS).
+    if (sl.modes?.some(m => m.sound === 'ultra')) {
+      for (let k = 0; k < 9; k++) {
+        const g = document.createElement('span');
+        g.className = 'ms-glyph';
+        g.textContent = '01{}<>/;='[Math.floor(Math.random() * 9)];
+        g.style.top = `${Math.random() * 6 - 2}px`;
+        fill.append(g);
+        const dur = 1600 + Math.random() * 1600;
+        bubbles.push(g.animate([{ transform: 'translate(-10px, 0)' }, { transform: `translate(${w}px, ${(Math.random() - .5) * 4}px)` }],
+          { duration: dur, delay: -Math.random() * dur, iterations: Infinity }));
+      }
+    }
   }
   // The charge hum: held while the pointer is on the slider (or a drag that started on it), following the step shown,
   // and powered down when the pointer leaves or the menu closes (the row leaves the page).
@@ -774,8 +787,8 @@ function bindMenuSlider(row: HTMLElement, sl: MenuSlider): void {
     row.style.setProperty('--pos', String(at));
     // The top step (Max) turns the fill red and races the bubbles.
     row.classList.toggle('max', i === last);
-    // More effort, faster bubbles; updatePlaybackRate keeps each bubble where it is instead of jumping.
-    for (const a of bubbles) a.updatePlaybackRate(i === last ? 6 : .6 + at * 2.4);
+    // More effort, faster bubbles (and faster again in fast mode); updatePlaybackRate keeps each where it is.
+    for (const a of bubbles) a.updatePlaybackRate((i === last ? 6 : .6 + at * 2.4) * (row.classList.contains('fast') ? 1.8 : 1));
     swapText(row.querySelector('.ms-val') as HTMLElement, sl.steps[i]);
     const hint = row.querySelector<HTMLElement>('.ms-hint');
     if (hint && sl.hint) swapText(hint, sl.hint(i));
@@ -784,6 +797,9 @@ function bindMenuSlider(row: HTMLElement, sl: MenuSlider): void {
   };
   const pick = (i: number) => { if (i !== sl.value()) sl.set(i); paint(sl.value()); };
   const fraction = (e: PointerEvent) => { const r = track.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
+  // The fill's mode effects (CSS): fast mode's lightning streak, ultracode's glyphs.
+  const showModes = () => { const f = flavor(); row.classList.toggle('fast', f.fast); row.classList.toggle('ultra', f.ultra); };
+  showModes();
   paint(sl.value());
   row.onmousedown = e => e.preventDefault(); // keep focus where it was, like the other rows
   track.onpointerdown = e => {
@@ -821,6 +837,8 @@ function bindMenuSlider(row: HTMLElement, sl: MenuSlider): void {
       btn.setAttribute('aria-pressed', String(isOn));
       sfx.modeSound(m.sound, isOn);
       hum?.flavor(flavor());
+      showModes();
+      paint(shown);
     };
   });
 }
