@@ -323,14 +323,13 @@ function onPromptModelClick(e: MouseEvent, kit: PromptKit = IDE_KIT): void {
   if (!chip || !ag) return;
   const switchAgent = kit.switchAgent ?? ideSwitchAgent;
   openChipMenu(chip, modelPickerItems(ag, false, kit.target?.(ag), (to, m) => switchAgent(ag, to, m)));
-  // The menu drops down below the whole chat box, so it never covers what is being typed. A composer at the bottom
-  // of the window has no room below: there it opens upwards, above the chat box (or the chip, if that is short of room too).
+  // The composer sits at the bottom of the window, so the menu opens upwards.
   const m = chip.classList.contains('open') ? $('#menuRoot .menu') : null;
   if (m) {
     const r = chip.getBoundingClientRect();
     m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
-    const box = (chip.closest('.composer-box') ?? chip).getBoundingClientRect();
-    dropMenu(m, box.bottom + 6, box.top - m.offsetHeight - 6 >= 8 ? box.top - 6 : r.top - 4);
+    m.style.top = `${Math.max(8, r.top - m.offsetHeight - 4)}px`;
+    m.classList.add('up');
   }
 }
 // The Agents tab: an agent tagged in the prompt has its @mention swapped for the new one; with none tagged, the new
