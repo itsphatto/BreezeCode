@@ -43,12 +43,12 @@ Done so far:
 - **Replace in huge files.** `replaceAll` replaces every hit in the engine as one undoable, journaled edit (`search.rs`); the big-file find bar uses it (`bigReplaceAll` in `bigfile.ts`). Normal files still replace in the page, which keeps its own copy and undo.
 - **Agent session logs.** `logLines` (`logscan.rs`) finds the compaction lines of Claude's and Codex's logs, so `main.ts` never reads a whole one.
 - **Find.** For an engine-backed file, find asks the engine for every hit (`doc:findAll`, `engineFind` in `editor.ts`) and checks them against `b.text`; the page searches itself only when that fails.
+- **Syntax colours.** For an engine-backed file the engine lexes with the page's own regexes (`hl.rs`, `regress`) and returns the tokens for the lines on screen (`tokens`, `hlsync.ts`); `test/hlengine.test.js` keeps the two in step.
 
 Still in TypeScript:
 
 | Priority | Existing Breeze code | Rust replacement | Why it can help |
 | --- | --- | --- | --- |
-| High | `src/renderer/breeze/languages.ts`: `fullToks`, `relex`, `scanCode` | A lexer that returns token spans for requested lines | These regex-scan and slice the whole document to colour code, in the renderer, whenever highlighting needs updating. |
 | Medium | `src/renderer/breeze/editor.ts`: `replaceAll` | One engine-side, undoable replace-all edit | Replace all still rebuilds the string in the renderer and sends the result as an edit. |
 | Medium | `src/renderer/editcore.ts`: line-start scanning, edit-span comparison, and position calculations | Engine-owned line index and position/range APIs | These operations are correct in TypeScript, but they duplicate facts Rust can keep beside the rope. This matters most after every open file is engine-backed. |
 | Medium | `src/renderer/bigcore.ts`: `LineCache.apply`, newline counting, and split/rejoin work | Let Rust return revised line windows after an edit | The current cache is small and useful, but it mirrors document-edit logic in JavaScript. Rust can make the cache authoritative and reduce duplicated string work. |
@@ -56,11 +56,10 @@ Still in TypeScript:
 
 ### Next changes
 
-Normal files are on the engine, but the page still keeps and scans its own full copy for highlighting and positions. The highest-value additions now are:
+Normal files are on the engine, but the page still keeps and scans its own full copy for positions. The highest-value additions now are:
 
-1. `tokens(doc, firstLine, lineCount)` returning compact syntax-token spans for a visible line range.
-2. `replaceAll(doc, query, replacement, options)` performing one engine-side undoable edit.
-3. Position and line-index operations exposed by document id instead of recomputing them from a renderer-owned string.
+1. `replaceAll(doc, query, replacement, options)` performing one engine-side undoable edit.
+2. Position and line-index operations exposed by document id instead of recomputing them from a renderer-owned string.
 
 TypeScript should still convert these results into HTML spans, gutter markers, selection boxes, and the caret. Moving DOM construction or input handling to Rust would not improve rendering performance because Chromium must do that work in the renderer.
 
