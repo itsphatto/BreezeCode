@@ -2843,6 +2843,7 @@ textarea:focus-visible {
   place-items: center;
   width: 22px;
   height: 22px;
+  padding: 0;
   border: none;
   border-radius: 6px;
   background: none;
@@ -2860,9 +2861,14 @@ textarea:focus-visible {
 
 .ms-mode:active { transform: scale(.88); }
 
-.ms-mode[aria-pressed="true"].mode-fast { color: #ffb020; background: rgba(255, 176, 32, .16); }
-.ms-mode[aria-pressed="true"].mode-ultra { color: #a98bff; background: rgba(169, 139, 255, .16); }
-.ms-mode[aria-pressed="true"].mode-persist { color: var(--blue-text); background: rgba(80, 140, 255, .16); }
+.ms-mode svg { display: block; }
+
+/* On: the icon alone lights up, no tile behind it. */
+.ms-mode[aria-pressed="true"],
+.ms-mode[aria-pressed="true"]:hover { background: none; }
+.ms-mode[aria-pressed="true"].mode-fast { color: #ffb020; }
+.ms-mode[aria-pressed="true"].mode-ultra { color: #a98bff; }
+.ms-mode[aria-pressed="true"].mode-persist { color: var(--blue-text); }
 
 .ms-track {
   position: relative;
