@@ -1022,9 +1022,10 @@ handle('fs:closeFolder', () => {
 // Opens "No Folder" (noFolderDir) as the project: Home's Agent Board button, with no project of the person's own.
 handle('fs:openNoFolder', () => setRoot(noFolderDir()));
 
-handle('fs:recent', () => {
+// Async: a recent folder on a sleeping network drive or an unplugged disk made the sync check hang the whole main process.
+handle('fs:recent', async () => {
   const st = loadState();
-  return (st.recent || []).filter(p => !isNoFolder(p)).map(p => ({ path: p, name: path.basename(p), openedAt: st.recentAt?.[p] ?? null, missing: !fs.existsSync(p) }));
+  return Promise.all((st.recent || []).filter(p => !isNoFolder(p)).map(async p => ({ path: p, name: path.basename(p), openedAt: st.recentAt?.[p] ?? null, missing: !(await fsp.access(p).then(() => true, () => false)) })));
 });
 
 handle('fs:forgetRecent', (_e, dir) => {
