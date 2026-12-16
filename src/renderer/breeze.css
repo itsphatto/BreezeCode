@@ -23330,6 +23330,8 @@ body > .board-preview.full {
    (.hover-glide); the row itself keeps only its lit text. */
 .cmd-pill {
   position: absolute;
+  left: 0;
+  right: 0;
   border-radius: 6px;
   background: var(--blue-soft);
   pointer-events: none;
@@ -23345,8 +23347,7 @@ body > .board-preview.full {
 
 .cmd-pill.glide {
   transition: opacity .16s ease, scale .33s var(--spring),
-    top .33s var(--spring), height .33s var(--spring),
-    left .33s var(--spring), width .33s var(--spring);
+    top .33s var(--spring), height .33s var(--spring);
 }
 
 .cmd-list .cmd-row.on,

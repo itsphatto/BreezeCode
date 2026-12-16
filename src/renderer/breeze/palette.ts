@@ -329,7 +329,8 @@ function markCmdSel(): void {
   if (!pill) { pill = document.createElement('div'); pill.className = 'cmd-pill'; pill.ariaHidden = 'true'; list.prepend(pill); }
   pill.classList.toggle('glide', glide);
   pill.classList.toggle('on', !!row);
-  if (row) Object.assign(pill.style, { left: `${row.offsetLeft}px`, top: `${row.offsetTop}px`, width: `${row.offsetWidth}px`, height: `${row.offsetHeight}px` });
+  // Only top and height are measured: the width is CSS's, as the box is still widening when the list is first drawn.
+  if (row) Object.assign(pill.style, { top: `${row.offsetTop}px`, height: `${row.offsetHeight}px` });
   if (cmdRows.length) input.setAttribute('aria-activedescendant', cmdRowId(cmdSel));
   else input.removeAttribute('aria-activedescendant');
 }
