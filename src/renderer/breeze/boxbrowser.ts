@@ -23,7 +23,16 @@ interface BrowserTab {
   el: HTMLElement;       // its button in the tab strip
   unseenAt?: number;     // since when its webview is out of sight (Date.now()); unset while it shows a site
   lastUrl?: string;      // where its site was when the webview was dropped; loaded again when it shows
+  ink: InkStroke[];      // what the user drew over it with the marker; the agent sees it in its screenshots
 }
+// A marker stroke: points in pixels from the stage's top left.
+type InkStroke = [number, number][];
+type InkTool = 'marker' | 'eraser';
+const INK_COLOR = '#ff4d6d';
+const INK_WIDTH = 4;
+const ERASE_RADIUS = 14;
+// Every open box browser; the agent's browser tools (main.ts browser_*) use the one on screen.
+const liveBrowsers = new Set<BoxBrowser>();
 // Every webview is a whole Chromium renderer (often 50–150 MB). One out of sight this long is dropped and its site
 // loaded again when the tab shows it, as Chrome's tab discarding does.
 const DISCARD_AFTER_MS = 5 * 60_000;
@@ -54,6 +63,12 @@ class BoxBrowser {
   private homeSearch: HTMLInputElement;
   private homeList: HTMLElement;
   private discardTimer = setInterval(() => this.discardIdle(), 60_000);
+  private ink: HTMLCanvasElement;
+  private tools: HTMLElement;
+  private cursor: HTMLElement;
+  private cursorTimer = 0;
+  private tool: InkTool | null = null;
+  private stroke: InkStroke | null = null;
 
   constructor(readonly root: HTMLElement, host: PreviewHost) {
     root.innerHTML = `
@@ -66,6 +81,7 @@ class BoxBrowser {
         <button class="icon-btn bb-fwd" type="button" title="Forward" aria-label="Forward">${svgIcon('chevronRight', 15)}</button>
         <button class="icon-btn bb-reload" type="button" title="Reload" aria-label="Reload">${svgIcon('rotateCw', 13)}</button>
         <input class="bb-addr" type="text" spellcheck="false" autocomplete="off" placeholder="Search pages or type a URL" aria-label="Address">
+        <button class="icon-btn toggle bb-draw" type="button" title="Marker and eraser" aria-pressed="false" aria-label="Marker and eraser">${svgIcon('highlighter', 14)}</button>
         <button class="icon-btn toggle bp-inspect" type="button" title="Inspect on Hover" aria-pressed="false">${svgIcon('mouse', 14)}</button>
         <button class="icon-btn bb-external" type="button" title="Open in your browser" aria-label="Open in your browser">${svgIcon('external', 13)}</button>
         <button class="icon-btn toggle bp-full" type="button" title="Fullscreen" aria-pressed="false">${svgIcon('maximize', 13)}</button>
@@ -83,6 +99,16 @@ class BoxBrowser {
             <ul class="bb-list" role="listbox" aria-label="Pages in this project"></ul>
           </div>
         </div>
+        <canvas class="bb-ink" aria-hidden="true"></canvas>
+        <div class="bb-tools hidden" role="toolbar" aria-label="Marker and eraser">
+          <button class="icon-btn toggle" type="button" data-tool="marker" title="Marker" aria-label="Marker" aria-pressed="false">${svgIcon('pencil', 14)}</button>
+          <button class="icon-btn toggle" type="button" data-tool="eraser" title="Eraser" aria-label="Eraser" aria-pressed="false">${svgIcon('eraser', 14)}</button>
+          <button class="icon-btn" type="button" data-tool="clear" title="Clear drawing" aria-label="Clear drawing">${svgIcon('trash', 14)}</button>
+        </div>
+        <div class="bb-cursor hidden" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24"><path d="M4 3l16 7.5-7 2.2-2.2 7z" fill="currentColor" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          <span class="bb-cursor-name"></span>
+        </div>
       </div>`;
     this.strip = $('.bb-strip', root);
     this.addr = $<HTMLInputElement>('.bb-addr', root);
@@ -91,6 +117,25 @@ class BoxBrowser {
     this.home = $('.bb-home', root);
     this.homeSearch = $<HTMLInputElement>('.bb-search input', root);
     this.homeList = $('.bb-list', root);
+    this.ink = $<HTMLCanvasElement>('.bb-ink', root);
+    this.tools = $('.bb-tools', root);
+    this.cursor = $('.bb-cursor', root);
+    liveBrowsers.add(this);
+    new ResizeObserver(() => this.paintInk()).observe(this.stage);
+    $('.bb-draw', root).onclick = () => this.toggleTools();
+    this.tools.onclick = e => {
+      const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tool]')?.dataset.tool;
+      if (t === 'clear') { if (this.active) this.active.ink = []; this.paintInk(); }
+      else if (t === 'marker' || t === 'eraser') this.setTool(this.tool === t ? null : t);
+    };
+    this.ink.onpointerdown = e => {
+      if (!this.tool || !this.active) return;
+      this.ink.setPointerCapture(e.pointerId);
+      this.stroke = [];
+      this.mark(e);
+    };
+    this.ink.onpointermove = e => { if (this.stroke) this.mark(e); };
+    this.ink.onpointerup = this.ink.onpointercancel = () => { this.stroke = null; };
     // PreviewView keeps the page's address in its own bar. This browser shows it in its address bar instead.
     const urlStub = document.createElement('span');
     this.preview = new PreviewView({
@@ -143,7 +188,7 @@ class BoxBrowser {
     el.className = 'bb-tab';
     el.setAttribute('role', 'tab');
     el.innerHTML = `<span class="bb-tab-ico"></span><span class="bb-tab-title"></span><button class="icon-btn bb-tab-x" type="button" title="Close tab" aria-label="Close tab">${svgIcon('x', 12)}</button>`;
-    const tab: BrowserTab = { id: ++browserTabSeq, hist: [first ?? { kind: 'new', target: '' }], at: 0, title: '', el };
+    const tab: BrowserTab = { id: ++browserTabSeq, hist: [first ?? { kind: 'new', target: '' }], at: 0, title: '', el, ink: [] };
     el.onmousedown = e => { if (e.button === 1) { e.preventDefault(); this.closeTab(tab); } };
     el.onclick = e => {
       if ((e.target as HTMLElement).closest('.bb-tab-x')) this.closeTab(tab);
@@ -168,6 +213,7 @@ class BoxBrowser {
     for (const t of this.tabs) { t.el.classList.toggle('active', t === tab); t.el.setAttribute('aria-selected', String(t === tab)); }
     tab.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     this.show();
+    this.paintInk();
   }
   private entry(tab = this.active): BrowserEntry | null { return tab ? tab.hist[tab.at] ?? null : null; }
 
@@ -272,6 +318,8 @@ class BoxBrowser {
       const title = (ev as Event & { title?: string }).title;
       if (title && this.entry(tab)?.kind === 'web') { tab.title = title; this.paintTab(tab); }
     });
+    // A drawing belongs to the page it was made on.
+    w.addEventListener('did-navigate', () => { if (tab.ink.length) { tab.ink = []; if (this.active === tab) this.paintInk(); } });
     for (const ev of ['did-navigate', 'did-navigate-in-page', 'did-stop-loading', 'dom-ready']) w.addEventListener(ev, sync);
     w.addEventListener('did-start-loading', () => this.active === tab && $('.bb-reload', this.root).classList.add('spin'));
     w.addEventListener('did-stop-loading', () => this.active === tab && $('.bb-reload', this.root).classList.remove('spin'));
@@ -325,10 +373,89 @@ class BoxBrowser {
       t.web = undefined;
     }
   }
+  /* ----- Marker and eraser ----- */
+  private toggleTools(): void {
+    const on = this.tools.classList.contains('hidden');
+    this.tools.classList.toggle('hidden', !on);
+    const b = $('.bb-draw', this.root);
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+    this.setTool(on ? 'marker' : null);
+  }
+  // With a tool picked the canvas takes the mouse; with none the page underneath does.
+  private setTool(t: InkTool | null): void {
+    this.tool = t;
+    this.ink.classList.toggle('drawing', t !== null);
+    for (const b of this.tools.querySelectorAll<HTMLElement>('[data-tool]')) {
+      const on = b.dataset.tool === t;
+      b.classList.toggle('on', on);
+      if (b.dataset.tool !== 'clear') b.setAttribute('aria-pressed', String(on));
+    }
+  }
+  private mark(e: PointerEvent): void {
+    const tab = this.active;
+    if (!tab || !this.stroke) return;
+    const r = this.ink.getBoundingClientRect();
+    const p: [number, number] = [e.clientX - r.left, e.clientY - r.top];
+    if (this.tool === 'eraser') {
+      tab.ink = tab.ink.filter(s => !s.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < ERASE_RADIUS));
+    } else {
+      if (!this.stroke.length) tab.ink.push(this.stroke);
+      this.stroke.push(p);
+    }
+    this.paintInk();
+  }
+  private paintInk(): void {
+    const r = this.stage.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    this.ink.width = Math.round(r.width * dpr);
+    this.ink.height = Math.round(r.height * dpr);
+    const c = this.ink.getContext('2d');
+    if (!c || !this.active) return;
+    c.scale(dpr, dpr);
+    c.strokeStyle = INK_COLOR; c.fillStyle = INK_COLOR; c.lineWidth = INK_WIDTH; c.lineCap = c.lineJoin = 'round';
+    for (const s of this.active.ink) {
+      if (s.length === 1) { c.beginPath(); c.arc(s[0][0], s[0][1], INK_WIDTH / 2, 0, Math.PI * 2); c.fill(); continue; }
+      c.beginPath();
+      s.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+      c.stroke();
+    }
+  }
+
+  /* ----- The agent's hands (main.ts browser_* tools call this through window.breezeAgentBrowser) ----- */
+  // The browser on screen, as numbers: what main needs to see it, click in it and screenshot it.
+  agentStatus(): AgentBrowserStatus {
+    const e = this.entry(), tab = this.active;
+    if (!this.root.isConnected || !this.root.offsetParent) return { ok: false, error: "The browser pane isn't showing. Ask the user to open it with the globe button in the chat header." };
+    const r = this.stage.getBoundingClientRect();
+    const web = e?.kind === 'web' && tab?.web ? tab.web : null;
+    let id = 0, url = '';
+    if (web) { try { id = (web as WebviewEl & { getWebContentsId(): number }).getWebContentsId(); url = web.getURL(); } catch { /* not attached yet */ } }
+    return { ok: true, id, url, title: tab?.title ?? '', rect: { x: r.left, y: r.top, w: r.width, h: r.height }, strokes: tab?.ink.length ?? 0 };
+  }
+  agentOpen(url: string): void { this.open({ kind: 'web', target: url }); }
+  // Shows the agent's pointer at (x, y) in the stage; a tap rings it. It fades after a few quiet seconds.
+  agentCursor(x: number, y: number, tap: boolean, name: string): void {
+    const c = this.cursor;
+    $('.bb-cursor-name', c).textContent = name;
+    c.classList.remove('hidden');
+    c.style.transform = `translate(${x}px, ${y}px)`;
+    if (tap) { c.classList.remove('tap'); void c.offsetWidth; c.classList.add('tap'); }
+    clearTimeout(this.cursorTimer);
+    this.cursorTimer = window.setTimeout(() => c.classList.add('hidden'), 4000);
+  }
   dispose(): void {
+    liveBrowsers.delete(this);
     clearInterval(this.discardTimer);
     this.preview.dispose();
     for (const t of this.tabs) t.web?.remove();
   }
 }
 
+type AgentBrowserStatus = { ok: false; error: string } | { ok: true; id: number; url: string; title: string; rect: { x: number; y: number; w: number; h: number }; strokes: number };
+// The visible browser, or why there is none.
+function agentBrowser(): BoxBrowser | null { return [...liveBrowsers].find(b => b.root.isConnected && b.root.offsetParent) ?? null; }
+(window as unknown as { breezeAgentBrowser: unknown }).breezeAgentBrowser = {
+  status: (): AgentBrowserStatus => agentBrowser()?.agentStatus() ?? { ok: false, error: "The browser pane isn't open. Ask the user to open it with the globe button in the chat header." },
+  open: (url: string) => agentBrowser()?.agentOpen(url),
+  cursor: (x: number, y: number, tap: boolean, name: string) => agentBrowser()?.agentCursor(x, y, tap, name),
+};

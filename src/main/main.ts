@@ -1,5 +1,5 @@
 // Electron main process for Breeze IDE: window, file system, search, terminal, git, agents, sign-in and Vibe Mode.
-import { app, BrowserWindow, Menu, Notification, Tray, WebContentsView, clipboard, desktopCapturer, dialog, ipcMain, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, screen, session, shell } from 'electron';
+import { app, BrowserWindow, Menu, Notification, Tray, WebContentsView, webContents, clipboard, desktopCapturer, dialog, ipcMain, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, screen, session, shell } from 'electron';
 import { spawn, execFile, execFileSync, exec } from 'node:child_process';
 import * as crypto from 'node:crypto';
 import * as http from 'node:http';
@@ -34,7 +34,7 @@ import { createLiveHandler } from './liveserver';
 import { inspectRepo, isTrusted, gateGitArgs, gitReadOnly, trustEntries } from './gittrust';
 import type { RepoRisk } from './gittrust';
 import { normalizeQuestion, normalizePlan, QuestionDesk, NO_ANSWER, NO_APPROVAL } from './askuser';
-import { BreezeMcpServer, BREEZE_TOOLS, BREEZE_MCP, MOVE_TO_FOLDER, DEVICE_TOOLS } from './breezemcp';
+import { BreezeMcpServer, BREEZE_TOOLS, BREEZE_MCP, MOVE_TO_FOLDER, DEVICE_TOOLS, BROWSER_TOOLS } from './breezemcp';
 import { Hands } from './hands';
 import { toolVerdict } from './deviceguard';
 import type { ToolReply, McpTool } from './breezemcp';
@@ -4271,6 +4271,7 @@ function streamCli(runId: number, run: Run, child: ChildProcess, parse: (runId: 
     runs.delete(id);
     breezeMcp.close(id);
     deviceAnswers.delete(id);
+    browserAnswers.delete(id);
     questions.cancelRun(id);
     if (!ctx.done && !ctx.retry && NO_SESSION.test(ctx.lastError + ctx.stderr)) ctx.retry = ctx.lastError + ctx.stderr;
     if (ctx.retry && !r.stopped && id === runId && ctx.retryModel?.(ctx.retry)) return;
@@ -4786,11 +4787,12 @@ const breezeMcp = new BreezeMcpServer({
     if (AGENT_TOOL_FNS[name]) return AGENT_TOOL_FNS[name](runId, args);
     if (!runs.has(runId)) throw new Error('That run has ended.');
     if (DEVICE_TOOL_NAMES.has(name)) return deviceCall(runId, name, args, signal);
+    if (BROWSER_TOOL_NAMES.has(name)) return browserCall(runId, name, args, signal);
     return BREEZE_TOOL_FNS[name](runId, args, signal);
   },
   // Every run can search and add to its folder's second brain; agentic tasks also get the task and memory tools.
   // An Agent Board chat can also move itself, and the user, to another folder.
-  extra: runId => [...BRAIN_MCP_TOOLS, ...(taskRuns.has(runId) ? AGENT_TOOLS : []), ...(boardRunFolder(runId) ? [movingTool()] : []), ...(deviceOffered(runId) ? DEVICE_TOOLS : [])],
+  extra: runId => [...BRAIN_MCP_TOOLS, ...(taskRuns.has(runId) ? AGENT_TOOLS : []), ...(boardRunFolder(runId) ? [movingTool()] : []), ...(deviceOffered(runId) ? DEVICE_TOOLS : []), ...(taskRuns.has(runId) ? [] : BROWSER_TOOLS)],
 });
 
 /* ----- Device Control: Claude chats see the screen and use the mouse and keyboard ----- */
@@ -4816,6 +4818,15 @@ async function deviceFrame(): Promise<{ w: number; h: number; pw: number; ph: nu
   const w = Number(r.width), h = Number(r.height), s = Math.min(1, SHOT_MAX / Math.max(w, h));
   return { w, h, pw: Math.round(w * s), ph: Math.round(h * s) };
 }
+// The user is watching this chat and allowed this reply, so it runs at Auto: only the floor (secrets, cards) applies.
+async function guardTyping(runId: number, name: string, args: Loose, signal: AbortSignal, passwordField = false): Promise<void> {
+  const verdict = toolVerdict(name, args, { level: 'auto', unattended: false, passwordField });
+  if (verdict.kind === 'block') throw new Error(verdict.why);
+  if (verdict.kind === 'ask') {
+    const a = await askUser(runId, { question: `${verdict.why} Type it?`, options: [{ label: 'Type it' }, { label: "Don't" }] }, signal);
+    if (!a.startsWith('The user chose: "Type it"')) throw new Error('The user said no to typing that.');
+  }
+}
 async function deviceCall(runId: number, name: string, args: Loose, signal: AbortSignal): Promise<ToolReply> {
   if (!deviceOn()) throw new Error('Device Control is off in Breeze Settings. Ask the user to do it, or to turn it on.');
   if (!deviceAnswers.has(runId)) {
@@ -4824,13 +4835,7 @@ async function deviceCall(runId: number, name: string, args: Loose, signal: Abor
     deviceAnswers.set(runId, a.startsWith(`The user chose: ${JSON.stringify(ALLOW_DEVICE)}`));
   }
   if (!deviceAnswers.get(runId)) throw new Error("The user didn't allow screen, mouse and keyboard control in this reply. Don't call these tools again in it.");
-  // The user is watching this chat and allowed this reply, so it runs at Auto: only the floor (secrets, cards) applies.
-  const verdict = toolVerdict(name, args, { level: 'auto', unattended: false });
-  if (verdict.kind === 'block') throw new Error(verdict.why);
-  if (verdict.kind === 'ask') {
-    const a = await askUser(runId, { question: `${verdict.why} Type it?`, options: [{ label: 'Type it' }, { label: "Don't" }] }, signal);
-    if (!a.startsWith('The user chose: "Type it"')) throw new Error('The user said no to typing that.');
-  }
+  await guardTyping(runId, name, args, signal);
   const f = await deviceFrame();
   if (name === 'screen_capture') {
     const found = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: f.pw, height: f.ph } });
@@ -4852,6 +4857,99 @@ async function deviceCall(runId: number, name: string, args: Loose, signal: Abor
     else if (name === 'key_press') await h.request('key', { keys: String(args.keys ?? '') });
   } finally { signal.removeEventListener('abort', stop); }
   return { text: 'Done. Take a screen_capture to see the result.' };
+}
+
+/* ----- The side browser: agents see and use the globe pane beside the chat ----- */
+// The renderer (boxbrowser.ts) owns the pane and the webview; window.breezeAgentBrowser says where it is. Pictures are
+// taken of the host window's stage area, so they hold the user's marker drawing and the agent's pointer too; clicks and
+// keys go to the page's own webContents. Like Device Control, the first call in a reply asks the user.
+const BROWSER_TOOL_NAMES = new Set(BROWSER_TOOLS.map(t => t.name));
+const browserAnswers = new Map<number, boolean>();
+const ALLOW_BROWSER = 'Allow for this reply';
+interface BrowserStatus { ok: boolean; error?: string; id: number; url: string; title: string; rect: { x: number; y: number; w: number; h: number }; strokes: number }
+const inBrowser = <T>(js: string): Promise<T> => {
+  if (!win || win.isDestroyed()) throw new Error('Breeze has no window open.');
+  return win.webContents.executeJavaScript(js) as Promise<T>;
+};
+const browserStatus = (): Promise<BrowserStatus> => inBrowser<BrowserStatus>('window.breezeAgentBrowser.status()');
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+// The picture's size for a stage of w×h, and so how its pixels map back to the page's.
+const browserPicture = (w: number, h: number) => { const s = Math.min(1, SHOT_MAX / Math.max(w, h)); return { w: Math.round(w * s), h: Math.round(h * s) }; };
+async function browserCall(runId: number, name: string, args: Loose, signal: AbortSignal): Promise<ToolReply> {
+  if (!browserAnswers.has(runId)) {
+    const a = await askUser(runId, { question: 'Let the agent use the side browser for this reply? It stays signed in to the sites you use there.', options: [
+      { label: ALLOW_BROWSER, description: 'Until this reply ends. Stop the reply to take control back.' }, { label: "Don't allow" }] }, signal);
+    browserAnswers.set(runId, a.startsWith(`The user chose: ${JSON.stringify(ALLOW_BROWSER)}`));
+  }
+  if (!browserAnswers.get(runId)) throw new Error("The user didn't allow the side browser in this reply. Don't call these tools again in it.");
+  const who = (runs.get(runId)?.agent ?? 'Agent').replace(/^./, c => c.toUpperCase());
+  if (name === 'browser_open') {
+    const url = String(args.url ?? '').trim();
+    if (!isBrowserUrl(url)) throw new Error('Give an http or https address.');
+    const before = await browserStatus();
+    if (!before.ok) throw new Error(before.error);
+    await inBrowser(`window.breezeAgentBrowser.open(${JSON.stringify(url)})`);
+    await wait(500);
+    const end = Date.now() + 20_000;
+    for (;;) {
+      const st = await browserStatus();
+      const wc = st.ok && st.id ? webContents.fromId(st.id) : null;
+      if (wc && !wc.isLoading() && wc.getURL() !== 'about:blank') return { text: `Opened ${wc.getURL()} ("${wc.getTitle()}"). Take a browser_screenshot to see it.` };
+      if (Date.now() > end) return { text: 'Still loading after 20 seconds. Take a browser_screenshot to see how far it got.' };
+      await wait(250);
+    }
+  }
+  const st = await browserStatus();
+  if (!st.ok) throw new Error(st.error);
+  const pic = browserPicture(st.rect.w, st.rect.h);
+  if (name === 'browser_screenshot') {
+    if (!win) throw new Error('Breeze has no window open.');
+    const r = st.rect;
+    const img = await win.webContents.capturePage({ x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.w), height: Math.round(r.h) });
+    if (img.isEmpty()) throw new Error("Breeze couldn't capture the browser pane. Is the window minimised?");
+    const ink = st.strokes ? ` The user has drawn ${st.strokes} marker stroke${st.strokes === 1 ? '' : 's'} on it (the pink lines): they are pointing at something.` : '';
+    return { text: `${st.url ? `${st.url} ("${st.title}")` : 'No website is open in the browser.'} Picture ${pic.w}×${pic.h}; give x and y in its pixels.${ink}`, images: [{ data: img.resize({ width: pic.w, height: pic.h }).toJPEG(80).toString('base64'), mimeType: 'image/jpeg' }] };
+  }
+  const wc = st.id ? webContents.fromId(st.id) : null;
+  if (!wc || wc.isDestroyed()) throw new Error('The browser tab is not showing a website. Use browser_open first.');
+  if (name === 'browser_read') {
+    const text = String(await wc.executeJavaScript('document.body ? document.body.innerText : ""')).slice(0, 20_000);
+    return { text: `${st.url}\n\n${text || '(no text)'}` };
+  }
+  const x = Math.round(Number(args.x) * st.rect.w / pic.w), y = Math.round(Number(args.y) * st.rect.h / pic.h);
+  const point = Number.isFinite(x) && Number.isFinite(y);
+  if (point) await inBrowser(`window.breezeAgentBrowser.cursor(${x}, ${y}, ${name === 'browser_click'}, ${JSON.stringify(who)})`);
+  if (name === 'browser_click') {
+    if (!point) throw new Error('x and y are needed.');
+    await wait(450); // the pointer glides there first
+    wc.focus();
+    wc.sendInputEvent({ type: 'mouseMove', x, y });
+    for (let n = 1; n <= (args.double === true ? 2 : 1); n++) {
+      wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: n });
+      wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: n });
+    }
+  } else if (name === 'browser_scroll') {
+    if (!point) throw new Error('x and y are needed.');
+    wc.sendInputEvent({ type: 'mouseWheel', x, y, deltaX: -Number(args.dx ?? 0) * 100, deltaY: -Number(args.dy ?? 0) * 100, canScroll: true });
+  } else if (name === 'browser_type') {
+    const password = await wc.executeJavaScript('document.activeElement instanceof HTMLInputElement && document.activeElement.type === "password"') === true;
+    await guardTyping(runId, 'key_type', args, signal, password);
+    wc.focus();
+    await wc.insertText(String(args.text ?? '').slice(0, 4000));
+  } else if (name === 'browser_key') {
+    const parts = String(args.keys ?? '').split('+').map(k => k.trim()).filter(Boolean);
+    const key = parts.pop();
+    if (!key) throw new Error('keys is empty.');
+    const mods = parts.map(m => ({ ctrl: 'control', cmd: 'meta', win: 'meta', super: 'meta' } as Record<string, string>)[m.toLowerCase()] ?? m.toLowerCase());
+    const code = ({ esc: 'Escape', return: 'Enter', space: 'Space', arrowup: 'Up', arrowdown: 'Down', arrowleft: 'Left', arrowright: 'Right', up: 'Up', down: 'Down', left: 'Left', right: 'Right', del: 'Delete', pgup: 'PageUp', pgdn: 'PageDown' } as Record<string, string>)[key.toLowerCase()]
+      ?? (key.length === 1 ? key : key.replace(/^./, c => c.toUpperCase()));
+    wc.focus();
+    wc.sendInputEvent({ type: 'keyDown', keyCode: code, modifiers: mods as never });
+    if (key.length === 1 && !mods.some(m => m === 'control' || m === 'alt' || m === 'meta')) wc.sendInputEvent({ type: 'char', keyCode: key, modifiers: mods as never });
+    wc.sendInputEvent({ type: 'keyUp', keyCode: code, modifiers: mods as never });
+  }
+  await wait(300);
+  return { text: 'Done. Take a browser_screenshot to see the result.' };
 }
 
 /* ================= Agentic tasks in Breeze Space ================= */

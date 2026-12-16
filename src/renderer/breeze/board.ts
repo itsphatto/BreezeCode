@@ -332,7 +332,7 @@ function openBoxSide(box: BoardBox, view: BoxSide): void {
       },
       detachFull: true,
     });
-    void browser.begin(boxPreviewTarget(box));
+    void browser.begin(null); // the new-tab page; a project page opens from its list
   }
 }
 // The page a box previews: the page its agent last touched, else the project's index.html, else the first page found
