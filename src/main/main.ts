@@ -326,7 +326,10 @@ function loadState(): AppState {
   return structuredClone(stateCache);
 }
 function saveState(patch: Record<string, unknown>) {
-  const s = { ...loadState(), ...patch };
+  const cur = loadState();
+  // Limits, usage and the like are saved on every turn or poll with the same value: no disk write then.
+  if (stateCache && Object.keys(patch).every(k => JSON.stringify(cur[k]) === JSON.stringify(patch[k]) && (k in cur || patch[k] === undefined))) return cur;
+  const s = { ...cur, ...patch };
   stateCache = structuredClone(s);
   try { fs.writeFileSync(statePath(), JSON.stringify(s, null, 2)); } catch { /* best effort */ }
   return s;
