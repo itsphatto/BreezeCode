@@ -23965,13 +23965,17 @@ dialog.tour::backdrop {
 
 .wb-zoom {
   min-width: 44px;
-  height: 26px;
-  border-radius: 6px;
+  height: 24px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 5px;
+  background: none;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
-.wb-zoom:hover { background: rgba(var(--ink), .06); color: var(--text); }
+.wb-zoom:hover { color: var(--text); }
 
 .wb-stage {
   position: relative;

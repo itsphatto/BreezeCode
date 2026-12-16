@@ -1785,6 +1785,14 @@ function ownsMenu(box: BoardBox, btn: HTMLElement): void {
 const boxForRun = (runId: number) => allBoardBoxes().find(b => b.runIds.has(runId));
 api.agent.onEvent((runId, ev) => {
   const box = boxForRun(runId);
+  // A run switched models (a fallback, or the agent's own doing): its prompt box shows the one it runs on.
+  if (ev.t === 'model') {
+    if (!ev.model) return;
+    const a = appState.detect?.agents.find(x => x.id === ev.agent);
+    if (!box) { if (a && a.version !== ev.model) { a.version = ev.model; renderAgentBar(); } }
+    else if (boxModelOf(box) !== ev.model) { box.model = ev.model; if (box.kit) renderPromptModels(box.kit); saveBoard(); }
+    return;
+  }
   if (!box) return;
   const stopped = stoppedRuns.has(runId);
   if (ev.t === 'ctx') {

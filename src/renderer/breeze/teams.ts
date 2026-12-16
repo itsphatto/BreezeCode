@@ -954,6 +954,7 @@ function settleReply(r: Run, tab: AgentTabState): void {
 
 const NEEDS_YOU_EVENTS = new Set<AgentEvent['t']>(['question', 'approve', 'question-end', 'done', 'error']);
 function handleAgentEvent(r: Run, ev: AgentEvent, tab: AgentTabState): void {
+  if (ev.t === 'model') return; // for the prompt box (board.ts), not part of the reply
   const team = tab.agentTeam?.runs.has(r.id) ? tab.agentTeam : undefined;
   if (!r.replied && ev.t !== 'session' && ev.t !== 'done' && ev.t !== 'team-done') onFirstReply(r, tab);
   const prev = labelAgent;

@@ -2338,10 +2338,11 @@ async function detectAgent(a: AgentDef) {
 
   if (a.id === 'codex') {
     const cm = codexModels();
-    models = cm.length ? cm : ['gpt-4o', 'gpt-4o-mini', 'o1', 'o1-mini', 'o3-mini', 'chatgpt-4o-latest'];
-    version = loadState().codexModel || models[0]; // one this Codex offers, not an API model it may refuse
-    // Offered even before Codex's own cache lists it; the default above stays one the cache had.
-    if (!models.includes(CODEX_ASTRA)) models = [CODEX_ASTRA, ...models];
+    // Only what Codex's own list names: it is the signed-in account's, so a model its plan lacks is never offered.
+    const saved = loadState().codexModel;
+    models = cm;
+    version = models.includes(saved) ? saved : models[0] ?? null;
+    if (saved && version && saved !== version) saveState({ codexModel: version }); // runs must use the one shown
   } else if (a.id === 'antigravity') {
     models = bin ? await antigravityModels(bin) : [...AntigravityAgentService.DEFAULT_MODELS];
     version = loadState().antigravityModel || models[0] || 'claude-sonnet-4-6';
@@ -3674,6 +3675,7 @@ async function runAntigravity(runId: number, run: Run, { mode, prompt, session, 
   // A model that was busy a moment ago would only fail again, so a new run starts on the next free one.
   const model = handedTo || (agyFree(picked) ? picked : (await modelList()).find(agyFree) ?? picked);
   if (run.stopped) { runs.delete(runId); emit(runId, { t: 'done', ok: false, stopped: true }); return; }
+  emit(runId, { t: 'model', agent: 'antigravity', model }); // a busy one is skipped or handed over
   if (model !== picked && !handedTo) emit(runId, { t: 'note', text: `${picked} is busy or out of quota, so Antigravity is using ${model} until it's free.` });
 
   const service = new AntigravityAgentService({
@@ -3811,7 +3813,7 @@ const effortArg = (effort: unknown) => EFFORT_ARGS[String(effort || '').toLowerC
 // Command-line flags for a CLI agent, and the prompt it reads from stdin.
 // What to start an agent CLI with: its arguments, what it reads on stdin, and the files this run created.
 interface CliSpec { args: string[]; prompt?: string; deny?: string[]; mcpFile?: string | null; env?: Record<string, string>; settings?: Record<string, unknown> }
-interface StreamCtx { limitResetsAt?: number; ms?: number; dsh?: ReturnType<typeof dshReader>; done: boolean; lastError: string; stderr: string; lastText: string; writes?: Map<string, string>; shells?: Set<string>; retryModel?: (errText: string) => boolean; retry?: string; session?: string; tokens?: number; final?: Loose; ctxUsed?: number; ctxWindow?: number; codexBefore?: CodexUsage | null; subagents?: Set<string>; subSaid?: Set<string>; subModels?: Map<string, string> }
+interface StreamCtx { limitResetsAt?: number; ms?: number; dsh?: ReturnType<typeof dshReader>; done: boolean; lastError: string; stderr: string; lastText: string; writes?: Map<string, string>; shells?: Set<string>; retryModel?: (errText: string) => boolean; retry?: string; session?: string; tokens?: number; final?: Loose; ctxUsed?: number; ctxWindow?: number; codexBefore?: CodexUsage | null; subagents?: Set<string>; subSaid?: Set<string>; subModels?: Map<string, string>; model?: string }
 const STEPS_NOTE = '<breeze>If this request takes more than one step, call the update_steps tool (from the breeze MCP server) with your whole list of steps before you start, and again as each step starts and finishes, so the user sees a checklist in the chat.</breeze>';
 // `breezeUrl`: this run's address on Breeze's own MCP server (ask_user and the rest), or null when it couldn't start.
 function cliArgs(agent: string, mode: string, prompt: string, session: string | null | undefined, team: Loose, shell: boolean, pick?: { model?: string; effort?: string } | null, breezeUrl?: string | null): CliSpec {
@@ -4088,13 +4090,20 @@ function claudeContextWindow(runId: number, d: Loose, ctx: StreamCtx): void {
   ctx.ctxWindow = Math.max(...wins);
   if (ctx.ctxUsed) emit(runId, { t: 'ctx', used: ctx.ctxUsed, window: ctx.ctxWindow });
 }
+// Claude Code can change model on its own (its default, a fallback when one is out): each reply names the one it used.
+function claudeModel(runId: number, id: unknown, ctx: StreamCtx): void {
+  const model = /^claude-(fable|opus|sonnet|haiku)/.exec(String(id ?? ''))?.[1];
+  if (!model || ctx.model === model) return;
+  ctx.model = model;
+  emit(runId, { t: 'model', agent: 'claude', model });
+}
 function claudeEvent(runId: number, d: Loose, ctx: StreamCtx, mode: string): void {
   if (d.type === 'system' && d.subtype === 'init' && d.session_id) emit(runId, { t: 'session', id: d.session_id });
   else if (d.type === 'system' && d.subtype === 'compact_boundary') brainFromClaude(runBase(runId), d.session_id, chatsOf(runId));
   else if (d.type === 'system' && d.subtype === 'task_notification') { if (d.tool_use_id) endSubagent(runId, d.tool_use_id, ctx, d.status === 'completed', String(d.summary ?? '')); }
   else if (d.type === 'user' && d.isCompactSummary) brainTake(runBase(runId), brainText(d.message?.content), 'claude', chatsOf(runId));
   else if (d.type === 'assistant' && d.parent_tool_use_id) { subagentModel(runId, d.parent_tool_use_id, d.message?.model, ctx); for (const c of d.message?.content || []) claudeContent(runId, c, ctx, d.parent_tool_use_id); }
-  else if (d.type === 'assistant') { claudeContextUse(runId, d, ctx); for (const c of d.message?.content || []) claudeContent(runId, c, ctx); }
+  else if (d.type === 'assistant') { claudeModel(runId, d.message?.model, ctx); claudeContextUse(runId, d, ctx); for (const c of d.message?.content || []) claudeContent(runId, c, ctx); }
   else if (d.type === 'user') claudeToolResults(runId, d, ctx);
   else if (d.type === 'result') { claudeContextWindow(runId, d, ctx); claudeResult(runId, d, ctx, mode); }
   else if (d.type === 'rate_limit_event') {
@@ -4217,6 +4226,7 @@ async function startRun(runId: number, { agent, mode, prompt, session, box, team
     retried = true;
     if (run.pick?.model) run.pick.model = model;
     else saveState({ codexModel: model });
+    emit(runId, { t: 'model', agent, model });
     emit(runId, { t: 'note', text: `Codex can't use the model in its settings with your account, so Breeze switched it to ${model}.` });
     return relaunch();
   };
@@ -5995,6 +6005,7 @@ async function runLocal(runId: number, run: Run, { mode, prompt, session, base }
   // An Agent board box's own model, when the server has it.
   if (run.pick?.model && cfg.models?.includes(run.pick.model)) cfg = { ...cfg, model: run.pick.model };
   await llmReachable(cfg);
+  emit(runId, { t: 'model', agent: provider, model: cfg.model! }); // a model the provider dropped was moved just now
   const sid = session && loadLlmSession(session, base) ? session : crypto.randomUUID();
   const fresh = !llmSessions.has(sid);
   const budget = llmBudget(cfg);
