@@ -23,6 +23,10 @@ const TOUR_STOPS: TourStop[] = [
   appStop('ide', '.tab-split', 'Split editor', 'Puts a second file beside this one.', 'Click again to close it.',
     () => tourPeek('.tab-split')),
   appStop('ide', '#previewInspect', 'Inspect', 'Hover over your page', 'to see what each part is.'),
+  appStop('ide', '#chatMore', 'New chat and more', 'Start another chat,', 'and switch between the open ones.',
+    () => tourPeek('#chatMore', () => closeMenu())),
+  appStop('ide', '#chatHistory', 'Chat history', 'Earlier chats in this folder.', 'Pick one to carry on.',
+    () => tourPeek('#chatHistory', () => closeMenu())),
   appStop('ide', '#agents .cmp-plus', 'More for your prompt', 'Attach files, mention an agent or use a skill.', 'It can also improve what you wrote.',
     () => tourPeek('#agents .cmp-plus', () => closeMenu())),
   appStop('ide', '#panelTabPorts', 'Ports', 'Forward a port from a remote computer.', 'It sits next to the terminal.'),
@@ -150,7 +154,7 @@ async function tourStop(stops: TourStop[], i: number): Promise<void> {
   const place = () => {
     const t = target.getBoundingClientRect(), ring = $('.tour-ring', box), bubble = $('.tour-bubble', box);
     Object.assign(ring.style, { left: `${t.left - 4}px`, top: `${t.top - 4}px`, width: `${t.width + 8}px`, height: `${t.height + 8}px` });
-    const side = (t.left < 60 && t.top > 48) || !!target.closest('#boardSide');
+    const side = (t.left < 60 && t.top > 48 && !target.closest('.statusbar')) || !!target.closest('#boardSide');
     const w = bubble.offsetWidth, h = bubble.offsetHeight, midX = t.left + t.width / 2, midY = t.top + t.height / 2;
     const left = side ? t.right + 20 : Math.max(12, Math.min(midX - w / 2, innerWidth - w - 12));
     const above = !side && t.bottom + 20 + h > innerHeight;
