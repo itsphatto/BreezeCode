@@ -13,7 +13,7 @@ import * as vm from 'node:vm';
 import { LANG_KINDS, findTools, freshPath, toolEnv, runPlan, debugPlan, runSteps, ensureBuildIgnored, mergePath, installHint, installCmd, installUrl, unpacked } from './toolchains';
 import { isFileUrl, resolveUnder, blockedRel, agentBlocked, safeGitArgs, shellCommand, autoCommand, readOnlyCommand, cleanEnv } from './guard';
 import { AntigravityAgentService } from './antigravityAgentService.js';
-import { parseGithubRemote, githubClient, GithubError, enrichPulls, MAX_COMMENT_LEN } from './github';
+import { parseGithubRemote, githubClient, GithubError, enrichPulls, MAX_COMMENT_LEN, trustedCommenter } from './github';
 import { costOf } from './pricing';
 import { codexLogFile, codexStep, codexTurnTokens, type CodexUsage } from './codexusage';
 import { DSH_PATCH, dshArgs, dshEnv, dshFailure, dshProgram, dshReader } from './dsh';
@@ -5428,7 +5428,7 @@ setInterval(() => {
 }, 15000).unref();
 // Pull request comments: each such project's GitHub repository, every 2 minutes, for comments made since the last
 // look (the first look only starts the clock). The signed-in account's own comments don't fire, so a task that replies
-// on a pull request doesn't set itself off.
+// on a pull request doesn't set itself off, and neither do comments from anyone who can't push to the repository.
 const prCommentsSince = new Map<string, string>();
 setInterval(() => {
   const projects = triggerProjects('prComment');
@@ -5451,6 +5451,7 @@ async function pollPrComments(project: string): Promise<void> {
   for (const c of comments) {
     if (c.createdAt && c.createdAt < since) continue; // edited since, not new
     if (mine && String(c.author || '').toLowerCase() === mine) continue;
+    if (!trustedCommenter(c.association)) continue; // only people who can push to the repo start a task
     agentTrigger({ kind: 'prComment', project, text: `${c.url}\n${c.author}: ${c.body}` });
   }
 }

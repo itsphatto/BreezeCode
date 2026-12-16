@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseGithubRemote, githubClient, GithubError, enrichPulls } =require('../src/main/github');
+const { parseGithubRemote, githubClient, GithubError, enrichPulls, trustedCommenter } =require('../src/main/github');
 
 // A fake fetch that records every call and answers from a queue of { status, json }.
 function fakeFetch(...queue) {
@@ -282,4 +282,16 @@ test('closePull sets the state to closed', async () => {
   assert.equal(f.calls[0].init.method, 'PATCH');
   assert.deepEqual(JSON.parse(f.calls[0].init.body), { state: 'closed' });
   assert.deepEqual(out, { closed: true });
+});
+
+test('trustedCommenter: only people who can push to the repo', () => {
+  for (const a of ['OWNER', 'MEMBER', 'COLLABORATOR']) assert.equal(trustedCommenter(a), true);
+  for (const a of ['CONTRIBUTOR', 'FIRST_TIME_CONTRIBUTOR', 'FIRST_TIMER', 'MANNEQUIN', 'NONE', '', undefined, null]) assert.equal(trustedCommenter(a), false);
+});
+
+test('pullCommentsSince keeps each comment\'s author association', async () => {
+  const comment = (over) => ({ id: 1, user: { login: 'x' }, body: 'hi', created_at: '2026-01-01T00:00:00Z', html_url: 'https://github.com/o/r/pull/1#c', ...over });
+  const f = fakeFetch({ json: [comment({ author_association: 'NONE' })] }, { json: [comment({ id: 2, author_association: 'COLLABORATOR' })] });
+  const out = await githubClient({ token: 't', fetch: f }).pullCommentsSince('o', 'r', '2026-01-01T00:00:00Z');
+  assert.deepEqual(out.map(c => c.association), ['NONE', 'COLLABORATOR']);
 });
