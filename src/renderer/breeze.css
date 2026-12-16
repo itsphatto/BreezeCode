@@ -21936,11 +21936,13 @@ html::view-transition-new(scm-side) {
 .board-live:not([data-view="code"]) > :is(.box-live-head),
 .board-live:not([data-view="code"]) > :is(.box-live-body),
 .board-live:not([data-view="term"]) > .board-term,
-.board-live:not([data-view="preview"]) > .board-preview {
+.board-live:not([data-view="preview"]) > .board-preview,
+.board-live:not([data-view="whiteboard"]) > .board-wb {
   display: none;
 }
 
 .board-term,
+.board-wb,
 .board-preview {
   flex: 1;
   min-height: 0;
@@ -22285,6 +22287,7 @@ body > .board-preview.full {
 }
 
 .board-box-term[aria-pressed="true"],
+.board-box-wb[aria-pressed="true"],
 .board-box-preview[aria-pressed="true"] {
   color: var(--blue-text);
 }
@@ -23907,3 +23910,63 @@ dialog.tour::backdrop {
 @media (prefers-reduced-motion: reduce) {
   .tour-bubble { animation: none; }
 }
+
+/* ----- The whiteboard (whiteboard.ts) ----- */
+.wb-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.wb-bar .icon-btn:disabled { opacity: .35; pointer-events: none; }
+.wb-sep { width: 1px; height: 16px; margin: 0 4px; background: var(--line); }
+
+.wb-dot { display: block; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--line); }
+.wb-dot-c { background: var(--wb-c, #1d1d1f); }
+.wb-dot-f { background: var(--wb-f, #ffd54a); }
+.wb-size { display: block; width: 16px; border-radius: 2px; background: currentColor; height: var(--wb-w, 4px); }
+
+.wb-zoom {
+  min-width: 44px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.wb-zoom:hover { background: rgba(var(--ink), .06); color: var(--text); }
+
+.wb-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  outline: none;
+  background: #fff;
+}
+
+.wb-svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; }
+.wb-stage[data-tool="select"] .wb-svg { cursor: default; }
+.wb-stage[data-tool="hand"] .wb-svg { cursor: grab; }
+.wb-stage[data-tool="text"] .wb-svg { cursor: text; }
+.wb-stage:not([data-tool="select"]):not([data-tool="hand"]):not([data-tool="text"]) .wb-svg { cursor: crosshair; }
+
+.wb-edit {
+  position: absolute;
+  z-index: 2;
+  padding: 4px 8px;
+  border: 1.5px solid var(--blue);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, .92);
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  line-height: 1.3;
+  resize: none;
+  outline: none;
+  overflow: hidden;
+}
+
+.wb-ui [data-handle] { cursor: nwse-resize; }

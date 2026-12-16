@@ -24,12 +24,13 @@ interface BoardBox {
   liveFrac?: number;       // its width as a share of the box, once dragged (paintLiveWidth)
   side?: BoxSide;          // the side panel shows its terminal or a page preview instead of the code (paintBoardLive)
   term?: BoxTerminal;      // made the first time its terminal opens
+  wb?: Whiteboard;         // made the first time its whiteboard opens (whiteboard.ts)
   preview?: BoxBrowser;    // made the first time its preview opens: a small browser (boxbrowser.ts)
   ctx?: BoxContext;        // how full its chat's context window was after the last request (paintBoxContext)
   tagged?: { agent: string; prompt: string }[]; // agents @tagged in the last message, still to answer it here, in turn
   moveTo?: string;         // its agent moved the chat to this folder (move_to_folder): done once the reply ends
 }
-type BoxSide = 'term' | 'preview';
+type BoxSide = 'term' | 'preview' | 'whiteboard';
 interface BoxContext { used: number; window: number }
 const boxBusy = (b: BoardBox) => tabBusy(b.tab) || !!b.starting;
 // Working, or waiting for a teammate's answer it carries on from: closed, it is parked rather than ended.
@@ -284,7 +285,7 @@ function paintBoardLive(): void {
     const label = code ? 'Hide the file the agent is editing' : 'Show the file the agent is editing';
     btn.title = label;
     btn.setAttribute('aria-label', label);
-    for (const [cls, view, name] of [['.board-box-term', 'term', 'a terminal'], ['.board-box-preview', 'preview', 'a preview of the page']] as const) {
+    for (const [cls, view, name] of [['.board-box-term', 'term', 'a terminal'], ['.board-box-preview', 'preview', 'a preview of the page'], ['.board-box-wb', 'whiteboard', 'the whiteboard']] as const) {
       const v = $(cls, b.el), lit = b.side === view;
       v.setAttribute('aria-pressed', String(lit));
       v.title = lit ? `Hide ${name}` : `Show ${name} beside the chat`;
@@ -318,6 +319,7 @@ function openBoxSide(box: BoardBox, view: BoxSide): void {
     box.term = new BoxTerminal(rootInfo?.root ?? '');
     pane.append(box.term.root);
   }
+  if (view === 'whiteboard' && !box.wb) box.wb = new Whiteboard($('.board-wb', pane));
   if (view === 'preview' && !box.preview) {
     const browser = box.preview = new BoxBrowser($('.board-preview', pane), {
       target: () => boxPreviewTarget(box),
@@ -873,6 +875,7 @@ function fillBox(key: string, agent: string, saved?: { historyId?: string; sessi
       <button class="icon-btn toggle board-box-code hidden" type="button" title="Hide the file the agent is editing" aria-label="Hide the file the agent is editing" aria-pressed="true"><svg data-i="code" data-size="14"></svg></button>
       <button class="icon-btn toggle board-box-term" type="button" aria-pressed="false"><svg data-i="terminal" data-size="14"></svg></button>
       <button class="icon-btn toggle board-box-preview" type="button" aria-pressed="false"><svg data-i="globe" data-size="14"></svg></button>
+      <button class="icon-btn toggle board-box-wb" type="button" aria-pressed="false"><svg data-i="whiteboard" data-size="14"></svg></button>
       <button class="icon-btn board-box-close" type="button" title="Close this chat (a working agent carries on)" aria-label="Close this chat"><svg data-i="x" data-size="14"></svg></button>
     </header>
     <div class="board-box-body">
@@ -888,6 +891,7 @@ function fillBox(key: string, agent: string, saved?: { historyId?: string; sessi
     <div class="board-live-sash" role="separator" aria-orientation="vertical" aria-label="Resize the code view"></div>
     <aside class="box-live board-live closed" aria-label="Side panel"><div class="box-live-head"></div><div class="box-live-body"></div>
       <div class="board-preview"></div>
+      <div class="board-wb"></div>
     </aside>
     </div>`;
   paintIcons(el);
@@ -920,7 +924,7 @@ function fillBox(key: string, agent: string, saved?: { historyId?: string; sessi
   if (eff) box.effort = eff;
   const frac = saved?.liveFrac ?? store.get<number>(LIVE_FRAC_KEY, 0);
   if (typeof frac === 'number' && frac > 0 && frac < 1) box.liveFrac = frac;
-  if (saved?.side === 'term' || saved?.side === 'preview') box.side = saved.side;
+  if (saved?.side === 'term' || saved?.side === 'preview' || saved?.side === 'whiteboard') box.side = saved.side;
   if (typeof saved?.ctx?.used === 'number' && typeof saved.ctx.window === 'number' && saved.ctx.window > 0) box.ctx = { used: saved.ctx.used, window: saved.ctx.window };
   paintLiveWidth(box);
   boardBoxes.set(key, box);
@@ -963,6 +967,7 @@ function wireBox(box: BoardBox): void {
   $('.board-box-code', el).onclick = () => showBoxSide(box, 'code');
   $('.board-box-term', el).onclick = () => showBoxSide(box, 'term');
   $('.board-box-preview', el).onclick = () => showBoxSide(box, 'preview');
+  $('.board-box-wb', el).onclick = () => showBoxSide(box, 'whiteboard');
   wireLiveSash(box);
   $('.board-owns', el).onclick = e => ownsMenu(box, e.currentTarget as HTMLElement);
   $('.board-box-head', el).addEventListener('dblclick', e => {
@@ -1182,6 +1187,7 @@ function removeBox(box: BoardBox): void {
   archiveChatTab(box.surface, box.tab);
   box.term?.dispose();
   box.preview?.dispose();
+  box.wb?.dispose();
   box.el.remove();
   boardBoxes.delete(box.key);
   boardOrder = boardOrder.filter(k => k !== box.key);

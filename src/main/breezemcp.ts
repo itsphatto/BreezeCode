@@ -134,6 +134,16 @@ const BROWSER_TOOLS: McpTool[] = [
   { name: 'browser_scroll', description: 'Scroll the side browser over a point. dy below 0 scrolls up, above 0 down; one unit is one wheel notch.', inputSchema: { type: 'object', properties: { ...BX, dy: { type: 'integer' }, dx: { type: 'integer' } }, required: ['x', 'y'] } },
 ];
 
+// The whiteboard (the header's whiteboard button): one board per project that the user draws on. Positions are board
+// units; whiteboard_view tells where the picture's corner is. Any chat but an agentic task gets these.
+const WB_OBJECT = { type: 'object', description: 'type is rect, ellipse, diamond, text, note, line, arrow, pen or image. Boxes and text: x, y (top left), w, h. line and arrow: x, y to x2, y2. pen: points as [[x, y], ...]. image: path (a picture in the project) with x, y and optionally w. Also optional: text (the words, or a label inside a shape), stroke and fill (hex colours; fill none by default except notes), strokeWidth, fontSize.', properties: { type: { type: 'string', enum: ['rect', 'ellipse', 'diamond', 'text', 'note', 'line', 'arrow', 'pen', 'image'] }, x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' }, x2: { type: 'number' }, y2: { type: 'number' }, points: { type: 'array', items: { type: 'array', items: { type: 'number' } } }, path: { type: 'string' }, text: { type: 'string' }, stroke: { type: 'string' }, fill: { type: 'string' }, strokeWidth: { type: 'number' }, fontSize: { type: 'number' } }, required: ['type'] };
+const WHITEBOARD_TOOLS: McpTool[] = [
+  { name: 'whiteboard_view', description: 'Look at the user\'s whiteboard: a picture of everything on it, and a list of its objects with their ids and positions. The user draws, pastes pictures and designs there; look before you change it, and again after.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
+  { name: 'whiteboard_add', description: 'Add shapes, text, sticky notes, lines, arrows, freehand strokes or pictures to the whiteboard (up to 100 at once). Use it when the user asks you to draw, diagram, design or sketch something there. Returns the new ids. Lay things out with space between them, and check with whiteboard_view.', inputSchema: { type: 'object', properties: { objects: { type: 'array', items: WB_OBJECT } }, required: ['objects'] } },
+  { name: 'whiteboard_update', description: 'Change or delete objects on the whiteboard by id. Each change has id plus any of: x, y, w, h, dx, dy (move by), x2, y2 (a line\'s end), text, stroke, fill, strokeWidth, fontSize, or delete: true.', inputSchema: { type: 'object', properties: { changes: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, delete: { type: 'boolean' }, x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' }, dx: { type: 'number' }, dy: { type: 'number' }, x2: { type: 'number' }, y2: { type: 'number' }, text: { type: 'string' }, stroke: { type: 'string' }, fill: { type: 'string' }, strokeWidth: { type: 'number' }, fontSize: { type: 'number' } }, required: ['id'] } } }, required: ['changes'] } },
+  { name: 'whiteboard_clear', description: 'Remove everything from the whiteboard. Only when the user asks; they can undo it.', inputSchema: { type: 'object', properties: {} } },
+];
+
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 // Sent with initialize: agents that read MCP instructions (Claude Code does) format a closing question so Breeze can
 // show its answers as buttons under the reply (followup.ts).
@@ -283,4 +293,4 @@ class BreezeMcpServer {
   }
 }
 
-export { BREEZE_TOOLS, DEVICE_TOOLS, BROWSER_TOOLS, MOVE_TO_FOLDER, handleRpc, BreezeMcpServer };
+export { BREEZE_TOOLS, DEVICE_TOOLS, BROWSER_TOOLS, WHITEBOARD_TOOLS, MOVE_TO_FOLDER, handleRpc, BreezeMcpServer };

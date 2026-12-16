@@ -34,7 +34,7 @@ import { createLiveHandler } from './liveserver';
 import { inspectRepo, isTrusted, gateGitArgs, gitReadOnly, trustEntries } from './gittrust';
 import type { RepoRisk } from './gittrust';
 import { normalizeQuestion, normalizePlan, QuestionDesk, NO_ANSWER, NO_APPROVAL } from './askuser';
-import { BreezeMcpServer, BREEZE_TOOLS, BREEZE_MCP, MOVE_TO_FOLDER, DEVICE_TOOLS, BROWSER_TOOLS } from './breezemcp';
+import { BreezeMcpServer, BREEZE_TOOLS, BREEZE_MCP, MOVE_TO_FOLDER, DEVICE_TOOLS, BROWSER_TOOLS, WHITEBOARD_TOOLS } from './breezemcp';
 import { Hands } from './hands';
 import { toolVerdict } from './deviceguard';
 import type { ToolReply, McpTool } from './breezemcp';
@@ -4788,11 +4788,12 @@ const breezeMcp = new BreezeMcpServer({
     if (!runs.has(runId)) throw new Error('That run has ended.');
     if (DEVICE_TOOL_NAMES.has(name)) return deviceCall(runId, name, args, signal);
     if (BROWSER_TOOL_NAMES.has(name)) return browserCall(runId, name, args, signal);
+    if (WHITEBOARD_TOOL_NAMES.has(name)) return whiteboardCall(runId, name, args);
     return BREEZE_TOOL_FNS[name](runId, args, signal);
   },
   // Every run can search and add to its folder's second brain; agentic tasks also get the task and memory tools.
   // An Agent Board chat can also move itself, and the user, to another folder.
-  extra: runId => [...BRAIN_MCP_TOOLS, ...(taskRuns.has(runId) ? AGENT_TOOLS : []), ...(boardRunFolder(runId) ? [movingTool()] : []), ...(deviceOffered(runId) ? DEVICE_TOOLS : []), ...(taskRuns.has(runId) ? [] : BROWSER_TOOLS)],
+  extra: runId => [...BRAIN_MCP_TOOLS, ...(taskRuns.has(runId) ? AGENT_TOOLS : []), ...(boardRunFolder(runId) ? [movingTool()] : []), ...(deviceOffered(runId) ? DEVICE_TOOLS : []), ...(taskRuns.has(runId) ? [] : [...BROWSER_TOOLS, ...WHITEBOARD_TOOLS])],
 });
 
 /* ----- Device Control: Claude chats see the screen and use the mouse and keyboard ----- */
@@ -4962,6 +4963,40 @@ async function browserCall(runId: number, name: string, args: Loose, signal: Abo
   }
   await wait(300);
   return { text: 'Done. Take a browser_screenshot to see the result.' };
+}
+
+/* ----- The whiteboard: agents look at it and draw on it (whiteboard.ts holds the board) ----- */
+const WHITEBOARD_TOOL_NAMES = new Set(WHITEBOARD_TOOLS.map(t => t.name));
+const WB_PICTURE_MAX = 8 * 1024 * 1024;
+async function whiteboardCall(runId: number, name: string, args: Loose): Promise<ToolReply> {
+  if (name === 'whiteboard_view') {
+    const v = await inBrowser<{ png: string; x: number; y: number; w: number; h: number; scale: number; objects: unknown[]; count: number }>('window.breezeWhiteboard.view(1400)');
+    const list = v.count ? `Objects${v.count > v.objects.length ? ` (first ${v.objects.length} of ${v.count})` : ''}: ${JSON.stringify(v.objects)}` : 'The board is empty. Start at x 0, y 0.';
+    return { text: `The whiteboard. The picture shows board area x ${v.x} to ${v.x + v.w}, y ${v.y} to ${v.y + v.h}; one board unit is ${v.scale.toFixed(2)} pixel(s). ${list}`, images: [{ data: v.png.replace(/^data:image\/png;base64,/, ''), mimeType: 'image/png' }] };
+  }
+  if (name === 'whiteboard_clear') { await inBrowser('window.breezeWhiteboard.clear()'); return { text: 'The whiteboard is empty.' }; }
+  if (name === 'whiteboard_update') {
+    const n = await inBrowser<number>(`window.breezeWhiteboard.update(${JSON.stringify(Array.isArray(args.changes) ? args.changes : [])})`);
+    return { text: `Changed ${n} object${n === 1 ? '' : 's'}. Take a whiteboard_view to check.` };
+  }
+  // whiteboard_add: a picture is read from the project here, under the same rules as show_image.
+  const list: Loose[] = (Array.isArray(args.objects) ? args.objects : []).slice(0, 100);
+  for (const o of list) {
+    if (o?.type !== 'image') continue;
+    const ir = imageRuns.get(runId);
+    if (!ir) throw new Error('That run has ended.');
+    const abs = path.resolve(ir.base, String(o.path ?? ''));
+    const why = imageRefusal(ir.base, abs, { full: fullAccess(), extra: [STASH_DIR()] });
+    if (why) throw new Error(why);
+    let st: fs.Stats;
+    try { st = fs.statSync(abs); } catch { throw new Error(`There is no file at ${o.path}.`); }
+    if (!st.isFile() || st.size > WB_PICTURE_MAX) throw new Error(`${o.path} isn't a picture under 8 MB.`);
+    const ext = path.extname(abs).slice(1).toLowerCase();
+    o.image = `data:image/${ext === 'svg' ? 'svg+xml' : ext === 'jpg' ? 'jpeg' : ext};base64,${fs.readFileSync(abs).toString('base64')}`;
+    delete o.path;
+  }
+  const ids = await inBrowser<string[]>(`window.breezeWhiteboard.add(${JSON.stringify(list)})`);
+  return { text: ids.length ? `Added ${ids.length}: ${ids.join(', ')}. Take a whiteboard_view to check.` : 'Nothing was added: each object needs a valid type and what it needs (see the tool description).' };
 }
 
 /* ================= Agentic tasks in Breeze Space ================= */
