@@ -501,11 +501,13 @@ function tickThinking(el: HTMLElement): void {
   const st = thinkStarts.get(el);
   if (!st) return;
   const now = Date.now();
+  // The text shows whole seconds: writing it on every tick re-made the text node (and repainted) ten times a second.
   const time = $('.think-time', el);
-  if (time) time.textContent = secs(now - st.start);
+  if (time) setIfChanged(time, secs(now - st.start));
   const live = el.querySelector<HTMLElement>('.think-step.live .ts-time');
-  if (live) live.textContent = secs(now - st.step);
+  if (live) setIfChanged(live, secs(now - st.step));
 }
+const setIfChanged = (el: Element, text: string): void => { if (el.textContent !== text) el.textContent = text; };
 
 function thinkStep(el: HTMLElement, icon: string, text: string, html?: string): void {
   if (text) thinkLabel(el, text);
@@ -713,8 +715,9 @@ function showThinking(label: string, k: AgentKey = 'assistant', tab?: AgentTabSt
     const now = Date.now();
     thinkStarts.set(el, { start: now, step: now });
     const box = el;
-    const timer = setInterval(() => { if (!box.isConnected) { clearInterval(timer); return; } tickThinking(box); }, 100);
-    const words = setInterval(() => { if (!box.isConnected) { clearInterval(words); return; } nextStatus(box); }, STATUS_EVERY);
+    const timer = setInterval(() => { if (!box.isConnected) { clearInterval(timer); return; } tickThinking(box); }, 250);
+    // The rotating word and dots are decoration: they rest while the page is hidden and slow down under the power saver.
+    const stopWords = decorInterval(() => { if (!box.isConnected) { stopWords(); return; } nextStatus(box); }, STATUS_EVERY, STATUS_EVERY * 3);
     sfx.play('think');
     humWhileThinking();
   }
