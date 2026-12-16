@@ -53,6 +53,7 @@ const boardStop = (target: string, title: string, first: string, second: string,
   ({ screen: 'board', target, alt, title, lines: () => [first, second], show });
 const BOARD_STOPS: TourStop[] = [
   boardStop('#boardSideNew', 'New chat', 'Starts a chat with your default agent.', 'Drag it onto a chat to run up to 8 side by side.'),
+  boardStop('#boardSideHide', 'Hide chats', 'Gives the board the whole window.', 'The arrow at the top brings the list back.'),
   boardStop('#boardSideSearchBtn', 'Search', 'Finds an earlier chat.', 'It searches the list below.',
     () => tourPeek('#boardSideSearchBtn', () => closeBoardSearch())),
   boardStop('#boardSideList', 'Your chats', 'Every chat, grouped by folder.', 'Click one to open it, or drag it onto the board.'),
@@ -96,7 +97,7 @@ function startTour(): void {
   tourRunning = true;
   background(tourStop(TOUR_STOPS, 0));
 }
-// Called by openBoard (board.ts). Not ready: nothing is saved, so a later visit shows it.
+// Called by renderBoard (board.ts). Not ready: nothing is saved, so a later visit shows it.
 function maybeStartBoardTour(): void {
   if (tourRunning || store.get<boolean>(BOARD_TOUR_DONE_KEY, false) || modalOpen() || document.documentElement.hasAttribute('data-launching')) return;
   if (!boardPageShowing() || !tourTarget('.board-box-wb')) return;

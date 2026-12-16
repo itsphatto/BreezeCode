@@ -84,8 +84,6 @@ function openBoard(): void {
   for (const b of boardBoxes.values()) b.scrollPending = true;
   requestAnimationFrame(scrollRestoredChats);
   background(api.board.open().then(o => afterScreenSwap(() => refreshOwners(o))));
-  // The board's own tutorial, once (tour.ts). Late enough for a chat added right after (returnToBoard).
-  setTimeout(() => { if (typeof maybeStartBoardTour === 'function') maybeStartBoardTour(); }, 1200);
 }
 // Back from Home to a project that was left on its board: the chats it had open come back (loadBoard); with none open,
 // a new chat starts with the default agent.
@@ -261,6 +259,8 @@ function renderBoard(): void {
   layoutBoard();
   paintBoardLive();
   scrollRestoredChats();
+  // The board's own tutorial, once (tour.ts): here so the first chat brings it, however it got on the board.
+  setTimeout(() => { if (typeof maybeStartBoardTour === 'function') maybeStartBoardTour(); }, 1200);
 }
 /* ----- The file a box's agent is editing: at the left of its chat, in every box ----- */
 // It takes up to half the box (breeze.css sizes it by the box's width). Settings → Agents → Agent Board → Code turns the panel on or off for every box (remembered); each box's code button hides its own.
