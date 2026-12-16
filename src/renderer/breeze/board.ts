@@ -360,7 +360,7 @@ function setBoardCode(on: boolean): void {
 }
 paintBoardLive();
 function boardLiveFile(key: string, path: string): void { anyBox(key)?.live.file(path); }
-function boardLiveDraft(key: string, path: string, text: string, phase?: string): void { anyBox(key)?.live.draft(path, text, phase); }
+function boardLiveDraft(key: string, path: string, text: string, agent?: string): void { anyBox(key)?.live.draft(path, text, agent); }
 
 /* ----- One chat alone on the board: its edits are watched in the editor, then the board comes back ----- */
 // While the box's agent changes a file, the board steps aside for the editor, which opens the file and types the

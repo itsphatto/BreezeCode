@@ -156,7 +156,7 @@ function tabHtml(n: string): string {
   const b = buffers.get(n);
   const cls = ['tab', n === active ? 'on' : '', isDirty(b) ? 'dirty' : '', b?.diags?.length ? 'has-err' : '', seenTabs.has(n) ? '' : 'enter'].filter(Boolean).join(' ');
   seenTabs.add(n);
-  const dot = lock ? `<span class="dot tint-${lock.phase}" title="${escAttr(`${agentNameOf(lock.agent)} is editing this`)}"></span>` : '';
+  const dot = lock ? `<span class="dot tint-ink-${lock.agent}" title="${escAttr(`${agentNameOf(lock.agent)} is editing this`)}"></span>` : '';
   const f = gitState.files?.find(x => x.path === n);
   const st = f && statusOf(f);
   const gitTag = st ? `<span class="gst ${st.cls}" title="${st.title}">${st.letter}</span>` : '';

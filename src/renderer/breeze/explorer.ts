@@ -48,7 +48,7 @@ function treeRow(e: DirEntry, p: string, depth: number, decor: ReturnType<typeof
   const open = e.dir && expanded.has(p);
   const err = (e.dir ? treeErrs.dirs : treeErrs.files).has(p) ? 'has-err' : '';
   const lock = locks[p];
-  const lockTag = lock ? `<span class="lock tint-${lock.phase}" title="${escAttr(`${agentNameOf(lock.agent)} is editing this`)}">${agentsDef[lock.phase].name}</span>` : '';
+  const lockTag = lock ? `<span class="lock tint-ink-${lock.agent}" title="${escAttr(`${agentNameOf(lock.agent)} is editing this`)}">${esc(agentNameOf(lock.agent))}</span>` : '';
   const g = e.dir ? (decor.dirs.has(p) && 'has-changes') || '' : decor.files.get(p) ?? '';
   const isIgnored = isIgnoredPath(p, decor.ignored);
   const gitTag = !e.dir && g && !lock ? `<span class="gst">${GIT_LETTER[g] ?? ''}</span>` : '';
@@ -843,7 +843,7 @@ function placeTypeHand(b: EditorBuffer, cw: number): void {
     hlBoxes.after(typeHand.el);
   }
   const hand = typeHand;
-  dressCrewHand(hand, locks[b.path]?.phase ?? 'assistant');
+  dressCrewHand(hand, locks[b.path]?.agent ?? '');
   const ls = lineStart(b.text, off);
   const x = visualCol(b.text.slice(ls, lineEnd(b.text, ls)), off - ls) * cw, y = rowOn(b, lineAt(b.text, off)) * LINE_H;
   hand.el.hidden = false;

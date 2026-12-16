@@ -59,7 +59,7 @@ class LivePane {
     this.path = path;
   }
 
-  private render(path: string, text: string, prev: string | undefined, writing: boolean, phase = 'assistant'): void {
+  private render(path: string, text: string, prev: string | undefined, writing: boolean, agent = ''): void {
     const switched = this.path !== path;
     this.path = path;
     this.root.classList.toggle('writing', writing);
@@ -84,7 +84,7 @@ class LivePane {
       at.className = 'box-live-at';
       at.innerHTML = '<span class="type-caret"></span>';
       this.hand ??= crewHand();
-      dressCrewHand(this.hand, phase);
+      dressCrewHand(this.hand, agent);
       this.hand.el.style.transform = 'translate(3px, 13px)';
       at.append(this.hand.el);
       end.append(at);
@@ -98,9 +98,9 @@ class LivePane {
   }
 
   // The agent's text for a file it is creating, as it writes it.
-  draft(path: string, text: string, phase?: string): void {
+  draft(path: string, text: string, agent?: string): void {
     if (baseName(path).startsWith('.env')) return;
-    this.render(path, text, undefined, true, phase);
+    this.render(path, text, undefined, true, agent);
     this.seen.set(path, text);
   }
 

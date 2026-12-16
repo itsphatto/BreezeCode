@@ -755,6 +755,17 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   --tint: #a78bfa;
 }
 
+/* The agent typing in a file: its tree tag and tab dot (the cursor's colours, teamswap.ts AGENT_INK). */
+.tint-ink-claude { --tint: #fb923c; }
+.tint-ink-codex { --tint: #22d3ee; }
+.tint-ink-gemini { --tint: #c084fc; }
+.tint-ink-antigravity { --tint: #f472b6; }
+.tint-ink-opencode { --tint: #34d399; }
+.tint-ink-copilot { --tint: #f87171; }
+.tint-ink-openrouter { --tint: #a3e635; }
+.tint-ink-deepseek, .tint-ink-dsh { --tint: #818cf8; }
+.tint-ink-local { --tint: #94a3b8; }
+
 .tint-openrouter {
   --tint: #94a3b8;
 }

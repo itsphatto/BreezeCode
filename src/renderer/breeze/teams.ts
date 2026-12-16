@@ -478,7 +478,7 @@ async function openAgentFile(path: string, created = false, written = false): Pr
 function onAgentDraft(r: Run, path: string, text: string): void {
   if (surfaceAway(r.surfaceName)) return;
   if (isBoardSurface(r.surfaceName)) {
-    boardLiveDraft(boxKeyOf(r.surfaceName), path, text, r.phase);
+    boardLiveDraft(boxKeyOf(r.surfaceName), path, text, r.agent);
     if (boardWatchFor(boxKeyOf(r.surfaceName))) boardWatchStart(boxKeyOf(r.surfaceName));
   }
   if (!typeAgentDraft(path, text)) return;
