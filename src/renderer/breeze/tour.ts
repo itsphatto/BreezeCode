@@ -1,13 +1,13 @@
 /* ================= Tutorial ================= */
 // Four blue bubbles, each pointing at one button: the Agent Board, the Agents side bar, the terminal and the way back
-// Home. "Show me" does what the button does and moves on; "Fuck off" (or Esc) ends it. Either way it shows once, the
+// Home. "Show me" does what the button does and moves on; "Dismiss" (or Esc) ends it. Either way it shows once, the
 // first time Home is up after setup; Help → Show Tutorial brings it back.
 // The Agent Board has its own round (BOARD_STOPS), once, the first time a chat is on it: its own key, so people who
 // finished the first round still see it.
 const TOUR_DONE_KEY = 'breeze.tourDone';
 const BOARD_TOUR_DONE_KEY = 'breeze.boardTourDone';
-// `alt`: pointed at while the target isn't on screen yet. No `show`: the button says "Next".
-interface TourStop { screen: 'home' | 'ide' | 'board'; target: string; alt?: string; title: string; lines: () => [string, string]; show?: () => unknown; }
+// No `show`: the button says "Next".
+interface TourStop { screen: 'home' | 'ide' | 'board'; target: string; title: string; lines: () => [string, string]; show?: () => unknown; }
 const tourWait = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
 // A panel is shown working, then put back as it was.
 async function tourToggle(cmd: string): Promise<void> {
@@ -49,25 +49,39 @@ async function tourPeek(sel: string, back: (el: HTMLElement) => void = el => el.
   back(el);
   await tourWait(500);
 }
-const boardStop = (target: string, title: string, first: string, second: string, show?: () => unknown, alt?: string): TourStop =>
-  ({ screen: 'board', target, alt, title, lines: () => [first, second], show });
+// New chat dragged onto the board as a person would: the chip goes across, a second agent opens beside the first, and
+// is closed again.
+async function tourDragNewChat(): Promise<void> {
+  const btn = tourTarget('#boardSideNew'), beside = tourTarget('.board-box.filled'), key = firstFreeKey();
+  if (!btn || !beside || !key) return;
+  const at = (el: Element) => { const r = el.getBoundingClientRect(); return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; };
+  showDragGhost(at(btn) as DragEvent, '<span class="nm">New chat</span>', true);
+  boardGrid.classList.add('dragging');
+  openDragSpot();
+  await tourWait(500);
+  const ghost = $('#breezeDragGhost'), spot = boardGrid.querySelector(`[data-box="${key}"]`);
+  ghost.style.transition = motionOff() ? '' : 'transform 1s ease';
+  if (spot) moveDragGhost(at(spot).clientX, at(spot).clientY);
+  await tourWait(1300);
+  ghost.style.transition = '';
+  boardDragging = false; // as a drop does: the open spot becomes the new box
+  endBoardDrag(); // so this only clears the chip and the highlights
+  dropNewChat(beside.dataset.box!, 'right');
+  await tourWait(2000);
+  await emptyBox(key);
+  await tourWait(500);
+}
+const boardStop = (target: string, title: string, first: string, second: string, show?: () => unknown): TourStop =>
+  ({ screen: 'board', target, title, lines: () => [first, second], show });
 const BOARD_STOPS: TourStop[] = [
-  boardStop('#boardSideNew', 'New chat', 'Starts a chat with your default agent.', 'Drag it onto a chat to run up to 8 side by side.'),
+  boardStop('#boardSideNew', 'New chat', 'Starts a fresh chat with your default agent.', 'It takes the place of the ones on the board.'),
+  boardStop('#boardSideNew', 'Run another agent', 'Drag New chat onto the board.', 'It opens beside this one, up to 8 at once.', tourDragNewChat),
   boardStop('#boardSideHide', 'Hide chats', 'Gives the board the whole window.', 'The arrow at the top brings the list back.'),
   boardStop('#boardSideSearchBtn', 'Search', 'Finds an earlier chat.', 'It searches the list below.',
     () => tourPeek('#boardSideSearchBtn', () => closeBoardSearch())),
   boardStop('#boardSideList', 'Your chats', 'Every chat, grouped by folder.', 'Click one to open it, or drag it onto the board.'),
-  boardStop('[data-ext-open="skills"]', 'Skills', 'Ready-made instructions your agents can use.', 'Type / in a prompt to pick one.',
-    () => tourPeek('[data-ext-open="skills"]', () => closeExtensions())),
-  boardStop('[data-ext-open="plugins"]', 'Plugins', 'Add more abilities to your agents.', 'Browse and manage them here.',
-    () => tourPeek('[data-ext-open="plugins"]', () => closeExtensions())),
-  boardStop('[data-ext-open="mcp"]', 'MCP', 'Connects agents to outside tools.', 'Add a server here.',
-    () => tourPeek('[data-ext-open="mcp"]', () => closeExtensions())),
   boardStop('#boardSideBrain', 'Second brain', 'What Breeze remembers about this folder.', 'Facts and decisions from earlier chats.',
     () => tourPeek('#boardSideBrain')),
-  boardStop('.board-box-head', 'Chat bar', 'Double-click it to make this chat fill the board.', 'Double-click again to go back.'),
-  boardStop('.board-box-code', 'Live code', 'Shows the file the agent is editing.', 'The button appears once it edits one.', undefined, '.board-box-head'),
-  boardStop('.board-owns', 'File owners', 'Each chat owns the files it edits.', 'For a change in another chat’s file, it asks that agent.', undefined, '.board-box-head'),
   boardStop('.board-box-term', 'Terminal', 'A terminal for this chat.', 'It opens beside the conversation.',
     () => tourPeek('.board-box-term')),
   boardStop('.board-box-preview', 'Browser', 'See your page beside the chat.', 'Agents can use it too, and you can draw on it.',
@@ -122,7 +136,7 @@ async function tourStop(stops: TourStop[], i: number): Promise<void> {
     }
   }
   await tourWait(700); // the screen's morph
-  const target = tourTarget(stop.target) ?? (stop.alt ? tourTarget(stop.alt) : undefined);
+  const target = tourTarget(stop.target);
   if (!target) return tourStop(stops, i + 1);
 
   // A modal dialog: the page under it takes no clicks, the keyboard stays in the bubble, and Esc cancels.
@@ -132,7 +146,7 @@ async function tourStop(stops: TourStop[], i: number): Promise<void> {
   box.innerHTML = `<div class="tour-ring"></div>
     <div class="tour-bubble" role="document">
       <h3>${esc(stop.title)}</h3><p>${esc(first)}</p><p>${esc(second)}</p>
-      <div class="tour-btns"><button type="button" data-tour="end">Fuck off</button><button type="button" data-tour="show" autofocus>${stop.show ? 'Show me' : 'Next'}</button></div>
+      <div class="tour-btns"><button type="button" data-tour="end">Dismiss</button><button type="button" data-tour="show" autofocus>${stop.show ? 'Show me' : 'Next'}</button></div>
     </div>`;
   box.setAttribute('aria-label', stop.title);
   document.body.append(box);
