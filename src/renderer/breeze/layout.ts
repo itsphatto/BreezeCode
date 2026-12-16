@@ -75,7 +75,7 @@ function markWinResizing(): void {
   winResizeTimer = setTimeout(() => document.documentElement.classList.remove('win-resizing'), 500);
 }
 window.addEventListener('resize', markWinResizing);
-window.addEventListener('resize', applyLayout);
+window.addEventListener('resize', () => applyLayout(false)); // false: the event was passed as `save`, so each resize frame wrote the unchanged layout to storage
 // Dragging below a threshold collapses the panel; dragging back out reopens it.
 const SASH_DRAG: Record<SashKind, (start: Layout, dx: number, dy: number) => void> = {
   side: (start, dx) => { const w = start.side + dx; layout.sideOpen = w >= 120; if (layout.sideOpen) layout.side = clamp(w, 170, 640); },
