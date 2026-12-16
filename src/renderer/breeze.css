@@ -22131,6 +22131,10 @@ html::view-transition-new(scm-side) {
 
 .bb-tools.hidden { display: none; }
 
+.bb-color-dot, .bb-size-dot { display: block; border-radius: 50%; background: var(--bb-ink, #ff4d6d); }
+.bb-color-dot { width: 14px; height: 14px; box-shadow: 0 0 0 1.5px var(--line); }
+.bb-size-dot { width: var(--bb-size, 3px); height: var(--bb-size, 3px); background: currentColor; }
+
 /* The agent's pointer, so the user sees what it is about to click. */
 .bb-cursor {
   position: absolute;

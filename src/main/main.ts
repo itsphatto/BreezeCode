@@ -4919,6 +4919,18 @@ async function browserCall(runId: number, name: string, args: Loose, signal: Abo
   const x = Math.round(Number(args.x) * st.rect.w / pic.w), y = Math.round(Number(args.y) * st.rect.h / pic.h);
   const point = Number.isFinite(x) && Number.isFinite(y);
   if (point) await inBrowser(`window.breezeAgentBrowser.cursor(${x}, ${y}, ${name === 'browser_click'}, ${JSON.stringify(who)})`);
+  if (name === 'browser_draw') {
+    const fx = st.rect.w / pic.w, fy = st.rect.h / pic.h;
+    const strokes = (Array.isArray(args.strokes) ? args.strokes : []).slice(0, 20).map((st: unknown) =>
+      (Array.isArray(st) ? st : []).slice(0, 200).map((q: Loose) => [Math.round(Number(q?.x) * fx), Math.round(Number(q?.y) * fy)] as [number, number])
+        .filter(q => Number.isFinite(q[0]) && Number.isFinite(q[1]))).filter((pts: unknown[]) => pts.length);
+    const color = typeof args.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(args.color) ? args.color : undefined;
+    if (!strokes.length && args.clear !== true) throw new Error('Give strokes, or clear.');
+    const first = strokes[0]?.[0];
+    if (first) { await inBrowser(`window.breezeAgentBrowser.cursor(${first[0]}, ${first[1]}, false, ${JSON.stringify(who)})`); await wait(450); }
+    await inBrowser(`window.breezeAgentBrowser.draw(${JSON.stringify(strokes)}, ${JSON.stringify(color)}, ${args.clear === true})`);
+    return { text: `Drew ${strokes.length} stroke${strokes.length === 1 ? '' : 's'}. Take a browser_screenshot to check it.` };
+  }
   if (name === 'browser_click') {
     if (!point) throw new Error('x and y are needed.');
     await wait(450); // the pointer glides there first
