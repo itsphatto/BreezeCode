@@ -29,8 +29,6 @@ const TOUR_STOPS: TourStop[] = [
     () => tourPeek('#chatHistory', () => closeMenu())),
   appStop('ide', '#agents .cmp-plus', 'More for your prompt', 'Attach files, mention an agent or use a skill.', 'It can also improve what you wrote.',
     () => tourPeek('#agents .cmp-plus', () => closeMenu())),
-  appStop('ide', '#panelTabPorts', 'Ports', 'Forward a port from a remote computer.', 'It sits next to the terminal.'),
-  appStop('ide', '#sbRemote', 'Remote', 'Work on another computer', 'over SSH.'),
   appStop('ide', '#sbCollab', 'Share', 'Invite others into this folder.', 'You edit together, live.'),
   appStop('ide', '#liveShare', 'Live Share', 'Hosts index.html on this computer', 'and opens it in your browser.'),
   appStop('ide', '#sbPos', 'Go to line', 'Click the line number', 'to jump anywhere in the file.'),
