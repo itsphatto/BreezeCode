@@ -1,43 +1,36 @@
 /* ================= Tutorial ================= */
-// Four blue bubbles, each pointing at one button: the Agent Board, the Agents side bar, the terminal and the way back
-// Home. "Show me" does what the button does and moves on; "Dismiss" (or Esc) ends it. Either way it shows once, the
-// first time Home is up after setup; Help → Show Tutorial brings it back.
+// Blue bubbles, each pointing at one button that isn't common sense: a few on Home, then the small ones round the
+// editor. "Show me" does what the button does, puts it back and moves on; "Dismiss" (or Esc) ends it. Either way it shows
+// once, the first time Home is up; Help → Show Tutorial brings it back.
 // The Agent Board has its own round (BOARD_STOPS), once, the first time a chat is on it: its own key, so people who
 // finished the first round still see it.
-const TOUR_DONE_KEY = 'breeze.tourDone';
+const TOUR_DONE_KEY = 'breeze.tourDone2';
 const BOARD_TOUR_DONE_KEY = 'breeze.boardTourDone';
 // No `show`: the button says "Next".
 interface TourStop { screen: 'home' | 'ide' | 'board'; target: string; title: string; lines: () => [string, string]; show?: () => unknown; }
 const tourWait = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
-// A panel is shown working, then put back as it was.
-async function tourToggle(cmd: string): Promise<void> {
-  run(cmd);
-  await tourWait(1200);
-  run(cmd);
-  await tourWait(500);
-}
-const tourKey = (cmd: string) => keyOf(cmd) ? `Shortcut: ${keyOf(cmd)}` : 'Also in the View menu.';
+// Not every button is on screen (no file open, no page running): its stop is skipped.
+const appStop = (screen: 'home' | 'ide', target: string, title: string, first: string, second: string, show?: () => unknown): TourStop =>
+  ({ screen, target, title, lines: () => [first, second], show });
 const TOUR_STOPS: TourStop[] = [
-  {
-    screen: 'home', target: '#homeBoard', title: 'Agent Board',
-    lines: () => ['Run several agents side by side.', 'Each one gets its own chat.'],
-    show: async () => { openBoard(); await tourWait(2500); },
-  },
-  {
-    screen: 'ide', target: '#tglAgents', title: 'Agents side bar',
-    lines: () => ['Opens and closes the agent chat beside your code.', tourKey('view.toggleAgents')],
-    show: () => tourToggle('view.toggleAgents'),
-  },
-  {
-    screen: 'ide', target: '#tglTerm', title: 'Terminal',
-    lines: () => ['Run commands under the editor.', tourKey('term.toggle')],
-    show: () => tourToggle('term.toggle'),
-  },
-  {
-    screen: 'ide', target: '#logoHome', title: 'Back to Home',
-    lines: () => ['The logo takes you back to Home.', 'Your recent folders are there.'],
-    show: () => goHome(),
-  },
+  appStop('home', '[data-home-view="agent"]', 'Agent usage', 'Tokens and limits for each agent.', 'Day by day, too.',
+    () => tourPeek('[data-home-view="agent"]', () => $('[data-home-view="session"]').click())),
+  appStop('home', '#homeBoard', 'Agent Board', 'Run several agents side by side.', 'Each one gets its own chat.',
+    async () => { openBoard(); await tourWait(2500); }),
+  appStop('ide', '#cmdLabel', 'Search and commands', 'Finds files by name.', 'It runs any command too.'),
+  appStop('ide', '.act-btn[data-view="git"]', 'Checkpoints', 'See what changed.', 'Commit it from the same page.',
+    () => tourPeek('.act-btn[data-view="git"]')),
+  appStop('ide', '.tab-split', 'Split editor', 'Puts a second file beside this one.', 'Click again to close it.',
+    () => tourPeek('.tab-split')),
+  appStop('ide', '#previewInspect', 'Inspect', 'Hover over your page', 'to see what each part is.'),
+  appStop('ide', '#agents .cmp-plus', 'More for your prompt', 'Attach files, mention an agent or use a skill.', 'It can also improve what you wrote.',
+    () => tourPeek('#agents .cmp-plus', () => closeMenu())),
+  appStop('ide', '#panelTabPorts', 'Ports', 'Forward a port from a remote computer.', 'It sits next to the terminal.'),
+  appStop('ide', '#sbRemote', 'Remote', 'Work on another computer', 'over SSH.'),
+  appStop('ide', '#sbCollab', 'Share', 'Invite others into this folder.', 'You edit together, live.'),
+  appStop('ide', '#liveShare', 'Live Share', 'Hosts index.html on this computer', 'and opens it in your browser.'),
+  appStop('ide', '#sbPos', 'Go to line', 'Click the line number', 'to jump anywhere in the file.'),
+  appStop('ide', '#logoHome', 'Back to Home', 'The logo takes you back to Home.', 'Your recent folders are there.', () => goHome()),
 ];
 
 // Clicks the button, lets it be seen, puts things back. A panel already open is left alone.
