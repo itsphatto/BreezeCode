@@ -16,7 +16,7 @@ interface GhPull {
 }
 interface GhFile { filename: string; previous_filename?: string; status: string; additions?: number; deletions?: number; patch?: string }
 interface GhCommit { sha: string; commit?: { message?: string; author?: { name?: string; date?: string } }; author?: GhUser | null }
-interface GhComment { id: number; user?: GhUser; body?: string; created_at?: string; html_url?: string }
+interface GhComment { id: number; user?: GhUser; body?: string; created_at?: string; html_url?: string; author_association?: string }
 interface GhResponse { ok: boolean; status: number; headers?: { get?(name: string): string | null }; json(): Promise<any> }
 type GhFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<GhResponse>;
 export type Pull = ReturnType<typeof normalizePull>;
@@ -101,6 +101,10 @@ const normalizeComment = (c: GhComment) => ({
   url: c.html_url ?? '',
 });
 
+// GitHub's author_association for people who can push to the repository. A PR comment from anyone else (a stranger on a
+// public repo) must not start an unattended task.
+export const trustedCommenter = (association: unknown): boolean => ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(String(association));
+
 function githubClient({ token, fetch: f = fetch as unknown as GhFetch }: { token: string; fetch?: GhFetch }) {
   const request = async (method: string, path: string, body?: unknown): Promise<any> => {
     let res: GhResponse;
@@ -177,7 +181,7 @@ function githubClient({ token, fetch: f = fetch as unknown as GhFetch }: { token
         request('GET', `${rp(o, r)}/issues/comments?${q}`) as Promise<GhComment[]>,
         request('GET', `${rp(o, r)}/pulls/comments?${q}`) as Promise<GhComment[]>,
       ]);
-      return [...talk.filter(c => /\/pull\/\d+/.test(c.html_url ?? '')), ...review].map(normalizeComment);
+      return [...talk.filter(c => /\/pull\/\d+/.test(c.html_url ?? '')), ...review].map(c => ({ ...normalizeComment(c), association: c.author_association ?? '' }));
     },
     async addComment(o: string, r: string, n: number, body: unknown) {
       if (typeof body !== 'string' || !body.trim()) throw new Error('addComment needs a body');
