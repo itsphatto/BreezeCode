@@ -116,12 +116,12 @@ function detectTools(force = false): Promise<Detection> {
   // read as a flicker.
   if (!appState.detect) {
     $('#obToolPill').className = 'pill'; swapText($('#obToolPill'), 'Scanning');
-    $('#obToolList').innerHTML = '<div class="row text-3"><div class="spinner sm"></div>Checking this computer</div>';
+    $('#obToolList').innerHTML = $('#obAgentList').innerHTML = '<div class="row text-3"><div class="spinner sm"></div>Checking this computer</div>';
   }
   detecting = api.sys.detect(force).then(d => {
     const replacesSpinner = !!$('#obToolList').querySelector('.spinner');
     const moving = replacesSpinner && step === STEP.tools && !motionOff() && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const card = $('.ob-tools'), before = moving ? card.getBoundingClientRect().height : 0;
+    const cards = $$('.ob-tools'), before = moving ? cards.map(c => c.getBoundingClientRect().height) : [];
     const prev = appState.detect;
     appState.detect = d;
     if (prev) announceAgentChanges(prev, d);
@@ -130,16 +130,18 @@ function detectTools(force = false): Promise<Detection> {
     // Settings opened before this scan finished shows the list saved from last time: redraw it with this one.
     if (JSON.stringify(prev) !== JSON.stringify(d) && (settingsTab === 'agents' || settingsTab === 'help') && settingsRoot()) refreshSettings();
     if (moving) {
-      // The card grows to the list rather than jumping to it (the step is centred, so a jump moved everything at once),
-      // and the rows rise in, all within the step's own motion.
-      const after = card.getBoundingClientRect().height;
-      if (Math.abs(after - before) > 1) card.animate([{ height: `${before}px` }, { height: `${after}px` }], { duration: 480, easing: OB_RISE });
-      $$('#obToolList > *').forEach((row, i) => riseIn(row, Math.min(i * 22, 260)));
+      // The cards grow to their lists rather than jumping to them (the step is centred, so a jump moved everything at
+      // once), and the rows rise in, all within the step's own motion.
+      cards.forEach((card, i) => {
+        const after = card.getBoundingClientRect().height;
+        if (Math.abs(after - before[i]) > 1) card.animate([{ height: `${before[i]}px` }, { height: `${after}px` }], { duration: 480, easing: OB_RISE });
+      });
+      ['#obToolList > *', '#obAgentList > *'].forEach(rows => $$(rows).forEach((row, i) => riseIn(row, Math.min(i * 22, 260))));
     }
     return d;
   }).catch((e: unknown) => {
     $('#obToolPill').className = 'pill warn'; swapText($('#obToolPill'), 'Scan failed');
-    $('#obToolList').textContent = errMsg(e);
+    $('#obToolList').textContent = $('#obAgentList').textContent = errMsg(e);
     throw e;
   }).finally(() => { detecting = null; });
   return detecting;
@@ -402,7 +404,7 @@ function obToolRowHtml(t: DetectedTool): string {
 // button is shot where it shows, so the redraw can grow it into the Ready pill (morphPieces, the steps' own morph)
 // instead of swapping one for the other. Only on the tools step, and only for buttons in the list's visible part: a
 // ghost from a row scrolled out of sight would float over the card.
-function obInstalledShots(list: HTMLElement, byId: Map<string, DetectedTool>): Map<string, ButtonShot> {
+function obInstalledShots(list: HTMLElement, byId: Map<string, { found: boolean }>): Map<string, ButtonShot> {
   const shots = new Map<string, ButtonShot>();
   if (step !== STEP.tools || motionOff() || reducedMotion()) return shots;
   const box = list.getBoundingClientRect();
@@ -441,10 +443,35 @@ function renderObTools(d: Detection): void {
   $('#obToolPill').className = missing ? 'pill warn' : 'pill ok';
   swapText($('#obToolPill'), missing ? `${missing} to install` : 'All set');
 }
+// The Tools step's other card: the coding agents, each missing one with its one-click install, and which is the default.
+// API agents show once connected; their keys are added in Settings → Agents.
+function renderObAgents(d: Detection): void {
+  const agents = d.agents.filter(a => a.found || !a.api);
+  const html = agents.map(a => {
+    if (!a.found) return obToolRowHtml({ id: a.id, name: a.name, found: false, version: null, cmd: a.install, url: a.url });
+    const side = a.id === appState.agent
+      ? '<span class="pill blue" tabindex="-1">Default</span>'
+      : `<button class="btn btn-sm" data-default="${escAttr(a.id)}" aria-label="${escAttr(`Set ${a.name} as the default agent`)}">Set default</button>`;
+    return `<div class="ob-tool" data-tool="${escAttr(a.id)}"><span class="ob-tool-dot" aria-hidden="true"></span><span><span class="ob-tool-name">${esc(a.name)}</span><span class="ob-tool-sub">${esc(versionLabel(a.version) || 'Installed')}</span></span>${side}</div>`;
+  }).join('');
+  const list = $('#obAgentList');
+  const shots = obInstalledShots(list, new Map(agents.map(a => [a.id, a])));
+  list.innerHTML = `<div class="ob-tool-group">Pick your default <small>most installs need Node.js; API keys go in Settings → Agents</small></div>${html}`;
+  bindToolButtons(list);
+  $$('[data-default]', list).forEach(b => b.onclick = () => {
+    const agent = agents.find(a => a.id === b.dataset.default);
+    if (!agent) return;
+    makeDefaultAgent(agent);
+    renderObAgents(d);
+    $(`.ob-tool[data-tool="${CSS.escape(agent.id)}"] .pill`, list).focus();
+  });
+  morphInstalled(list, shots);
+}
 function renderDetection(): void {
   const d = appState.detect;
   if (!d) return;
   renderObTools(d);
+  renderObAgents(d);
 
   renderToolStatus();
   renderAgentBar();

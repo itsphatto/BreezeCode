@@ -1830,6 +1830,21 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   text-align: left;
 }
 
+/* Build tools and agents side by side, each list scrolling inside its own card (the window is at least 900 wide). */
+.ob-step.setup.prefs .ob-tools-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  min-height: 0;
+  margin-bottom: 16px;
+}
+
+.prefs .ob-tools-grid .ob-tools {
+  width: auto;
+  margin-bottom: 0;
+}
+
 /* The card's glass blur sits on a layer behind its rows, not on the card (see the layer below). */
 .onboard .ob-tools.ob-tools {
   position: relative;
