@@ -49,11 +49,11 @@ async function tourPeek(sel: string, back: (el: HTMLElement) => void = el => el.
   back(el);
   await tourWait(500);
 }
-// New chat dragged onto the board as a person would: the chip goes across, a second agent opens beside the first, and
+// New chat dragged onto the board as a person would: the chip goes across, a second agent opens in the open spot, and
 // is closed again.
 async function tourDragNewChat(): Promise<void> {
-  const btn = tourTarget('#boardSideNew'), beside = tourTarget('.board-box.filled'), key = firstFreeKey();
-  if (!btn || !beside || !key) return;
+  const btn = tourTarget('#boardSideNew'), key = firstFreeKey();
+  if (!btn || !key) return;
   const at = (el: Element) => { const r = el.getBoundingClientRect(); return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; };
   showDragGhost(at(btn) as DragEvent, '<span class="nm">New chat</span>', true);
   boardGrid.classList.add('dragging');
@@ -66,7 +66,7 @@ async function tourDragNewChat(): Promise<void> {
   ghost.style.transition = '';
   boardDragging = false; // as a drop does: the open spot becomes the new box
   endBoardDrag(); // so this only clears the chip and the highlights
-  dropNewChat(beside.dataset.box!, 'right');
+  dropNewChat(key, null); // on the open spot, where the chip is
   await tourWait(2000);
   await emptyBox(key);
   await tourWait(500);
