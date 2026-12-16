@@ -84,6 +84,8 @@ function openBoard(): void {
   for (const b of boardBoxes.values()) b.scrollPending = true;
   requestAnimationFrame(scrollRestoredChats);
   background(api.board.open().then(o => afterScreenSwap(() => refreshOwners(o))));
+  // The board's own tutorial, once (tour.ts). Late enough for a chat added right after (returnToBoard).
+  setTimeout(() => { if (typeof maybeStartBoardTour === 'function') maybeStartBoardTour(); }, 1200);
 }
 // Back from Home to a project that was left on its board: the chats it had open come back (loadBoard); with none open,
 // a new chat starts with the default agent.

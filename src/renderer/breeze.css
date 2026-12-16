@@ -23863,6 +23863,12 @@ dialog.tour::backdrop {
   transform: rotate(-45deg);
 }
 
+.tour-bubble[data-side="bottom"]::before {
+  bottom: -10px;
+  left: calc(var(--tail) - 10px);
+  transform: rotate(225deg);
+}
+
 .tour-bubble h3 {
   margin: 0 0 8px;
   font: 700 19px/1.25 var(--font-display);
