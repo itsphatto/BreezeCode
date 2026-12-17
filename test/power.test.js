@@ -1,7 +1,7 @@
 // The power saver's decision (src/main/power.ts): pure, with Electron's powerMonitor passed in.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { PowerService, resolvePower, isLowEnd, isWeakGpu, asPowerMode, LOW_END_MEM } = require('../src/main/power.js');
+const { PowerService, resolvePower, isLowEnd, asPowerMode, LOW_END_MEM } = require('../src/main/power.js');
 
 const GB = 1024 ** 3;
 // A stand-in for powerMonitor: flips between battery and mains on demand.
@@ -97,21 +97,4 @@ test('a monitor that throws reads as mains', () => {
   const p = new PowerService({ ...strong });
   p.watch({ isOnBatteryPower() { throw new Error('no battery API'); }, on() { /* never fires */ } });
   assert.equal(p.state().saver, false);
-});
-
-test('integrated and software GPUs are weak, discrete cards are not', () => {
-  for (const g of ['Intel(R) UHD Graphics 620', 'Intel(R) Iris(R) Xe Graphics', 'AMD Radeon(TM) Graphics', 'AMD Radeon(TM) Vega 8 Graphics', 'AMD Radeon 780M Graphics', 'Microsoft Basic Render Driver', 'llvmpipe (LLVM 15.0.7, 256 bits)'])
-    assert.equal(isWeakGpu(g), true, g);
-  for (const g of ['NVIDIA GeForce RTX 4060', 'Intel(R) Arc(TM) A770 Graphics', 'AMD Radeon RX 6600', 'AMD Radeon Pro W6600', ''])
-    assert.equal(isWeakGpu(g), false, g);
-});
-
-test('a weak GPU turns Auto on while plugged in, a strong one leaves it off', () => {
-  const p = new PowerService({ mode: 'auto', ...strong }), seen = [];
-  p.onChange(s => seen.push(s.reason));
-  p.watch(source(false));
-  p.setGpu('NVIDIA GeForce RTX 4060');
-  assert.equal(p.state().saver, false);
-  p.setGpu('Intel(R) UHD Graphics 620');
-  assert.deepEqual(seen, ['lowend']);
 });

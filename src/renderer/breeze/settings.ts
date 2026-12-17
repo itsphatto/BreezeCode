@@ -1853,7 +1853,7 @@ function refreshSettings(): void {
 // Settings → General → Performance: what the power saver does, and whether it is on right now and why.
 function powerNote(): string {
   const now = powerInfo.reason === 'battery' ? 'On now: running on battery.'
-    : powerInfo.reason === 'lowend' ? 'On now: this machine is light on cores, memory or graphics.'
+    : powerInfo.reason === 'lowend' ? 'On now: this machine is light on cores or memory.'
     : powerInfo.reason === 'forced' ? 'On now.'
     : 'Off now.';
   return `Power saver drops looping motion and idle work. Auto turns it on while on battery or on a slower machine. ${now}`;

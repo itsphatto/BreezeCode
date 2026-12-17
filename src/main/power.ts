@@ -27,15 +27,6 @@ export function isLowEnd(cpus: number, totalMem: number): boolean {
   return cpus <= LOW_END_CPUS || totalMem <= LOW_END_MEM;
 }
 
-// The GPU Chromium draws with is integrated or software: Intel (not Arc), an AMD APU's "Radeon(TM) Graphics" (not
-// RX/Pro cards), or a software renderer. Such a laptop lags with the full effects even plugged in, whatever its cores.
-// shortcut: matched by name, so NVIDIA MX and old discrete cards count as strong; add them if they show up lagging.
-export function isWeakGpu(name: string): boolean {
-  if (/Basic Render|SwiftShader|llvmpipe|softpipe/i.test(name)) return true;
-  if (/\bIntel\b/i.test(name)) return !/\bArc\b/i.test(name);
-  return /\bRadeon\b/i.test(name) && !/\b(RX|Pro|R9|R7|HD)\b/i.test(name);
-}
-
 export function resolvePower(mode: PowerMode, onBattery: boolean, lowEnd: boolean): PowerState {
   const reason: PowerReason = mode === 'on' ? 'forced'
     : mode === 'off' ? null
@@ -48,7 +39,7 @@ export function resolvePower(mode: PowerMode, onBattery: boolean, lowEnd: boolea
 export class PowerService {
   private mode: PowerMode;
   private onBattery = false;
-  private lowEnd: boolean;
+  private readonly lowEnd: boolean;
   private readonly listeners = new Set<(s: PowerState) => void>();
   private last: PowerState;
 
@@ -68,13 +59,6 @@ export class PowerService {
     this.onBattery = read(false);
     source.on('on-battery', () => { this.onBattery = true; this.emit(); });
     source.on('on-ac', () => { this.onBattery = false; this.emit(); });
-    this.emit();
-  }
-
-  // The GPU's name arrives once the app is ready (app.getGPUInfo); a weak one makes the machine low-end too.
-  setGpu(name: string): void {
-    if (!isWeakGpu(name) || this.lowEnd) return;
-    this.lowEnd = true;
     this.emit();
   }
 
