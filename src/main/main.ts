@@ -692,6 +692,7 @@ async function startApp() {
   if (isWin) app.setAppUserModelId(app.isPackaged ? 'com.breeze.ide' : process.execPath);
   power.watch(powerMonitor); // on-battery / on-ac reach the page live
   applyPower(power.state());
+  void gpuName(10000).then(name => power.setGpu(name)); // an integrated GPU keeps the saver on while charging too
   allowHangStacks();
   createWindow();
   try { await getTools(); } catch (e) { logError('toolchains')(e); }
@@ -1763,6 +1764,14 @@ handle('dictate:transcribe', (_e, wav: unknown) => {
 });
 handleTerm('tw:new', () => openTermWindow());
 handleTerm('tw:info', async st => ({ cwd: st.cwd, platform: process.platform, user: `${os.userInfo().username}@${os.hostname()}`, sys: await termSysInfo() }));
+// The name of the GPU Chromium draws with ("Intel(R) UHD Graphics 620"), or '' when the system gives none in time.
+async function gpuName(waitMs: number): Promise<string> {
+  try {
+    const info = await Promise.race([app.getGPUInfo('complete'), new Promise(done => setTimeout(() => done(null), waitMs))]) as { gpuDevice?: { deviceString?: string; active?: boolean }[] } | null;
+    const devs = (info?.gpuDevice ?? []).filter(g => g.deviceString);
+    return (devs.find(g => g.active) ?? devs[0])?.deviceString ?? '';
+  } catch { return ''; } // no GPU details on this system
+}
 // The facts the terminal window's welcome banner lists beside the logo (termwin.ts), like neofetch.
 async function termSysInfo(): Promise<[string, string][]> {
   const fmtUptime = (s: number) => {
@@ -1773,12 +1782,7 @@ async function termSysInfo(): Promise<[string, string][]> {
   const cpus = os.cpus();
   const cpu = cpus.length ? `${cpus[0].model.trim().replace(/\s+/g, ' ')} (${cpus.length})` : '';
   const shellName = process.platform === 'win32' ? 'PowerShell' : '/bin/sh';
-  let gpu = '';
-  try {
-    const info = await Promise.race([app.getGPUInfo('complete'), new Promise(done => setTimeout(() => done(null), 1500))]) as { gpuDevice?: { deviceString?: string; active?: boolean }[] } | null;
-    const devs = (info?.gpuDevice ?? []).filter(g => g.deviceString);
-    gpu = (devs.find(g => g.active) ?? devs[0])?.deviceString ?? '';
-  } catch { /* no GPU details on this system */ }
+  const gpu = await gpuName(1500);
   const { width, height } = screen.getPrimaryDisplay().size;
   // On Linux os.version() is the kernel's build string ("#1 SMP PREEMPT_DYNAMIC …"); the distro names itself in os-release.
   let osName = os.version();
