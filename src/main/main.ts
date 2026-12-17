@@ -3239,17 +3239,19 @@ async function lastLogLineAsync(file: string, test: (line: string) => boolean): 
   } finally { await fh.close(); }
 }
 // The newest Codex session log (sessions/YYYY/MM/DD/rollout-*.jsonl) holds the latest rate_limits it was sent.
-function codexLimits() {
+// Async, each file stat'ed once: the sort used to stat both files on every comparison, blocking the main process.
+async function codexLimits() {
   try {
     let dir = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions');
     for (let depth = 0; depth < 3; depth++) {
-      const sub = fs.readdirSync(dir).filter(n => /^\d+$/.test(n)).sort().pop();
+      const sub = (await fsp.readdir(dir)).filter(n => /^\d+$/.test(n)).sort().pop();
       if (!sub) return [];
       dir = path.join(dir, sub);
     }
-    const file = fs.readdirSync(dir).filter(n => n.endsWith('.jsonl')).map(n => path.join(dir, n))
-      .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
-    const line = file && lastLogLine(file, l => l.includes('"rate_limits"'));
+    const logs = await Promise.all((await fsp.readdir(dir)).filter(n => n.endsWith('.jsonl'))
+      .map(async n => ({ file: path.join(dir, n), at: (await fsp.stat(path.join(dir, n))).mtimeMs })));
+    const file = logs.sort((a, b) => b.at - a.at)[0]?.file;
+    const line = file && await lastLogLineAsync(file, l => l.includes('"rate_limits"'));
     const r = line && JSON.parse(line).payload?.rate_limits;
     return [r?.primary, r?.secondary].filter(w => typeof w?.used_percent === 'number')
       .map(w => limitWindow(windowLabel(w.window_minutes), w.used_percent, w.resets_at));
@@ -3398,7 +3400,7 @@ async function agentUsage() {
   usage.claude = Math.max(usage.claude || 0, await claudeTokens());
   usage.codex = Math.max(usage.codex || 0, await codexTokens());
   const claude = (await claudeLiveLimits()) ?? claudeLimits();
-  const codex = (await codexLiveLimits()) ?? codexLimits();
+  const codex = (await codexLiveLimits()) ?? await codexLimits();
   return { usage, limits: { claude: await claudeUsedFable() ? claude : claude.filter(w => w.label !== FABLE_WEEK), codex }, notes: { claude: claudeLive.why, codex: codex.length ? null : codexLive.why } };
 }
 handle('agent:usage', () => (usageJob ??= agentUsage().finally(() => { usageJob = null; })));
