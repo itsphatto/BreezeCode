@@ -327,8 +327,8 @@ function initTooltip(): void {
     left = Math.max(6, Math.min(left, window.innerWidth - tipW - 6));
     top = Math.max(6, Math.min(top, window.innerHeight - tipH - 6));
 
-    tooltipEl.style.left = `${Math.round(left)}px`;
-    tooltipEl.style.top = `${Math.round(top)}px`;
+    // translate, not left/top: following the cursor then skips layout on every move (breeze.css pins it at 0,0).
+    tooltipEl.style.translate = `${Math.round(left)}px ${Math.round(top)}px`;
   };
 
   document.addEventListener('pointermove', (e) => {

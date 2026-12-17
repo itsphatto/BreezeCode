@@ -15534,6 +15534,8 @@ body.layout-animating #previewPane {
 /* Custom Tooltip UI (Alternate text) */
 .breeze-tooltip {
   position: fixed;
+  left: 0;
+  top: 0; /* ui.ts moves it with `translate` */
   z-index: 999999;
   pointer-events: none;
   background: rgba(29, 29, 31, 0.94);
