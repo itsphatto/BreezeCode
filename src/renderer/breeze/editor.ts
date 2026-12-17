@@ -777,8 +777,10 @@ const shownOf = (b: EditorBuffer, line: number) => longShown.get(b)?.get(line) ?
 const chipAt = (e: MouseEvent) => document.elementsFromPoint(e.clientX, e.clientY).find(el => el.matches('.show-more, .fold-chip')) as HTMLElement | undefined;
 for (const [area, bufOf] of [[$('#editor .code'), activeBuf], [$('.split-editor .code'), () => splitBuf()]] as const) {
   let hot: HTMLElement | undefined;
+  // Live lists: most files draw no chip, and then a mouse move skips the hit test of every element under the pointer.
+  const folds = area.getElementsByClassName('fold-chip'), mores = area.getElementsByClassName('show-more');
   area.addEventListener('mousemove', e => {
-    const chip = chipAt(e);
+    const chip = folds.length || mores.length ? chipAt(e) : undefined;
     if (chip === hot) return;
     hot?.classList.remove('hot');
     hot = chip;
