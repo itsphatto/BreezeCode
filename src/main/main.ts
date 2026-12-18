@@ -6282,7 +6282,8 @@ handle('git:log', async () => {
   ]);
   const key = `${root}\n${head}\n${refs}`;
   if (gitLogCache.value && gitLogCache.key === key && Date.now() - gitLogCache.at < GIT_LOG_FRESH_MS) return gitLogCache.value;
-  const value = await readGitLog(head);
+  // The stamp tells the renderer it got the same log again, so it keeps the graph it already drew.
+  const value = { ...(await readGitLog(head)), stamp: Date.now() };
   gitLogCache = { key, at: Date.now(), value };
   return value;
 });

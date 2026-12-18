@@ -2,7 +2,7 @@
 let gitState: GitStatus = { repo: false };
 // False from opening a folder until its first git status arrives; the panel shows placeholders meanwhile.
 let gitLoaded = false;
-let gitLog: { head: string | null; commits: GitCommit[] } = { head: null, commits: [] };
+let gitLog: { head: string | null; commits: GitCommit[]; stamp?: number } = { head: null, commits: [] };
 let gitBusy = false;
 let openCommit: string | null = null;
 const commitDetails = new Map<string, GitCommitDetail>();
@@ -18,7 +18,9 @@ async function refreshGit(): Promise<void> {
     // Both at once: the log is thrown away when there's no repository or no commit yet.
     const log = api.git.log().catch(() => null);
     gitState = await api.git.status();
-    gitLog = (gitState.repo && gitState.hasCommits ? await log : null) ?? { head: null, commits: [] };
+    const next = (gitState.repo && gitState.hasCommits ? await log : null) ?? { head: null, commits: [] };
+    // The same log again (main keeps it until a ref moves): keep the old object, so the drawn graph is reused.
+    if (!next.stamp || next.stamp !== gitLog.stamp) gitLog = next;
   } catch {
     gitState = { repo: false }; // git missing or not a repository: show the "initialize" panel
   }
@@ -410,6 +412,7 @@ function playScm(shot: ScmShot | null): void {
   }
 }
 
+let graphDrawnFor: typeof gitLog | null = null;
 function renderScm(): void {
   const el = $('#scm');
   if (!rootInfo) { el.innerHTML = restoringWorkspace ? skeletonRows(6) : '<p class="side-note">Open a folder to use source control.</p>'; return; }
@@ -426,6 +429,8 @@ function renderScm(): void {
   const syncBtn = sync ? `<button class="btn btn-sm commit-btn" data-act="git.sync">${sync}</button>` : '';
   const empty = files.length ? '' : gitState.incoming?.length ? '<p class="side-note">No local changes. The remote has files you haven’t pulled yet.</p>' : '<p class="side-note">No changes. Everything is saved in a checkpoint.</p>';
   const shot = shootScm();
+  // The graph is most of the panel; when its log hasn't changed, the drawn section is moved over instead of rebuilt.
+  const keptGraph = graphDrawnFor === gitLog ? el.querySelector<HTMLElement>(':scope > .scm-sec.graph') : null;
   el.innerHTML = `
     <div class="commit-box">
       <textarea class="input" id="scmMsg" rows="1" data-no-grow aria-label="Commit message" placeholder="Message (Ctrl+Enter to commit on ‘${escAttr(gitState.branch || 'main')}’)"></textarea>
@@ -439,10 +444,12 @@ function renderScm(): void {
     ${incomingSectionHtml()}
     ${empty}
     ${prSectionHtml()}
-    <div class="scm-sec graph ${scmCollapsed.has('graph') ? 'closed' : ''}" data-sec="graph">
+    ${keptGraph ? '<i id="scmGraphSlot"></i>' : `<div class="scm-sec graph ${scmCollapsed.has('graph') ? 'closed' : ''}" data-sec="graph">
       <div class="scm-head"><span class="chev"><svg width="10" height="10"><use href="#i-chev"/></svg></span><span class="title">Checkpoints</span><span class="count">${gitLog.commits.length}</span></div>
       <div class="scm-list">${renderGraphRows()}</div>
-    </div>`;
+    </div>`}`;
+  if (keptGraph) $('#scmGraphSlot', el).replaceWith(keptGraph);
+  graphDrawnFor = gitLog;
   watchMoreCommits();
   seenScm.clear();
   for (const f of staged) seenScm.add(f.path + true);
@@ -789,7 +796,7 @@ function graphGeometry(rows: GraphRow[]): { width: number; X: (i: number) => num
 }
 // The whole history is laid out once per log, but its rows are drawn a page at a time as the list scrolls toward the
 // end, so a long history opens as fast as a short one.
-const COMMIT_PAGE = 200;
+const COMMIT_PAGE = 60;
 let shownCommits = COMMIT_PAGE;
 let graphCache: { commits: GitCommit[]; rows: GraphRow[]; width: number; X: (i: number) => number } | null = null;
 function commitGraph(): NonNullable<typeof graphCache> {

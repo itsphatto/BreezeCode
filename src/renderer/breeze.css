@@ -8310,6 +8310,9 @@ textarea:not(:placeholder-shown) + .ph-rot {
   gap: 4px;
   height: 36px;
   min-height: 36px;
+  /* Rows out of view skip layout and paint: a long history stays cheap to show and scroll. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 36px;
   border-radius: 6px;
   cursor: pointer;
   outline: 1px solid transparent;
