@@ -464,6 +464,9 @@
         <button class="act-btn" data-view="git" title="Checkpoints (Ctrl+Shift+G)"><svg width="20" height="20">
             <use href="#i-git" />
           </svg><span class="badge"></span></button>
+        <button class="act-btn" data-view="people" title="People in session"><svg width="20" height="20">
+            <use href="#i-users" />
+          </svg></button>
         <!-- Not a side-bar view: opens the full-page debugger (debugview.ts) -->
         <button class="act-btn" id="debugBtn" data-debug-btn title="Debug (Ctrl+Shift+D)" aria-label="Debug"><svg data-i="bug" data-size="20"></svg></button>
         <!-- Not a side-bar view either: opens the full-page Agent board (board.ts) -->
@@ -506,6 +509,12 @@
         <!-- Git -->
         <!-- The Source Control page (#scmPage, in the centre) lives there; this stays so the view switch finds its panel -->
         <div data-panel="git" class="contents hidden"></div>
+        <!-- People: the collaborative session (collab.ts renderPeople) -->
+        <div data-panel="people" class="contents hidden">
+          <div class="side-head"><span>People in session</span><span class="head-actions"><button class="icon-btn"
+                data-act="view.toggleSide" title="Hide Side Bar"><svg data-i="chevronLeft" data-size="14"></svg></button></span></div>
+          <div class="side-body" id="peopleBody"></div>
+        </div>
         <div class="sash sash-v" data-sash="side"></div>
       </aside>
 

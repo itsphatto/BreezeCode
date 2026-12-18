@@ -23697,6 +23697,26 @@ body > .board-preview.full {
   flex: 1;
 }
 
+#peopleBody .collab-people {
+  margin: 4px 6px 8px;
+}
+
+#peopleBody .side-note,
+.people-actions {
+  margin: 0 6px 10px;
+}
+
+.collab-you {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--blue-soft);
+  font-size: 10px;
+  font-weight: 600;
+}
+
 .collab-dot {
   width: 8px;
   height: 8px;

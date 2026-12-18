@@ -314,7 +314,33 @@ function collabStatus(): void {
     : collab.mode === 'guest' ? (collab.role ? `${n || 1} in session` : 'Joining…') : 'Share';
   btn.classList.toggle('live', !!collab.mode);
   btn.title = collab.mode ? 'Collaborative session' : 'Share this folder with others';
+  renderPeople();
 }
+
+// The People side-bar view: who is in the session, and starting, joining or leaving one.
+function renderPeople(): void {
+  const el = document.getElementById('peopleBody');
+  if (!el) return;
+  const host = collab.mode === 'host';
+  if (!collab.mode) {
+    el.innerHTML = `<ul class="collab-people"><li class="collab-person"><span class="collab-you">YO</span><span class="collab-name">You</span><span class="collab-badge">Host</span></li></ul>
+      <p class="side-note">Press <b>Share</b> to invite someone.</p>
+      <div class="row gap-6 people-actions"><button class="btn btn-primary btn-sm" data-act="collab.share">Share</button><button class="btn btn-sm" data-act="collab.join">Join…</button></div>`;
+    return;
+  }
+  const note = host ? (collab.people.length > 1 ? '' : '<p class="side-note">No one has joined yet. Send them the invite link.</p>')
+    : collab.role ? '' : '<p class="side-note">Waiting for the host to let you in.</p>';
+  const actions = host
+    ? '<button class="btn btn-primary btn-sm" data-people="copy">Copy invite link</button><button class="btn btn-danger btn-sm" data-act="collab.end">End session</button>'
+    : '<button class="btn btn-danger btn-sm" data-act="collab.leave">Leave session</button>';
+  el.innerHTML = `<ul class="collab-people">${collabPeopleHtml()}</ul>${note}<div class="row gap-6 people-actions">${actions}</div>`;
+}
+document.getElementById('peopleBody')?.addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-kick], [data-people]');
+  if (!b) return;
+  if (b.dataset.kick) { void api.collab.kick(b.dataset.kick); b.disabled = true; } else collabCopyLink();
+});
+renderPeople();
 
 function collabPeopleHtml(): string {
   const host = collab.mode === 'host';
