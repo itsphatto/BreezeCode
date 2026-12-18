@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
 import { HostSession, GuestSession, type Role, type User } from './collabsession';
 import { RelayLink, clog } from './collabwire';
-import { listShared, sharedPath, type SharedEntry } from './collabshare';
+import { listShared, pathIn, sharedPath, type SharedEntry } from './collabshare';
 import { EditChannel, type TextEdit } from './collabdoc';
 
 export const INVITE_PREFIX = 'breeze://join/';
@@ -164,7 +164,7 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
     const list = await listShared(root, deps.ignoredDirs);
     const id = crypto.randomBytes(16).toString('hex');
     stopAll();
-    shared = new Set(list.map(e => e.path));
+    shared = new Set(list.filter(e => !e.dir).map(e => e.path));
     const real = async (rel: string) => { const abs = sharedPath(root, rel, shared); return abs ? insideRoot(root, abs) : null; };
     const h = new HostSession({
       link: new RelayLink(relaySocketUrl(url, id, 'host'), { t: 'hello', provider: s.provider, token: s.token }),
@@ -189,6 +189,18 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
         }
         await writeKeepingStyle(abs, text);
         diskSeen.set(rel, await mtimeOf(abs));
+      },
+      create: async (rel, dir) => {
+        const abs = pathIn(root, rel);
+        if (!abs) return;
+        // The nearest folder that exists must be the real one inside the root (not a link out of it).
+        const top = path.resolve(root);
+        let up = path.dirname(abs);
+        while (up !== top && await mtimeOf(up) == null) up = path.dirname(up);
+        if (up !== top && !await insideRoot(root, up)) return;
+        await fsp.mkdir(dir ? abs : path.dirname(abs), { recursive: true });
+        if (!dir) await fsp.writeFile(abs, '', { flag: 'wx' }); // never over an existing file
+        relist();
       },
     });
     host = h;
@@ -239,6 +251,21 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
   }));
   deps.handle('collab:close', (_e, rel) => { channels.delete(String(rel)); guest?.close(String(rel)); });
   deps.handle('collab:save', (_e, rel) => guest?.save(String(rel)));
+  deps.handle('collab:create', (_e, rel, dir) => guest?.create(String(rel), dir === true));
+  // The host's folder changed on disk: a new file shows up for guests (and a deleted one goes) a moment later.
+  function relist(): void {
+    if (!host) return;
+    clearTimeout(relistTimer);
+    relistTimer = setTimeout(async () => {
+      const h = host, root = hostRoot;
+      if (!h) return;
+      const list = await listShared(root, deps.ignoredDirs);
+      if (host !== h) return;
+      shared = new Set(list.filter(e => !e.dir).map(e => e.path));
+      const key = treeKey(list);
+      if (key !== lastTree) { lastTree = key; h.updateList(list); }
+    }, 500);
+  }
   // The page's edits, made after it had applied `seen` of this side's: shifted over the ones it hadn't seen yet.
   deps.handle('collab:edit', (_e, rel, edits, seen) => {
     const list = cleanEdits(edits);
@@ -257,20 +284,7 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
   });
 
   return {
-    // The host's folder changed on disk: a new file shows up for guests (and a deleted one goes) a moment later.
-    filesChanged() {
-      if (!host) return;
-      clearTimeout(relistTimer);
-      relistTimer = setTimeout(async () => {
-        const h = host, root = hostRoot;
-        if (!h) return;
-        const list = await listShared(root, deps.ignoredDirs);
-        if (host !== h) return;
-        shared = new Set(list.map(e => e.path));
-        const key = treeKey(list);
-        if (key !== lastTree) { lastTree = key; h.updateList(list); }
-      }, 500);
-    },
+    filesChanged: relist,
     // The page takes the invite with collab:pendingInvite: at start-up when it's ready, or when told here.
     invite(id: string) {
       pendingInvite = id;

@@ -41,8 +41,9 @@ function backToOnboarding(n: number): void {
 }
 const commands: Record<string, () => unknown> = {
   'app.home': goHome,
-  'file.newFile': () => newEntry(targetDir(), false),
-  'file.newFolder': () => newEntry(targetDir(), true),
+  // A let-in guest makes them in the host's folder (collab.ts).
+  'file.newFile': () => (collab.mode === 'guest' && collab.role ? collabCreate(false) : newEntry(targetDir(), false)),
+  'file.newFolder': () => (collab.mode === 'guest' && collab.role ? collabCreate(true) : newEntry(targetDir(), true)),
   'file.openFile': chooseFile,
   'file.openFolder': openFolderCmd,
   'file.openRecent': openRecentPicker,

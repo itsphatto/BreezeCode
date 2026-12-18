@@ -5,7 +5,8 @@
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 
-export interface SharedEntry { path: string; size: number; openable: boolean }
+// `dir`: an empty folder, listed so a folder a guest just made shows up before it has a file.
+export interface SharedEntry { path: string; size: number; openable: boolean; dir?: true }
 
 // A file's whole text must fit in one relay message (1 MiB), with room to grow while it's edited.
 export const MAX_SHARED_BYTES = 512 * 1024;
@@ -19,12 +20,13 @@ export function excluded(rel: string): boolean {
   return parts.some(p => p === '.git' || p === '.claude') || /^\.env(\..*)?$/i.test(parts[parts.length - 1]);
 }
 
-async function walk(root: string, ignoredDirs: ReadonlySet<string>): Promise<string[]> {
-  const out: string[] = [];
+async function walk(root: string, ignoredDirs: ReadonlySet<string>): Promise<{ files: string[]; empty: string[] }> {
+  const out: string[] = [], empty: string[] = [];
   const visit = async (rel: string) => {
     if (out.length >= MAX_SHARED_FILES) return;
     let entries;
     try { entries = await fsp.readdir(path.join(root, rel), { withFileTypes: true }); } catch { return; }
+    if (rel && !entries.length) empty.push(rel);
     for (const e of entries) {
       const p = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) { if (!ignoredDirs.has(e.name)) await visit(p); }
@@ -33,13 +35,13 @@ async function walk(root: string, ignoredDirs: ReadonlySet<string>): Promise<str
     }
   };
   await visit('');
-  return out;
+  return { files: out, empty };
 }
 
 /** The files to share: every file under `root`, skipping `ignoredDirs` (the Explorer's list). */
 export async function listShared(root: string, ignoredDirs: ReadonlySet<string> = new Set()): Promise<SharedEntry[]> {
-  const files = await walk(root, new Set([...ignoredDirs, '.git']));
-  const out: SharedEntry[] = [];
+  const { files, empty } = await walk(root, new Set([...ignoredDirs, '.git']));
+  const out: SharedEntry[] = empty.filter(d => !excluded(d)).map(d => ({ path: d, size: 0, openable: false, dir: true as const }));
   for (const rel of files) {
     if (out.length >= MAX_SHARED_FILES) break;
     if (excluded(rel)) continue;
@@ -56,10 +58,15 @@ export async function listShared(root: string, ignoredDirs: ReadonlySet<string> 
 
 /** The absolute path for a guest's `rel`, or null unless it is a listed, shared file inside `root`. */
 export function sharedPath(root: string, rel: unknown, list: ReadonlySet<string>): string | null {
+  return typeof rel === 'string' && list.has(rel.replace(/\\/g, '/')) ? pathIn(root, rel) : null;
+}
+
+/** The absolute path for a guest's `rel` inside `root` (it may not exist yet), or null for one outside it or excluded. */
+export function pathIn(root: string, rel: unknown): string | null {
   if (typeof rel !== 'string' || !rel || rel.includes('\0')) return null;
   const norm = rel.replace(/\\/g, '/');
   if (norm.startsWith('/') || /^[a-zA-Z]:/.test(norm) || norm.split('/').some(p => p === '..' || p === '.' || p === '')) return null;
-  if (excluded(norm) || !list.has(norm)) return null;
+  if (excluded(norm)) return null;
   const abs = path.resolve(root, norm);
   const back = path.relative(root, abs);
   if (!back || back.startsWith('..') || path.isAbsolute(back)) return null;

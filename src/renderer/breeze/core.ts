@@ -217,7 +217,7 @@ type CollabRole = 'edit' | 'read';
 interface CollabFail { error: string; code: string }
 interface CollabParticipant { peer: string; name: string; login: string; avatar: string; color: string; role: CollabRole | 'host' }
 interface CollabUser { provider: string; login: string; name: string; avatar: string }
-interface CollabEntry { path: string; size: number; openable: boolean }
+interface CollabEntry { path: string; size: number; openable: boolean; dir?: true }
 type CollabStatus = 'waiting' | 'joined' | 'denied' | 'kicked' | 'host-gone' | 'host-back' | 'ended' | 'failed';
 type CollabEvent =
   | { type: 'join-request'; peer: string; user: CollabUser }
@@ -311,6 +311,7 @@ interface BreezeApi {
     open(rel: string): Promise<CollabFail | { text: string }>;
     close(rel: string): Promise<void>;
     save(rel: string): Promise<void>;
+    create(rel: string, dir: boolean): Promise<void>;
     edit(rel: string, edits: readonly TextEdit[], seen: number): Promise<void>;
     cursor(rel: string | null, anchor: number, head: number): Promise<void>;
     state(): Promise<{ mode: 'host' | 'guest' | null; participants: CollabParticipant[] | null; shared: string[] | null }>;

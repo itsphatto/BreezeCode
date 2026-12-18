@@ -315,6 +315,7 @@ contextBridge.exposeInMainWorld('breeze', {
     open: (rel: unknown) => invoke('collab:open', rel),
     close: (rel: unknown) => invoke('collab:close', rel),
     save: (rel: unknown) => invoke('collab:save', rel),
+    create: (rel: unknown, dir: unknown) => invoke('collab:create', rel, dir),
     edit: (rel: unknown, edits: unknown, seen: unknown) => invoke('collab:edit', rel, edits, seen),
     cursor: (rel: unknown, anchor: unknown, head: unknown) => invoke('collab:cursor', rel, anchor, head),
     state: () => invoke('collab:state'),

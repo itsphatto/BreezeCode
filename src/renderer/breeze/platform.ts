@@ -762,7 +762,7 @@ A skill from the browser preview. In the app this shows the skill's SKILL.md.`; 
       async join() { return { error: 'Collaborative sessions need the desktop app', code: 'not-configured' }; },
       async leave() {},
       async open() { return { error: 'Collaborative sessions need the desktop app', code: 'not-configured' }; },
-      async close() {}, async save() {}, async edit() {}, async cursor() {},
+      async close() {}, async save() {}, async create() {}, async edit() {}, async cursor() {},
       async state() { return { mode: null, participants: null, shared: null }; },
       async pendingInvite() { return null; },
       async docText() { return null; },

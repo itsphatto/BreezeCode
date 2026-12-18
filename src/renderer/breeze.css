@@ -23697,24 +23697,177 @@ body > .board-preview.full {
   flex: 1;
 }
 
-#peopleBody .collab-people {
-  margin: 4px 6px 8px;
+/* People side-bar view (collab.ts renderPeople) */
+#peopleBody {
+  padding: 4px 12px 16px;
 }
 
-#peopleBody .side-note,
-.people-actions {
-  margin: 0 6px 10px;
+.ppl-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
 }
 
-.collab-you {
+.ppl-title {
+  font: 600 14px/1.3 var(--font-display);
+  letter-spacing: -.01em;
+  color: var(--text);
+}
+
+.ppl-lead {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.ppl-wide {
+  width: 100%;
+  justify-content: center;
+}
+
+.ppl-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 16px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.ppl-live {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent);
+}
+
+.ppl-status.waiting .ppl-live {
+  background: var(--text-3);
+  box-shadow: none;
+}
+
+.ppl-label {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+.ppl-list {
+  list-style: none;
+  margin: 0 -6px 16px;
+  padding: 0;
+}
+
+.ppl-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  transition: background-color .15s ease;
+}
+
+.ppl-row:hover {
+  background: var(--bg-3);
+}
+
+.ppl-av {
+  flex: none;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  background: var(--blue-soft);
-  font-size: 10px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--who) 24%, var(--bg-2));
+  box-shadow: 0 0 0 2px var(--bg-1), 0 0 0 3px var(--who);
+  font-size: 11px;
   font-weight: 600;
+  color: var(--text);
+}
+
+.ppl-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ppl-who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ppl-name,
+.ppl-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ppl-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.ppl-sub {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.ppl-role {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+/* Remove takes the role's place on hover, so every row's role lines up. */
+.ppl-kick {
+  display: none;
+  margin: -4px 0;
+}
+
+.ppl-row:hover .ppl-kick,
+.ppl-kick:focus-visible {
+  display: inline-flex;
+}
+
+.ppl-row:hover .ppl-kick + .ppl-role,
+.ppl-row:has(.ppl-kick:focus-visible) .ppl-role {
+  display: none;
+}
+
+.ppl-link {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 16px;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-2);
+}
+
+.ppl-url {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 12px var(--font-code);
+  color: var(--text-2);
+}
+
+.ppl-end {
+  color: var(--err-text);
 }
 
 .collab-dot {

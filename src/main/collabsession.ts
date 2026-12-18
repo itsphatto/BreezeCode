@@ -111,6 +111,8 @@ export interface HostOptions {
   /** The file's current text: the open buffer's, else the disk's. Null: it can't be shared. */
   readText: (rel: string) => Promise<string | null>;
   save: (rel: string, text: string) => Promise<void>;
+  /** An editing guest's new file (empty) or folder. */
+  create: (rel: string, dir: boolean) => Promise<void>;
 }
 
 /** Events: 'ready' (peer id), 'join-request' ({ peer, user }), 'participants' (Participant[]),
@@ -247,6 +249,8 @@ export class HostSession extends Side {
     else if (m.t === 'save' && guest.role === 'edit') {
       const d = this.docs.get(rel);
       if (d && d.subs.has(from)) this.opts.save(rel, d.shared.text).catch(() => { /* the host's save shows its own error */ });
+    } else if (m.t === 'create' && guest.role === 'edit') {
+      this.opts.create(rel, m.dir === true).catch(() => { /* already there, or not allowed: the list stays as it is */ });
     }
   }
 
@@ -416,6 +420,7 @@ export class GuestSession extends Side {
   }
 
   save(rel: string): void { if (this.role === 'edit') this.link.send({ t: 'save', rel }); }
+  create(rel: string, dir: boolean): void { if (this.role === 'edit') this.link.send({ t: 'create', rel, dir }); }
 
   leave(): void { if (!this.done) { this.done = true; this.cleanup(); } }
 

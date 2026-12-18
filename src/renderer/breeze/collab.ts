@@ -250,9 +250,26 @@ function collabReset(): void {
 
 /* ----- Guest: the host's files in the Explorer ----- */
 const collabExpanded = new Set<string>();
+const collabKids = () => collabTree(collab.entries.filter(e => !e.dir).map(e => e.path), collab.entries.filter(e => e.dir).map(e => e.path));
+
+// An editing guest's New File / New Folder makes it in the host's folder; a new file opens once the host's list has it.
+let collabOpenNext: string | null = null;
+async function collabCreate(dir: boolean): Promise<void> {
+  if (collab.role !== 'edit') { toast('You can only read in this session'); return; }
+  const here = active ? collabRelOf(active) : null;
+  const base = here && here.includes('/') ? here.slice(0, here.lastIndexOf('/') + 1) : '';
+  const name = await askName(dir ? 'New folder' : 'New file', base, 'Create');
+  const rel = name?.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  if (!rel) return;
+  if (collab.entries.some(e => e.path === rel || e.path.startsWith(rel + '/'))) { toast(`${rel} already exists`); return; }
+  const parts = rel.split('/');
+  for (let i = 1; i < parts.length + (dir ? 1 : 0); i++) collabExpanded.add(parts.slice(0, i).join('/'));
+  if (!dir) collabOpenNext = rel;
+  await api.collab.create(rel, dir);
+}
 collabTreeHook = el => {
   if (collab.mode !== 'guest' || !collab.role || !collab.entries.length) return false;
-  const kids = collabTree(collab.entries.map(e => e.path));
+  const kids = collabKids();
   const openable = new Map(collab.entries.map(e => [e.path, e.openable]));
   const activeRel = active ? collabRelOf(active) : null;
   const rows: string[] = [];
@@ -306,6 +323,7 @@ function collabTreeClick(rel: string, dir: boolean): void {
 
 /* ----- Status bar and panel ----- */
 function collabStatus(): void {
+  renderPeople();
   const btn = document.getElementById('sbCollab');
   if (!btn) return;
   const label = btn.querySelector('span')!;
@@ -314,26 +332,41 @@ function collabStatus(): void {
     : collab.mode === 'guest' ? (collab.role ? `${n || 1} in session` : 'Joining…') : 'Share';
   btn.classList.toggle('live', !!collab.mode);
   btn.title = collab.mode ? 'Collaborative session' : 'Share this folder with others';
-  renderPeople();
 }
 
 // The People side-bar view: who is in the session, and starting, joining or leaving one.
+const PEOPLE_ROLE = { host: 'Host', edit: 'Can edit', read: 'Read-only' } as const;
 function renderPeople(): void {
   const el = document.getElementById('peopleBody');
   if (!el) return;
-  const host = collab.mode === 'host';
   if (!collab.mode) {
-    el.innerHTML = `<ul class="collab-people"><li class="collab-person"><span class="collab-you">YO</span><span class="collab-name">You</span><span class="collab-badge">Host</span></li></ul>
-      <p class="side-note">Press <b>Share</b> to invite someone.</p>
-      <div class="row gap-6 people-actions"><button class="btn btn-primary btn-sm" data-act="collab.share">Share</button><button class="btn btn-sm" data-act="collab.join">Join…</button></div>`;
+    el.innerHTML = `<div class="ppl-empty">
+      <div class="ppl-title">Code together</div>
+      <p class="ppl-lead">Share this folder and send the link. You let each person in, as an editor or a reader.</p>
+      <button class="btn btn-primary ppl-wide" data-act="collab.share">Share this folder</button>
+      <button class="btn ppl-wide" data-act="collab.join">Join with a link</button>
+    </div>`;
     return;
   }
-  const note = host ? (collab.people.length > 1 ? '' : '<p class="side-note">No one has joined yet. Send them the invite link.</p>')
-    : collab.role ? '' : '<p class="side-note">Waiting for the host to let you in.</p>';
-  const actions = host
-    ? '<button class="btn btn-primary btn-sm" data-people="copy">Copy invite link</button><button class="btn btn-danger btn-sm" data-act="collab.end">End session</button>'
-    : '<button class="btn btn-danger btn-sm" data-act="collab.leave">Leave session</button>';
-  el.innerHTML = `<ul class="collab-people">${collabPeopleHtml()}</ul>${note}<div class="row gap-6 people-actions">${actions}</div>`;
+  const host = collab.mode === 'host';
+  const n = collab.people.length;
+  const status = !host && !collab.role ? 'Waiting for the host to let you in' : `Live · ${n === 1 ? 'just you' : `${n} people`}`;
+  const rows = collab.people.map(p => `<li class="ppl-row" data-who="${escAttr(p.color)}">
+      <span class="ppl-av">${p.avatar ? `<img src="${escAttr(p.avatar)}" alt="">` : esc(initialsOf(p.name || p.login))}</span>
+      <span class="ppl-who"><span class="ppl-name">${esc(p.name || p.login)}</span><span class="ppl-sub">@${esc(p.login)}</span></span>
+      ${host && p.role !== 'host' ? `<button class="icon-btn ppl-kick" data-kick="${escAttr(p.peer)}" title="Remove ${escAttr(p.name || p.login)}" aria-label="Remove ${escAttr(p.name || p.login)}">${svgIcon('x', 14)}</button>` : ''}
+      <span class="ppl-role">${PEOPLE_ROLE[p.role]}</span>
+    </li>`).join('');
+  const link = host && collab.httpsLink ? `<div class="ppl-label">Invite link</div>
+    <div class="ppl-link"><span class="ppl-url" title="${escAttr(collab.httpsLink)}">${esc(collab.httpsLink.replace(/^https?:\/\//, ''))}</span>
+      <button class="icon-btn" data-people="copy" title="Copy invite link" aria-label="Copy invite link">${svgIcon('copy', 14)}</button></div>` : '';
+  el.innerHTML = `<div class="ppl-status${!host && !collab.role ? ' waiting' : ''}"><span class="ppl-live"></span>${status}</div>
+    <div class="ppl-label">People</div>
+    <ul class="ppl-list">${rows}</ul>
+    ${link}
+    <button class="btn ppl-wide ppl-end" data-act="${host ? 'collab.end' : 'collab.leave'}">${host ? 'End session' : 'Leave session'}</button>`;
+  // Set here: the page's content policy drops inline style attributes.
+  el.querySelectorAll<HTMLElement>('[data-who]').forEach(r => r.style.setProperty('--who', r.dataset.who!));
 }
 document.getElementById('peopleBody')?.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-kick], [data-people]');
@@ -354,7 +387,7 @@ function collabPeopleHtml(): string {
 }
 
 function collabTreeHtml(): string {
-  const kids = collabTree(collab.entries.map(e => e.path));
+  const kids = collabKids();
   const openable = new Map(collab.entries.map(e => [e.path, e.openable]));
   const branch = (dir: string, depth: number): string => (kids.get(dir) ?? []).map(e => e.dir
     ? `<details><summary style="--d:${depth}">${esc(e.name)}</summary>${branch(e.path, depth + 1)}</details>`
@@ -402,6 +435,11 @@ function collabEvent(ev: CollabEvent): void {
       const first = !collab.entries.length;
       collab.entries = ev.entries;
       renderTree(); // later lists: a file the host made or deleted, shown live
+      if (collabOpenNext && ev.entries.some(e => e.path === collabOpenNext)) {
+        const rel = collabOpenNext;
+        collabOpenNext = null;
+        void collabOpen(rel).then(() => renderTree());
+      }
       if (!first) return;
       toast('You\'re in. Every file you open is the shared one');
       showView('files', true);

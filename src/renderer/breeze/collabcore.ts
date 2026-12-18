@@ -74,7 +74,8 @@ const collabBufferPath = (rel: string) => COLLAB_PREFIX + rel;
 const collabRelOf = (path: string) => path.startsWith(COLLAB_PREFIX) ? path.slice(COLLAB_PREFIX.length) : null;
 
 /** Folders and files for the guest's tree, from the host's flat list: each folder's children, folders first. */
-function collabTree(paths: readonly string[]): Map<string, { name: string; path: string; dir: boolean }[]> {
+// `dirs`: empty folders, which no file path names.
+function collabTree(paths: readonly string[], dirs: readonly string[] = []): Map<string, { name: string; path: string; dir: boolean }[]> {
   const kids = new Map<string, { name: string; path: string; dir: boolean }[]>();
   const add = (parent: string, e: { name: string; path: string; dir: boolean }) => {
     const list = kids.get(parent) ?? [];
@@ -87,6 +88,10 @@ function collabTree(paths: readonly string[]): Map<string, { name: string; path:
       const path = parts.slice(0, i + 1).join('/');
       add(parts.slice(0, i).join('/'), { name: parts[i], path, dir: i < parts.length - 1 });
     }
+  }
+  for (const d of dirs) {
+    const parts = d.split('/');
+    for (let i = 0; i < parts.length; i++) add(parts.slice(0, i).join('/'), { name: parts[i], path: parts.slice(0, i + 1).join('/'), dir: true });
   }
   for (const list of kids.values()) list.sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1));
   return kids;

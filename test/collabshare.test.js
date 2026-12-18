@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { listShared, sharedPath } = require('../src/main/collabshare.js');
+const { listShared, sharedPath, pathIn } = require('../src/main/collabshare.js');
 
 function project() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'collab-'));
@@ -41,4 +41,19 @@ test('sharedPath accepts listed file with forward or back slashes', () => {
   const list = new Set(['src/a.ts']);
   assert.equal(sharedPath(root, 'src/a.ts', list), path.join(root, 'src', 'a.ts'));
   assert.equal(sharedPath(root, 'src\\a.ts', list), path.join(root, 'src', 'a.ts'));
+});
+
+test('pathIn allows a new path inside the root, never an escape or an excluded one', () => {
+  const root = path.resolve('/proj');
+  assert.equal(pathIn(root, 'src/new/b.ts'), path.join(root, 'src', 'new', 'b.ts'));
+  for (const bad of ['../x', 'C:\\x', '/etc/passwd', 'a/../../x', '.env', '.git/config', '.claude/x', 'a//b', '', null]) {
+    assert.equal(pathIn(root, bad), null, String(bad));
+  }
+});
+
+test('lists an empty folder as a dir entry', async () => {
+  const { root } = project();
+  fs.mkdirSync(path.join(root, 'empty', 'inner'), { recursive: true });
+  const dirs = (await listShared(root)).filter(e => e.dir).map(e => e.path);
+  assert.deepEqual(dirs, ['empty/inner']);
 });
