@@ -744,7 +744,7 @@ const sashDragging = (): boolean => document.documentElement.classList.contains(
 // Set as early as the page's scripts run, so the window comes up in the chosen colours (Settings → Appearance).
 type Theme = 'dark' | 'contrast' | 'light';
 const THEME_IDS: Theme[] = ['dark', 'contrast', 'light'];
-const savedTheme = store.get<string>('breeze.theme', 'dark');
+const savedTheme = store.get<string>('breeze.theme', 'light');
 let theme: Theme = THEME_IDS.find(t => t === savedTheme) ?? 'dark';
 document.documentElement.dataset.theme = theme;
 // The code font size in px (editors, the debugger's source). The line height follows it.

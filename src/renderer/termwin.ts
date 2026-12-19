@@ -27,7 +27,7 @@
     try { const v = localStorage.getItem(key); return v == null ? fallback : JSON.parse(v) as T; } catch { return fallback; }
   };
   const applyPrefs = () => {
-    const theme = read<string>('breeze.theme', 'dark');
+    const theme = read<string>('breeze.theme', 'light');
     document.documentElement.dataset.theme = ['dark', 'contrast', 'light'].includes(theme) ? theme : 'dark';
     // Only Glass carries over: a custom picture is the main window's alone.
     if (read<string>('breeze.backdrop', 'none') === 'glass') document.documentElement.dataset.backdrop = 'glass';

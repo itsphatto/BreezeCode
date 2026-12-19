@@ -276,30 +276,6 @@
   --code-text: #26231e;
 }
 
-/* Onboarding and Home sit over the launch sky, so they keep the dark glass in every theme. */
-:root[data-theme="light"] .onboard {
-  color-scheme: dark;
-  --text: #f5f5f7;
-  --text-2: #aaaaaa;
-  --text-3: #9a9a9f;
-  --line: rgba(255, 255, 255, .12);
-  --ink: 255, 255, 255;
-  --blue-text: #7aa9ff;
-  --text-soft: #cccccc;
-  --line-hi: rgba(255, 255, 255, .2);
-  --line-strong: #636366;
-  --glass: rgba(42, 42, 44, .6);
-  --glass-strong: rgba(35, 35, 37, .74);
-  --glass-line: rgba(255, 255, 255, .1);
-  --ok: #22c55e;
-  --warn: #f59e0b;
-  --err: #ef4444;
-  --err-text: #f87171;
-  --success-text: #86efac;
-  --hover-dim: rgba(0, 0, 0, .25);
-  color: var(--text);
-}
-
 /* ---------- backdrops (Settings → Appearance → Glass, Custom background; settings.ts sets data-backdrop on <html>) ----------
    Every surface reads --bg … --bg-3, so making those see-through lets the desktop (Glass) or the picture (--bd-img,
    drawn on html::before) show behind the whole window. --bd-a is how much of each surface stays solid. */
@@ -1021,13 +997,13 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   -webkit-app-region: drag;
 }
 
-/* Behind every setup step: the night sky the launch ended on (launch.css), the same in every theme. */
+/* Behind every setup step: the sky the launch ended on (launch.css), the same in every theme. */
 .ob-sky {
   pointer-events: none;
 }
 
 /* Set up, Home's own plain panel covers the sky, and its drifting light would cost battery unseen. */
-.onboard.settled > .ob-sky {
+.onboard.settled > :is(.ob-sky, .ob-bloom) {
   display: none;
 }
 
@@ -1055,9 +1031,6 @@ body.menu-up :focus-visible:not(#menuRoot *) {
 .onboard > :is(.home-fireworks) {
   position: fixed;
 }
-
-/* Light theme: setup looks the same as in the dark themes. */
-:root[data-theme="light"] .onboard { background: #1d1d1f; }
 
 /* Every step shares one cell, above the sky: the one being left and the one arriving overlap without either moving. */
 .ob-step {
@@ -22499,7 +22472,9 @@ body > .board-preview.full {
 /* The welcome and launch sky drifts behind everything, repainting the whole window. (The splash window runs no scripts
    and never has the attribute, so the launch intro itself plays as always.) */
 :root[data-power="saver"] .launch-sky::before,
-:root[data-power="saver"] .ob-sky::before {
+:root[data-power="saver"] .launch-sky::after,
+:root[data-power="saver"] .ob-sky::before,
+:root[data-power="saver"] .ob-sky::after {
   animation: none !important;
 }
 :root[data-power="saver"] .shimmer-text {

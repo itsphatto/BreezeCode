@@ -2600,7 +2600,7 @@ handle('win:memory', () => memoryReport());
 handle('win:quit', () => (chatsWorking() && win ? win.close() : app.quit()));
 // The window's own background follows Settings → Appearance.
 const THEME_BG: Record<string, string> = { dark: '#1d1d1f', contrast: '#000000', light: '#ffffff' };
-let themeBg = THEME_BG.dark, glassOn = false, themeName = 'dark';
+let themeBg = THEME_BG.light, glassOn = false, themeName = 'light';
 // The system's frosted material is tinted light or dark by the OS theme; while Glass is on it follows Breeze's theme.
 const tintGlass = () => { nativeTheme.themeSource = glassOn ? (themeName === 'light' ? 'light' : 'dark') : 'system'; };
 handle('win:theme', (_e, theme) => {
@@ -7193,8 +7193,8 @@ async function githubSignIn({ clientId }: { clientId: string }, signal: AbortSig
 // Google: authorization code + PKCE through a one-shot loopback server on 127.0.0.1.
 // The page the browser lands on after Google: Breeze's look, with Unbounded headings and Instrument Sans text.
 const PAGE_ICON = {
-  ok: '<path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#f5f5f7" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
-  fail: '<path d="M12 7.5v5.5M12 16.5v.01" fill="none" stroke="#f5f5f7" stroke-width="2.4" stroke-linecap="round"/>',
+  ok: '<path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  fail: '<path d="M12 7.5v5.5M12 16.5v.01" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
 };
 // The Breeze IDE wordmark is inlined so the one-shot server needs no asset route.
 let wordmarkUri: string | null = null;
@@ -7204,45 +7204,61 @@ function wordmarkSrc() {
   }
   return wordmarkUri;
 }
+// The tab Google lands on after sign-in: the design system's tokens and type, on the signature sky (launch.css).
+// The swirl, inlined as SVG (fill: currentColor) for the same reason.
+let swirlSvg: string | null = null;
+function swirlMarkup() {
+  if (swirlSvg === null) {
+    try { swirlSvg = fs.readFileSync(path.join(ROOT, 'assets', 'brand', 'Agent.svg'), 'utf8').replace('<svg ', '<svg aria-hidden="true" '); } catch { swirlSvg = ''; }
+  }
+  return swirlSvg;
+}
 function googleRedirectPage(ok: boolean): string {
   const title = ok ? 'You’re signed in' : 'Sign-in didn’t finish';
-  const text = ok ? 'Breeze has your account now. You can close this tab and head back to Breeze.' : 'Nothing was changed. Close this tab and try again from Breeze.';
-  // The badge starts on the brand blue and eases to green once the sign-in lands; a failure stays amber.
-  const tone = ok
-    ? { from: '#007AFF', to: '#57C478', shadowFrom: 'rgba(0,122,255,.45)', shadowTo: 'rgba(87,196,120,.45)', glowFrom: 'rgba(0,122,255,.32)', glowTo: 'rgba(87,196,120,.3)' }
-    : { from: '#d97706', to: '#d97706', shadowFrom: 'rgba(217,119,6,.4)', shadowTo: 'rgba(217,119,6,.4)', glowFrom: 'rgba(0,122,255,.32)', glowTo: 'rgba(217,119,6,.26)' };
+  const text = ok ? 'Breeze Code has your account now. You can close this tab.' : 'Nothing was changed. Close this tab and try again from Breeze Code.';
   const logo = wordmarkSrc();
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Breeze</title>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Breeze Code</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700&family=Instrument+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
 <style>
-  @property --glow { syntax: '<color>'; inherits: false; initial-value: ${tone.glowFrom}; }
-  @property --gx { syntax: '<percentage>'; inherits: false; initial-value: 50%; }
-  @property --gy { syntax: '<percentage>'; inherits: false; initial-value: -10%; }
-  * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; color: #f5f5f7; font: 15px/1.6 "Instrument Sans", system-ui, sans-serif;
-    background: radial-gradient(900px 460px at var(--gx, 50%) var(--gy, -10%), var(--glow, ${tone.glowFrom}), transparent 70%), #1d1d1f;
-    animation: glowTone 1.2s .5s cubic-bezier(.4,0,.2,1) both, sway 11s ease-in-out infinite alternate; }
-  .card { width: min(440px, 100%); text-align: center; padding: 40px 36px 34px; border-radius: 24px; border: 1px solid rgba(255,255,255,.1);
-    background: rgba(28,28,34,.55); backdrop-filter: blur(22px) saturate(160%); box-shadow: 0 30px 90px rgba(0,0,0,.55); animation: rise .5s cubic-bezier(.2,.8,.2,1); }
-  .badge { width: 64px; height: 64px; margin: 0 auto 22px; border-radius: 50%; display: grid; place-items: center;
-    background: ${tone.from}; box-shadow: 0 10px 30px ${tone.shadowFrom}; animation: badgeTone 1s .55s cubic-bezier(.4,0,.2,1) both; }
-  .badge path { stroke-dasharray: 20; stroke-dashoffset: 20; animation: draw .45s .3s ease-out forwards; }
-  h1 { margin: 0 0 10px; font: 700 26px/1.2 Unbounded, "Instrument Sans", sans-serif; letter-spacing: -.01em; }
-  p { margin: 0; color: #aaaaaa; }
-  .brand { margin-top: 26px; display: flex; align-items: center; justify-content: center; color: #7c7c80; font: 600 12px Unbounded, "Instrument Sans", sans-serif; }
-  .brand img { display: block; height: 20px; width: auto; opacity: .75; }
-  @keyframes rise { from { opacity: 0; transform: translateY(10px) scale(.98); } }
-  @keyframes badgeTone { from { background: ${tone.from}; box-shadow: 0 10px 30px ${tone.shadowFrom}; } to { background: ${tone.to}; box-shadow: 0 10px 30px ${tone.shadowTo}; } }
-  @keyframes glowTone { from { --glow: ${tone.glowFrom}; } to { --glow: ${tone.glowTo}; } }
-  @keyframes sway { from { --gx: 34%; --gy: -14%; } to { --gx: 66%; --gy: 2%; } }
+  :root { color-scheme: light; --bg: #ffffff; --raised: #ffffff; --line-hi: #d0d0d0; --line-strong: #858585; --text: #141414; --text-2: #505050;
+    --blue: #005eff; --blue-hover: #004ee0; --on-blue: #ffffff; --tone: ${ok ? '#0f7a41' : '#c9272d'}; --tone-soft: ${ok ? '#e6f5ec' : '#fdecec'};
+    --shadow-pop: 0 16px 40px -14px rgba(0,0,0,.24); --sky-fade: 1; }
+  * { box-sizing: border-box; corner-shape: squircle; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; color: var(--text); font: 400 13px/20px "Instrument Sans", "Google Sans", "Segoe UI", system-ui, sans-serif;
+    background:
+      linear-gradient(to bottom, var(--bg) 30%, color-mix(in srgb, var(--bg) 70%, transparent) 62%, transparent 100%),
+      radial-gradient(60% 55% at 12% 8%, #b9dcff 0%, transparent 70%),
+      radial-gradient(55% 60% at 92% 96%, #a9d1fb 0%, transparent 70%),
+      radial-gradient(45% 40% at 18% 92%, #7a5cff 0%, transparent 70%),
+      linear-gradient(125deg, #8fc3ff 0%, #2f6bff 34%, #1f4dff 55%, #3d7bff 78%, #9cc9f7 100%) fixed; }
+  .card { width: min(400px, 100%); display: grid; justify-items: center; gap: 8px; padding: 32px 24px 24px; text-align: center; border-radius: 18px;
+    border: 1px solid var(--line-hi); background: var(--raised); box-shadow: var(--shadow-pop); animation: open .4s cubic-bezier(.32,.72,0,1); }
+  .card > * { animation: words .3s .12s cubic-bezier(.32,.72,0,1) both; }
+  .badge { width: 40px; height: 40px; margin-bottom: 8px; border-radius: 12px; display: grid; place-items: center; color: var(--tone); background: var(--tone-soft); }
+  .swirl { width: 48px; height: 42px; margin-bottom: 8px; color: var(--text); }
+  .swirl svg { display: block; width: 100%; height: 100%; }
+  .badge path { stroke-dasharray: 20; stroke-dashoffset: 20; animation: draw .4s .35s ease-out forwards; }
+  h1 { margin: 0; font: 500 22px/30px Unbounded, "Google Sans", "Instrument Sans", sans-serif; letter-spacing: -.015em; }
+  p { margin: 0; color: var(--text-2); text-wrap: pretty; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; height: 32px; margin-top: 16px; padding: 0 12px; border-radius: 12px;
+    background: var(--blue); color: var(--on-blue); font-weight: 500; text-decoration: none; transition: background .15s ease; }
+  .btn:hover { background: var(--blue-hover); }
+  .btn:focus-visible { outline: 2px solid var(--line-strong); outline-offset: 2px; }
+  .brand { margin-top: 16px; }
+  .brand img { display: block; height: 16px; width: auto; opacity: .6; }
+  .brand img { filter: invert(1); }
+  @keyframes open { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+  @keyframes words { from { opacity: 0; } }
   @keyframes draw { to { stroke-dashoffset: 0; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; } .badge path { stroke-dashoffset: 0; } }
 </style></head><body>
 <main class="card">
-  <div class="badge"><svg width="30" height="30" viewBox="0 0 24 24">${ok ? PAGE_ICON.ok : PAGE_ICON.fail}</svg></div>
+  ${ok && swirlMarkup() ? `<div class="swirl">${swirlMarkup()}</div>` : `<div class="badge"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">${ok ? PAGE_ICON.ok : PAGE_ICON.fail}</svg></div>`}
   <h1>${title}</h1>
   <p>${text}</p>
-  <div class="brand">${logo ? `<img src="${logo}" alt="Breeze IDE">` : 'Breeze'}</div>
+  ${ok ? '<a class="btn" href="breeze://">Back to Breeze Code</a>' : ''}
+  <div class="brand">${logo ? `<img src="${logo}" alt="Breeze Code">` : 'Breeze Code'}</div>
 </main></body></html>`;
 }
 function waitForGoogleCode({ clientId, challenge, state }: { clientId: string; challenge: string; state: string }, signal: AbortSignal): Promise<{ code: string; redirect: string }> {

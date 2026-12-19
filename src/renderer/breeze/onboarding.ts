@@ -954,9 +954,10 @@ function renderConnected(): void {
 function syncAccountNext(): void {
   accountNext.disabled = !termsBox.checked;
   $('#obAccountNextLabel').textContent = user ? 'Continue' : 'Continue as guest';
+  accountNext.classList.toggle('ob-guest', !user); // a guest gets a quiet link under the sign-in pills
 }
 termsBox.onchange = syncAccountNext;
-$$<HTMLAnchorElement>('.ob-pick a').forEach(a => a.onclick = e => { e.preventDefault(); background(api.sys.openExternal(a.href)); });
+$$<HTMLAnchorElement>('.ob-terms a').forEach(a => a.onclick = e => { e.preventDefault(); background(api.sys.openExternal(a.href)); });
 // Both ways on need the box ticked, with or without an account. Leaving mid sign-in drops that sign-in.
 function leaveAccount(): void {
   if (!termsBox.checked) return;

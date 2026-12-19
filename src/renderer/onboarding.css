@@ -1,40 +1,65 @@
 /* ================= Setup: the welcome, name, account and tools steps ================= */
 /* One look for everyone, whatever the theme (Home, the step after these, follows the theme: breeze.css). There is no
-   panel: everything sits straight on the night sky (launch.css .ob-sky), so the quiet words are lighter than the app's.
+   panel: the welcome and name steps sit straight on the sky (launch.css .ob-sky), the steps after them on a white glow
+   (.ob-bloom).
    Motion between the steps: onboarding.ts. */
 @property --ul-l { syntax: '<percentage>'; inherits: false; initial-value: 100%; }
 @property --ul-r { syntax: '<percentage>'; inherits: false; initial-value: 100%; }
 
 .onboard .ob-setup {
-  color-scheme: dark;
-  --bg: #1b1b1b;
-  --bg-2: #2a2a2a;
-  --bg-3: #343434;
-  --raised: #262626;
-  --thumb: #444;
-  --line-hi: #454545;
-  --line-strong: #7d7d7d;
-  --text: #f2f2f2;
-  --text-2: rgb(255 255 255 / .78);
-  --text-3: #a0a0a0;
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-2: #f2f2f2;
+  --bg-3: #ebebeb;
+  --raised-hover: #e6e6e6;
+  --raised: #f2f2f2;
+  --thumb: #c8c8c8;
+  --line-hi: rgba(0, 0, 0, .16);
+  --line-strong: #a89f8a;
+  --text: #26231e;
+  --text-2: #57514a;
+  --text-3: #5c554b;
   --blue: #005eff;
   --blue-hover: #004ee0;
-  --blue-text: #7aa5ff;
-  --ok: #45d18c;
-  --ok-soft: #1d3327;
-  --err: #ff7b80;
-  --err-soft: #3d2223;
-  --hover: rgb(255 255 255 / .06);
+  --blue-text: #0057b8;
+  --ok: #126832;
+  --ok-soft: #e3f3e8;
+  --err: #c42b1c;
+  --err-soft: #fbe6e4;
+  --hover: rgb(0 0 0 / .06);
   --ease-out: cubic-bezier(.23, 1, .32, 1);
   display: grid;
   place-content: safe center;
   justify-items: center;
   width: 100%;
   height: 100vh;
-  padding: 48px 16px 24px;
+  padding: 53px 18px 26px;
   overflow: auto;
   color: var(--text);
-  font: 400 13px/20px var(--font-ui);
+  font: 400 14px/22px var(--font-ui);
+}
+
+/* The glow: one white gradient drawn once, then grown and faded by scale and opacity, which repaint nothing. It starts
+   the moment the step changes (one on its way out or drawn ahead doesn't count) and keeps time with the steps' motion
+   (OB_D, onboarding.ts). Larger than the window, so its edges never show while it is small. */
+.ob-bloom {
+  position: fixed;
+  inset: -30vh -20vw;
+  pointer-events: none;
+  background: radial-gradient(ellipse 58vw 72vh at 50% 50%,
+      rgb(255 255 255 / .97) 0%,
+      rgb(255 255 255 / .92) 42%,
+      rgb(255 255 255 / .6) 68%,
+      rgb(255 255 255 / 0) 100%);
+  opacity: 0;
+  transform: scale(.36);
+  transition: opacity .28s cubic-bezier(.4, 0, .2, 1), transform .28s var(--spring);
+}
+
+.onboard:has(.ob-setup:not([data-step="0"], [data-step="1"], .hidden, .ob-leaving)) > .ob-bloom {
+  opacity: 1;
+  transform: none;
+  transition: opacity .76s cubic-bezier(.4, 0, .2, 1), transform .76s var(--spring);
 }
 
 .ob-setup,
@@ -60,8 +85,8 @@
 
 /* The swirl (launch.css). */
 .ob-logo {
-  width: 40px;
-  height: 35px;
+  width: 44px;
+  height: 39px;
 }
 
 .ob-hero,
@@ -74,14 +99,14 @@
 
 .ob-hero {
   color: #fff;
-  font-size: 32px;
-  line-height: 40px;
+  font-size: 35px;
+  line-height: 44px;
   letter-spacing: -.02em;
 }
 
 .ob-title {
-  font-size: 22px;
-  line-height: 30px;
+  font-size: 24px;
+  line-height: 33px;
   letter-spacing: -.015em;
 }
 
@@ -91,24 +116,35 @@
 }
 
 .ob-small {
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .onboard .ob-setup[data-step="0"] {
-  gap: 8px;
+  gap: 9px;
   color: #fff;
   text-align: center;
 }
 
 .ob-setup[data-step="0"] .ob-logo {
-  width: 96px;
-  height: 84px;
-  margin-bottom: 12px;
+  width: 106px;
+  height: 92px;
+  margin-bottom: 13px;
 }
 
+/* White here: a blue button is lost on the blue sky. */
 .ob-setup[data-step="0"] .ob-start {
-  margin-top: 20px;
+  margin-top: 22px;
+  background: #fff;
+  color: #1d1d1f;
+}
+
+.ob-setup[data-step="0"] .ob-start:hover:not(:disabled) {
+  background: #e8efff;
+}
+
+.onboard .ob-setup:not([data-step="0"], [data-step="1"]) .ob-logo {
+  background: var(--text);
 }
 
 /* ---------- a step's column ---------- */
@@ -116,14 +152,14 @@
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: 18px;
   align-content: start;
-  width: min(400px, calc(100vw - 56px));
+  width: min(440px, calc(100vw - 62px));
   overflow-clip-margin: 8px;
 }
 
 .tools .ob-sheet {
-  width: min(480px, calc(100vw - 56px));
+  width: min(528px, calc(100vw - 62px));
 }
 
 .ob-words {
@@ -135,12 +171,161 @@
 #obSignin,
 .ob-choices {
   display: grid;
-  gap: 8px;
+  gap: 9px;
 }
 
 .ob-sheet .ob-start,
 .ob-choices .ob-btn {
   width: 100%;
+}
+
+/* Account step: centred, sign-in as two pills (GitHub filled, Google outlined), guest as a link under them. */
+.ob-setup[data-step="2"] .ob-sheet {
+  justify-items: center;
+  text-align: center;
+}
+
+.ob-setup[data-step="2"] :is(.ob-words, #obAccount, .ob-start) {
+  justify-self: stretch;
+}
+
+.ob-setup[data-step="2"] .ob-big {
+  font-size: 28px;
+  line-height: 36px;
+  letter-spacing: -.02em;
+}
+
+.ob-setup[data-step="2"] .ob-logo {
+  translate: 0 -10px;
+}
+
+/* Terms: the drawn checkbox, a rounded outline that unwinds into a tick when checked (restored from before 97faf08). */
+.ob-terms {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+/* The real box stays (focusable, read by screen readers) but unseen; the drawn one shows its state. */
+.ob-terms .ob-cbx {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ob-terms .check {
+  --accent-color: #1f4dff;
+  position: relative;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -1px;
+}
+
+.ob-terms .check::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity .2s ease;
+}
+
+.ob-terms .check svg {
+  position: relative;
+  z-index: 1;
+  display: block;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke: #8d93a0;
+  stroke-width: 1.5;
+  transition: stroke .3s;
+}
+
+/* Unticking plays the tick in reverse: the tick draws back out, then the circle winds back round. */
+.ob-terms .check path {
+  stroke-dasharray: 60;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset .3s linear .14s;
+}
+
+.ob-terms .check polyline {
+  stroke-dasharray: 22;
+  stroke-dashoffset: 66;
+  transition: stroke-dashoffset .18s linear;
+}
+
+.ob-terms:hover .check svg,
+.ob-cbx:checked + .check svg {
+  stroke: var(--accent-color);
+}
+
+.ob-cbx:checked + .check path {
+  stroke-dashoffset: 60;
+  transition: stroke-dashoffset .3s linear;
+}
+
+.ob-cbx:checked + .check polyline {
+  stroke-dashoffset: 42;
+  transition: stroke-dashoffset .2s linear .15s;
+}
+
+.ob-cbx:focus-visible + .check::before {
+  opacity: 1;
+  box-shadow: 0 0 0 2px rgba(31, 77, 255, .5);
+}
+
+.ob-setup[data-step="2"] .ob-acct {
+  justify-content: center;
+  text-align: start;
+}
+
+.ob-setup[data-step="2"] :is(.ob-choices .ob-btn, .ob-start) {
+  border-radius: 999px;
+}
+
+.ob-setup[data-step="2"] .ob-btn[data-signin="GitHub"] {
+  border-color: transparent;
+  background: var(--text);
+  color: var(--bg);
+}
+
+.ob-setup[data-step="2"] .ob-btn[data-signin="GitHub"]:hover:not(:disabled) {
+  background: var(--text);
+  opacity: .88;
+}
+
+.ob-setup[data-step="2"] .ob-btn[data-signin="Google"] {
+  background: transparent;
+}
+
+.ob-setup[data-step="2"] .ob-start.ob-guest {
+  justify-self: center;
+  width: auto;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ob-setup[data-step="2"] .ob-start.ob-guest:hover:not(:disabled) {
+  background: none;
+  color: var(--text);
 }
 
 .ob-apart {
@@ -154,22 +339,22 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 7px;
   flex: none;
-  height: 32px;
-  padding: 0 12px;
+  height: 35px;
+  padding: 0 13px;
   border: 1px solid var(--line-hi);
-  border-radius: 12px;
+  border-radius: 13px;
   background: var(--raised);
   color: var(--text);
-  font: 500 13px/20px var(--font-ui);
+  font: 500 14px/22px var(--font-ui);
   white-space: nowrap;
   user-select: none;
   transition: background-color .12s, transform .16s var(--ease-out);
 }
 
 .ob-btn:hover:not(:disabled) {
-  background-color: #333;
+  background-color: var(--raised-hover);
 }
 
 .ob-btn:active:not(:disabled) {
@@ -207,15 +392,15 @@
 }
 
 .ob-btn.sm {
-  height: 26px;
-  padding: 0 9px;
-  border-radius: 9px;
-  font-size: 12px;
+  height: 29px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 13px;
 }
 
 .ob-btn.lg {
-  height: 40px;
-  padding: 0 18px;
+  height: 44px;
+  padding: 0 20px;
 }
 
 /* Always its own layer: promoted only while it moves, its words snapped to the pixel grid as a press settled. */
@@ -227,11 +412,11 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 32px;
-  height: 32px;
+  width: 35px;
+  height: 35px;
   padding: 0;
   border: 0;
-  border-radius: 9px;
+  border-radius: 10px;
   background: none;
   color: var(--text-2);
   transition: background-color .12s, color .12s, transform .16s var(--ease-out);
@@ -259,6 +444,8 @@
 }
 
 .onboard .ob-ib svg {
+  width: 18px;
+  height: 18px;
   transition: rotate .5s cubic-bezier(.3, 1.4, .5, 1);
 }
 
@@ -301,24 +488,12 @@
   transition: --ul-l 0s, --ul-r .5s var(--ease-out);
 }
 
-.ob-field {
-  display: grid;
-  gap: 6px;
-}
-
-.ob-field > span {
-  color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 500;
-}
-
 .ob-input {
   width: 100%;
-  height: 32px;
-  padding: 0 10px;
+  height: 35px;
+  padding: 0 11px;
   border: 1px solid var(--line-hi);
-  border-radius: 12px;
+  border-radius: 13px;
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -331,21 +506,93 @@
   outline: none;
 }
 
+/* The name step: white words on the sky, a white box with its label inside. */
+.onboard .ob-setup[data-step="1"] {
+  color: #fff;
+}
+
+.ob-field {
+  position: relative;
+}
+
+.ob-field .ob-input {
+  height: 66px;
+  padding: 24px 66px 9px 20px;
+  border-color: rgb(0 0 0 / .12);
+  border-radius: 15px;
+  corner-shape: round; /* setup's squircle makes the same radius look tighter */
+  font-size: 18px;
+  transition: box-shadow .25s ease;
+}
+
+.onboard .ob-field .ob-input:focus {
+  border-color: rgb(0 0 0 / .12);
+  box-shadow: 0 6px 20px rgb(0 0 0 / .2);
+}
+
+.ob-field label {
+  position: absolute;
+  left: 21px;
+  top: 22px;
+  color: var(--text-2);
+  font-size: 17px;
+  pointer-events: none;
+  transform-origin: left top;
+  transition: transform .24s var(--spring);
+}
+
+.ob-field .ob-input:focus + label,
+.ob-field .ob-input:not(:placeholder-shown) + label {
+  transform: translateY(-11px) scale(.76);
+}
+
+/* The send arrow, a bare icon centred at the box's right end; faint until there is a name. */
+.ob-go {
+  position: absolute;
+  right: 11px;
+  top: 11px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color .16s, color .16s, transform .16s var(--ease-out);
+}
+
+.ob-go:hover {
+  background: var(--hover);
+}
+
+.ob-go:active {
+  transform: scale(.94);
+}
+
+.ob-field .ob-input:placeholder-shown ~ .ob-go {
+  background: none;
+  color: var(--line-strong);
+  cursor: default;
+}
+
 /* The box to tick: the tick springs in and out. */
 .ob-pick {
   position: relative;
   display: inline-flex;
   align-items: flex-start;
-  gap: 8px;
-  min-height: 32px;
-  padding-block: 6px;
+  gap: 9px;
+  min-height: 35px;
+  padding-block: 7px;
   cursor: pointer;
 }
 
 .ob-pick input {
   position: absolute;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   margin: 0;
   opacity: 0;
   cursor: pointer;
@@ -355,18 +602,18 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   margin-top: 1px;
   border: 1.5px solid var(--line-strong);
-  border-radius: 6px;
+  border-radius: 7px;
   color: #fff;
   transition: background-color .16s, border-color .16s;
 }
 
 .onboard .ob-setup .ob-box svg {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
   stroke-width: 2.6;
   scale: 0;
   transition: scale .36s var(--spring-bounce);
@@ -393,19 +640,19 @@
   display: inline-flex;
   gap: 2px;
   padding: 3px;
-  border-radius: 12px;
+  border-radius: 13px;
   background: var(--bg-2);
 }
 
 .ob-seg button {
   position: relative;
-  height: 26px;
-  padding: 0 12px;
+  height: 29px;
+  padding: 0 13px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 10px;
   background: none;
   color: var(--text-2);
-  font: 500 13px/20px var(--font-ui);
+  font: 500 14px/22px var(--font-ui);
   white-space: nowrap;
 }
 
@@ -419,7 +666,7 @@
   z-index: -1;
   top: 3px;
   bottom: 3px;
-  border-radius: 9px;
+  border-radius: 10px;
   background: var(--thumb);
 }
 
@@ -427,12 +674,12 @@
   display: inline-flex;
   align-items: center;
   flex: none;
-  height: 26px;
-  padding: 0 9px;
-  border-radius: 9px;
+  height: 29px;
+  padding: 0 10px;
+  border-radius: 10px;
   background: var(--bg-3);
   color: var(--text);
-  font: 500 12px/16px var(--font-ui);
+  font: 500 13px/18px var(--font-ui);
   white-space: nowrap;
 }
 
@@ -444,9 +691,9 @@
 /* What failed, why, and how to fix it. */
 .ob-note {
   display: flex;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 12px;
+  gap: 11px;
+  padding: 13px 15px;
+  border-radius: 13px;
   background: var(--err-soft);
   overflow-wrap: anywhere;
 }
@@ -462,19 +709,19 @@
 }
 
 .ob-note code {
-  font: 400 12px/20px var(--font-code);
+  font: 400 13px/22px var(--font-code);
 }
 
 .ob-busy {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
 }
 
 .ob-spin {
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border: 2px solid transparent;
   border-top-color: currentColor;
   border-radius: 50%;
@@ -483,8 +730,8 @@
 }
 
 .ob-btn .ob-spin {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
 }
 
 .ob-shimmer {
@@ -503,7 +750,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 12px 8px;
+  gap: 13px 9px;
   padding: 4px 0;
   text-align: center;
 }
@@ -520,10 +767,10 @@
 
 .ob-code > span > span {
   display: inline-block;
-  padding: 8px 14px;
-  border-radius: 12px;
+  padding: 9px 15px;
+  border-radius: 13px;
   background: var(--bg-2);
-  font: 400 22px/30px var(--font-code);
+  font: 400 24px/33px var(--font-code);
   letter-spacing: .08em;
   user-select: text;
 }
@@ -531,18 +778,18 @@
 .ob-acct {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 48px;
+  gap: 13px;
+  min-height: 53px;
 }
 
 .ob-acct .avatar {
   flex: none;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   margin: 0;
   border: 0;
   corner-shape: round;
-  font-size: 15px;
+  font-size: 17px;
 }
 
 .ob-acct > span:last-child {
@@ -554,28 +801,28 @@
 .ob-row small {
   display: block;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 18px;
 }
 
 /* ---------- tools ---------- */
 .ob-tool-list {
   display: grid;
   gap: 2px;
-  max-height: 340px;
-  margin-inline: -8px;
+  max-height: 374px;
+  margin-inline: -9px;
   overflow: auto;
 }
 
 .ob-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   width: 100%;
-  min-height: 48px;
-  padding: 6px 8px;
+  min-height: 53px;
+  padding: 7px 9px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 10px;
   background: none;
   color: var(--text);
   text-align: left;
@@ -588,6 +835,8 @@
 
 .ob-row .board-mark {
   flex: none;
+  width: 20px;
+  height: 20px;
 }
 
 .ob-row .board-mark-codex {
@@ -599,13 +848,13 @@
 
 .ob-row > img {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
 }
 
 .ob-row.ob-more,
 .ob-row.ob-looking {
-  min-height: 32px;
+  min-height: 35px;
   padding-block: 0;
 }
 
@@ -618,7 +867,7 @@ button.ob-row:hover {
 }
 
 .ob-tool-list .ob-note {
-  margin: 4px 8px 8px;
+  margin: 4px 9px 9px;
 }
 
 /* ---------- what the motion between steps works with (onboarding.ts) ---------- */

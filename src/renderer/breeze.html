@@ -213,6 +213,7 @@
   <div class="onboard" id="onboard">
     <div class="drag-strip"></div>
     <div class="ob-sky" aria-hidden="true"></div>
+    <div class="ob-bloom" aria-hidden="true"></div>
     <canvas class="home-fireworks hidden" id="homeFireworks" aria-hidden="true"></canvas>
     <!-- Welcome -->
     <section class="ob-step ob-setup ob-await" data-step="0">
@@ -222,14 +223,17 @@
       <button class="ob-btn primary lg ob-start" type="button" data-next>Get started</button>
     </section>
 
-    <!-- 1 · Name: Enter goes on, there is no button -->
+    <!-- 1 · Name: straight on the sky; Enter or the arrow goes on -->
     <section class="ob-step ob-setup hidden" data-step="1" aria-labelledby="nameHeading">
       <div class="ob-sheet">
         <span class="ob-logo" aria-hidden="true"></span>
         <h2 class="ob-title" id="nameHeading">What should we call you?</h2>
         <form id="obNameForm" autocomplete="off">
-          <label class="ob-field"><span>Name</span><input class="ob-input" id="obName" type="text" maxlength="40" spellcheck="false" enterkeyhint="go" aria-describedby="obNameHint"></label>
-          <p class="ob-small" id="obNameHint">Press Enter to continue</p>
+          <div class="ob-field">
+            <input class="ob-input" id="obName" type="text" maxlength="40" placeholder=" " spellcheck="false" enterkeyhint="go">
+            <label for="obName">Name</label>
+            <button class="ob-go" type="submit" aria-label="Continue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></button>
+          </div>
         </form>
       </div>
     </section>
@@ -239,15 +243,14 @@
       <div class="ob-sheet">
         <span class="ob-logo" aria-hidden="true"></span>
         <div class="ob-words">
-          <h2 class="ob-title" id="accountHeading" tabindex="-1">Sign in, or don't</h2>
-          <p class="ob-muted">An account brings your name and picture along. You can add one later.</p>
+          <h2 class="ob-title ob-big" id="accountHeading" tabindex="-1">Sign in to Breeze Code</h2>
         </div>
         <div id="obAccount">
           <div id="obSignin" aria-live="polite">
             <div class="ob-choices" data-si="choices">
               <div class="ob-note hidden" data-si="error" role="alert"><svg data-i="obAlert"></svg><div data-si="errorText"></div></div>
-              <button class="ob-btn lg" type="button" data-signin="GitHub"><svg width="16" height="16" aria-hidden="true"><use href="#i-gh" /></svg>Continue with GitHub</button>
-              <button class="ob-btn lg" type="button" data-signin="Google"><img src="../../assets/icons/google.png" width="16" height="16" alt="">Continue with Google</button>
+              <button class="ob-btn lg" type="button" data-signin="GitHub"><svg width="18" height="18" aria-hidden="true"><use href="#i-gh" /></svg>Continue with GitHub</button>
+              <button class="ob-btn lg" type="button" data-signin="Google"><img src="../../assets/icons/google.png" width="18" height="18" alt="">Continue with Google</button>
             </div>
             <div class="ob-wait hidden" data-si="wait">
               <span class="ob-busy"><span class="ob-spin"></span><span class="ob-shimmer">Waiting for your browser</span></span>
@@ -262,12 +265,15 @@
           </div>
           <div class="ob-acct hidden" id="obConnected"></div>
         </div>
-        <label class="ob-pick">
-          <input type="checkbox" id="obTerms">
-          <span class="ob-box"><svg data-i="obCheck"></svg></span>
+        <label class="ob-terms">
+          <input type="checkbox" id="obTerms" class="ob-cbx">
+          <span class="check" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 18 18">
+              <path d="M 1 9 L 1 9 c 0 -5 3 -8 8 -8 L 9 1 C 14 1 17 5 17 9 L 17 9 c 0 4 -4 8 -8 8 L 9 17 C 5 17 1 14 1 9 L 1 9 Z"></path>
+              <polyline points="1 9 7 14 15 4"></polyline>
+            </svg></span>
           <span>I have read the <a class="ob-link" href="https://breezecode.site/terms.html">Terms of Service</a> and <a class="ob-link" href="https://breezecode.site/privacy.html">Privacy Policy</a></span>
         </label>
-        <button class="ob-btn primary lg ob-start" id="obAccountNext" type="button" disabled><span id="obAccountNextLabel">Continue as guest</span></button>
+        <button class="ob-btn primary lg ob-start ob-guest" id="obAccountNext" type="button" disabled><span id="obAccountNextLabel">Continue as guest</span></button>
       </div>
     </section>
 
