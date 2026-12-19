@@ -1,0 +1,27 @@
+<!-- @dsCard height=320 -->
+<style>
+  .cover { position: relative; width: 960px; height: 320px; overflow: hidden; background: var(--bg); }
+  .cover svg { position: absolute; inset: 0; width: 960px; height: 320px; }
+  .cover div { position: absolute; left: var(--space-32); bottom: var(--space-24); width: 440px; }
+  .cover h1 { margin: 0; font: 500 84px/.95 var(--font-display); letter-spacing: -.03em; color: var(--text); }
+  .cover p { margin: var(--space-16) 0 0; font: 400 14px/20px var(--font-ui); color: var(--text-2); }
+  .b { fill: var(--blue); } .t { fill: var(--text); } .s { fill: var(--bg-2); } .i { fill: var(--text); } .g { fill: var(--bg-3); }
+  .cover rect { rx: var(--r-lg); }
+  .w { fill: none; stroke: var(--bg); stroke-width: 12; stroke-linecap: round; }
+</style>
+<!--
+  Blocks: blue 304x200, text 160x208, text 160x96, bg-2 176x104, bg-3 120x104.
+  Arrangement: one blue slab with satellites, bleeding off the top and right edges, 8px apart.
+  Pattern: a literal motif, wind. Three bands cut in bg cross every block and curl at the end, like the swirl in the logo.
+  Scales: gaps are space-8, insets space-24 and space-32, corners r-lg.
+-->
+<div class="cover">
+  <svg viewBox="0 0 960 320" aria-hidden="true">
+    <rect class="b" x="480" y="-24" width="304" height="232"/><rect class="t" x="792" y="-24" width="200" height="128"/>
+    <rect class="i" x="792" y="112" width="200" height="240"/><rect class="s" x="480" y="216" width="176" height="136"/><rect class="g" x="664" y="216" width="120" height="136"/>
+    <path class="w" d="M500 92C590 60 640 124 730 92S850 40 850 84C850 112 812 110 814 86"/>
+    <path class="w" d="M500 152C600 118 660 190 760 152S940 110 940 168C940 206 890 204 892 170"/>
+    <path class="w" d="M500 270C590 236 650 300 740 264S872 232 872 272C872 300 834 298 836 274"/>
+  </svg>
+  <div><h1>Breeze Code</h1><p>Ask for a change, then check it in the same window.</p></div>
+</div>

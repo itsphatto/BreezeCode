@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Breeze Code onboarding</title>
+<meta name="claude:search" content="Clickable prototype of the Breeze Code onboarding: a launch animation, a welcome, then name, account and tools, ending on Home. Each step morphs into the next over a black sky with blue light along the bottom. Buttons above the window replay the first start, show a later start, and show what a failure looks like. Also: setup wizard, first-run flow, app mock-up.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="bundle.css">
+<link rel="stylesheet" href="launch.css">
+<link rel="stylesheet" href="onboarding.css">
+</head>
+<body class="ui">
+<div class="review">
+  <button id="first" class="btn sm"><span class="ico" data-i="play"></span>First start</button>
+  <button id="later" class="btn sm"><span class="ico" data-i="monitor"></span>Later start</button>
+  <span class="grow"></span>
+  <label class="pick"><input id="fail" type="checkbox"  ><span class="box "><span class="ico" data-i="check"></span></span>Make the next try fail</label>
+</div>
+<main class="window" id="onboard">
+  <div class="ob-sky" aria-hidden="true"></div>
+  <span class="winbtns" id="skyButtons"><button class="ib sm" aria-label="Minimize" ><span class="ico" data-i="winMinimize"></span></button><button class="ib sm" aria-label="Maximize" ><span class="ico" data-i="winMaximize"></span></button><button class="ib sm" aria-label="Close" ><span class="ico" data-i="winClose"></span></button></span>
+
+  <section class="ob-step" data-step="0">
+    <span class="mark breeze ob-logo"></span>
+    <h1 class="t-hero" tabindex="-1">Breeze Code</h1>
+    <p class="lead">Imagination to Reality.</p>
+    <button data-go="1" class="btn primary lg ob-start">Get started</button>
+  </section>
+
+  <section class="ob-step hidden" data-step="1" data-theme="dark"><div class="sheet">
+    <span class="mark breeze ob-logo"></span>
+    <h1 class="t-page" tabindex="-1">What should we call you?</h1>
+    <form id="nameForm" autocomplete="off">
+      <label class="field"><span>Name</span><input class="input" id="name" maxlength="40" spellcheck="false" enterkeyhint="go" aria-describedby="nameHint"></label>
+      <p class="t-small" id="nameHint">Press Enter to continue</p>
+    </form>
+  </div></section>
+
+  <section class="ob-step hidden" data-step="2" data-theme="dark"><div class="sheet">
+    <span class="mark breeze ob-logo"></span>
+    <div class="words"><h1 class="t-page" tabindex="-1">Sign in, or don't</h1><p class="muted">An account brings your name and picture along. You can add one later.</p></div>
+    <div id="signin" aria-live="polite"></div>
+    <label class="pick"><input id="terms" type="checkbox"  ><span class="box "><span class="ico" data-i="check"></span></span><span>I have read the <a class="link" href="https://breezecode.site/terms.html" target="_blank" rel="noopener">Terms of Service</a> and <a class="link" href="https://breezecode.site/privacy.html" target="_blank" rel="noopener">Privacy Policy</a></span></label>
+    <button id="accountNext" disabled class="btn primary lg ob-start"><span id="accountLabel">Continue as guest</span></button>
+  </div></section>
+
+  <section class="ob-step tools hidden" data-step="3" data-theme="dark"><div class="sheet">
+    <div class="words"><h1 class="t-page" tabindex="-1">Set up your tools</h1><p class="muted">Install what you need now, or later in Settings.</p></div>
+    <div class="apart"><div id="kind" class="seg" role="group" aria-label="What to set up"><button aria-pressed="true">Agents</button><button aria-pressed="false">Build tools</button></div><button class="ib " aria-label="Scan again" id="scan"><span class="ico" data-i="refresh"></span></button></div>
+    <div id="toolList" class="tool-list" aria-live="polite"></div>
+    <button data-go="4" class="btn primary lg ob-start">Continue</button>
+  </div></section>
+
+  <section class="ob-step home hidden" data-step="4"><div class="app no-side" style="height:100%;grid-template-rows:44px minmax(0,1fr)"><div class="titlebar"><span class="mark breeze"></span><button class="btn quiet sm">Menu <span class="ico" data-i="chevronDown"></span></button><button class="ib sm" aria-label="Back" ><span class="ico" data-i="arrowLeft"></span></button><button class="ib sm" aria-label="Forward" disabled><span class="ico" data-i="arrowRight"></span></button><div class="find"><label class="input"><span class="ico" data-i="search"></span><input placeholder="Search my-website" aria-label="Search files and commands"><span class="t-small">Ctrl+P</span></label></div><button class="btn quiet sm"><span class="ico" data-i="share"></span>Share</button><button class="ib sm" aria-label="Panel beside the chat" aria-pressed="true" data-toggle><span class="ico" data-i="panelRight"></span></button><span class="person">MK</span><span class="winbtns"><button class="ib sm" aria-label="Minimize" ><span class="ico" data-i="winMinimize"></span></button><button class="ib sm" aria-label="Maximize" ><span class="ico" data-i="winMaximize"></span></button><button class="ib sm" aria-label="Close" ><span class="ico" data-i="winClose"></span></button></span></div><nav class="rail" aria-label="Main" data-one><button class="ib" aria-label="Chats" ><span class="mark claude"></span></button><button class="ib" aria-label="Files" ><span class="ico" data-i="files"></span></button><button class="ib" aria-label="Changes" ><span class="ico" data-i="gitBranch"></span><b>3</b></button><button class="ib" aria-label="Board" ><span class="ico" data-i="layoutGrid"></span></button><span class="grow"></span><button class="ib " aria-label="Settings" ><span class="ico" data-i="gear"></span></button></nav><main style="overflow:auto;padding:36px 24px"><div style="max-width:720px;margin:0 auto;display:grid;gap:24px"><div><h1 class="t-hero"><span id="homeTitle" tabindex="-1">Ready when you are</span></h1><p class="muted" style="margin-top:6px">Open a folder, or just ask.</p></div><div class="prompt"><textarea rows="1" aria-label="Message" placeholder="What should we build?"></textarea><div class="tools"><button class="ib sm" aria-label="Add" ><span class="ico" data-i="plus"></span></button><button class="btn quiet sm"><span class="ico" data-i="shield"></span>Ask first</button><span class="grow"></span><button class="btn quiet sm">Opus 5.5<span class="ico" data-i="chevronDown"></span></button><button class="ib sm" aria-label="Voice typing" ><span class="ico" data-i="mic"></span></button><button class="ib sm blue" aria-label="Send" disabled><span class="ico" data-i="arrowUp"></span></button></div></div><div class="cols"><div><div class="t-panel" style="padding:0 8px 6px">Start</div><div class="list" ><button class="row  "   ><span class="ico" data-i="folderOpen"></span><span class="grow clip">Open folder</span><span class="end">Ctrl+O</span></button><button class="row  "   ><span class="ico" data-i="filePlus"></span><span class="grow clip">New file</span><span class="end">Ctrl+N</span></button><button class="row  "   ><span class="ico" data-i="gitBranch"></span><span class="grow clip">Clone a repository</span></button><button class="row  "   ><span class="ico" data-i="users"></span><span class="grow clip">Join a session</span></button></div></div><div><div class="t-panel" style="padding:0 8px 6px">Recent</div><div class="list" ><button class="row  "   ><span class="ico" data-i="folder"></span><span class="grow clip">my-website</span><span class="end">Today</span></button><button class="row  "   ><span class="ico" data-i="folder"></span><span class="grow clip">recipe-app</span><span class="end">Yesterday</span></button><button class="row  faint"   ><span class="ico" data-i="folder"></span><span class="grow clip">old-notes</span><span class="end">Folder not found</span></button><button class="row  "   ><span class="ico" data-i="chevronDown"></span><span class="grow clip">More</span></button></div></div></div></div></main></div></section>
+</main>
+<div class="toasts" id="toasts" role="status" data-theme="dark"></div>
+<script src="bundle.js"></script>
+<script src="motion.js"></script>
+<script src="onboarding.js"></script>
+</body>
+</html>

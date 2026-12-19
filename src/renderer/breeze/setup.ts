@@ -112,36 +112,25 @@ let detecting: Promise<Detection> | null = null;
 
 function detectTools(force = false): Promise<Detection> {
   if (detecting !== null) return detecting;
-  // A list already showing (last scan's) stays as it is while this one runs: flashing "Scanning" over it then back
-  // read as a flicker.
-  if (!appState.detect) {
-    $('#obToolPill').className = 'pill'; swapText($('#obToolPill'), 'Scanning');
-    $('#obToolList').innerHTML = $('#obAgentList').innerHTML = '<div class="row text-3"><div class="spinner sm"></div>Checking this computer</div>';
-  }
+  // A list already showing (last scan's) stays as it is while this one runs: flashing "Looking" over it then back
+  // read as a flicker. Only the Scan again button asks for it (#rescan).
+  if (!appState.detect) { obLooking = true; refreshObTools(); }
   detecting = api.sys.detect(force).then(d => {
-    const replacesSpinner = !!$('#obToolList').querySelector('.spinner');
-    const moving = replacesSpinner && step === STEP.tools && !motionOff() && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const cards = $$('.ob-tools'), before = moving ? cards.map(c => c.getBoundingClientRect().height) : [];
     const prev = appState.detect;
     appState.detect = d;
+    obLooking = false;
+    obScanError = '';
+    obInstalls.forEach((state, id) => { if (state === 'running') obInstalls.set(id, 'unseen'); }); // still missing after a scan: the button comes back
     if (prev) announceAgentChanges(prev, d);
     fixSelectedAgent(); // no agent step any more: the first agent found is the one Breeze starts with (Settings → Agents changes it)
     renderDetection();
     // Settings opened before this scan finished shows the list saved from last time: redraw it with this one.
     if (JSON.stringify(prev) !== JSON.stringify(d) && (settingsTab === 'agents' || settingsTab === 'help') && settingsRoot()) refreshSettings();
-    if (moving) {
-      // The cards grow to their lists rather than jumping to them (the step is centred, so a jump moved everything at
-      // once), and the rows rise in, all within the step's own motion.
-      cards.forEach((card, i) => {
-        const after = card.getBoundingClientRect().height;
-        if (Math.abs(after - before[i]) > 1) card.animate([{ height: `${before[i]}px` }, { height: `${after}px` }], { duration: 480, easing: OB_RISE });
-      });
-      ['#obToolList > *', '#obAgentList > *'].forEach(rows => $$(rows).forEach((row, i) => riseIn(row, Math.min(i * 22, 260))));
-    }
     return d;
   }).catch((e: unknown) => {
-    $('#obToolPill').className = 'pill warn'; swapText($('#obToolPill'), 'Scan failed');
-    $('#obToolList').textContent = $('#obAgentList').textContent = errMsg(e);
+    obLooking = false;
+    obScanError = errMsg(e);
+    refreshObTools();
     throw e;
   }).finally(() => { detecting = null; });
   return detecting;
@@ -383,96 +372,137 @@ function bindToolButtons(root: HTMLElement): void {
     };
   });
 }
-// Setup's Tools step: what Breeze compiles and runs code with, grouped, each missing one with its one-click install.
-// Rust links with the C/C++ compiler (rustc calls gcc/clang), and Maven needs a JDK, so those sit beside what they need.
-const OB_TOOL_GROUPS: { title: string; note?: string; ids: string[] }[] = [
-  { title: 'Essentials', ids: ['git', 'node'] },
-  { title: 'Rust', note: 'cargo builds projects; Rust links with the C/C++ compiler below', ids: ['rust', 'cargo', 'lsp-rust', 'cc'] },
-  { title: 'Java', note: 'Maven builds with a JDK', ids: ['java', 'maven'] },
-  { title: 'Also', ids: ['python', 'dotnet'] },
-];
-const OB_TOOL_NAMES: Record<string, string> = { rust: 'Rust compiler (rustc)', cargo: 'Cargo', 'lsp-rust': 'rust-analyzer', cc: 'C/C++ compiler', java: 'Java JDK', maven: 'Maven', dotnet: 'C# (.NET SDK)' };
-function obToolRowHtml(t: DetectedTool): string {
-  const name = esc(OB_TOOL_NAMES[t.id] ?? t.name);
-  if (t.found) return `<div class="ob-tool" data-tool="${escAttr(t.id)}"><span class="ob-tool-dot" aria-hidden="true"></span><span><span class="ob-tool-name">${name}</span><span class="ob-tool-sub">${esc(versionLabel(t.version) || 'Installed')}</span></span><span class="pill ok">Ready</span></div>`;
-  const { attrs, does } = toolInstall(t);
-  const label = attrs.startsWith('data-get') ? 'Download' : 'Install';
-  const btn = attrs ? `<button class="btn btn-sm" ${attrs} title="${escAttr(does)}" aria-label="${escAttr(`${label} ${t.name}. ${does}`)}">${label}</button>` : '';
-  return `<div class="ob-tool missing" data-tool="${escAttr(t.id)}"><span class="ob-tool-dot" aria-hidden="true"></span><span><span class="ob-tool-name">${name}</span><span class="ob-tool-sub">Not installed</span></span>${btn}</div>`;
+/* ----- Setup's Tools step: the coding agents, or what Breeze compiles and runs code with ----- */
+// Each missing one has its one-click install. What a build tool is for shows until it is installed: Rust links with the
+// C/C++ compiler (rustc calls gcc/clang), Maven needs a JDK, and most agents install with Node.js.
+const OB_TOOLS: Record<string, { name?: string; what: string }> = {
+  git: { what: 'Saves versions of your work' },
+  node: { what: 'Runs JavaScript, and installs most agents' },
+  rust: { name: 'Rust compiler', what: 'Builds Rust projects' },
+  cargo: { name: 'Cargo', what: 'Builds Rust projects' },
+  'lsp-rust': { name: 'rust-analyzer', what: 'Checks Rust code as you type' },
+  cc: { name: 'C/C++ compiler', what: 'Builds C and C++ projects, and Rust ones' },
+  java: { name: 'Java JDK', what: 'Builds Java projects' },
+  maven: { name: 'Maven', what: 'Needs the Java JDK' },
+  python: { what: 'Runs Python projects' },
+  dotnet: { name: 'C# (.NET SDK)', what: 'Builds C# projects' },
+};
+let obKind = 'agents', obMoreOpen = false, obLooking = false, obScanError = '', obListHtml = '';
+// An install runs in a terminal of its own, so Breeze only learns how it went by looking again: 'running' until the next
+// scan, then 'unseen' if that didn't find it. One that couldn't start keeps its command, to run by hand.
+const obInstalls = new Map<string, 'running' | 'unseen' | { why: string; cmd: string }>();
+// Build tools missing at some point stay at the top of their list once installed, rather than joining the folded rest.
+const obWasMissing = new Set<string>();
+const obNote = (what: string, fix: string) => `<div class="ob-note" role="alert">${svgIcon('obAlert')}<div><p>${what}</p><p>To fix: ${fix}</p></div></div>`;
+function obRowHtml(t: DetectedTool, mark: string, sub: string, side: string): string {
+  const state = obInstalls.get(t.id), failed = !t.found && typeof state === 'object' ? state : null, busy = state === 'running';
+  if (!t.found) {
+    const { attrs, does } = toolInstall(t), label = attrs.startsWith('data-get') ? 'Download' : 'Install';
+    if (busy) sub = 'Finish in the terminal that opened';
+    else if (state === 'unseen') sub = 'Not found yet. Scan again once its install is done';
+    side = !attrs ? '' : `<button class="ob-btn sm" type="button" ${attrs} aria-label="${escAttr(`${busy ? 'Installing' : label} ${t.name}. ${does}`)}"${busy ? ' aria-busy="true"' : ''}>${busy ? '<span class="ob-spin"></span><span class="ob-shimmer">Installing</span>' : label}</button>`;
+  }
+  return `<div class="ob-row" data-tool="${escAttr(t.id)}">${mark}<span class="grow">${esc(t.name)}<small>${esc(sub)}</small></span>${side}</div>`
+    + (failed ? obNote(esc(`Couldn't install ${t.name}. ${failed.why}`), `run <code>${esc(failed.cmd)}</code> in a terminal, then scan again.`) : '');
 }
-// A tool installed while Breeze was away comes back from the rescan found: before the list is redrawn, its install
-// button is shot where it shows, so the redraw can grow it into the Ready pill (morphPieces, the steps' own morph)
-// instead of swapping one for the other. Only on the tools step, and only for buttons in the list's visible part: a
-// ghost from a row scrolled out of sight would float over the card.
-function obInstalledShots(list: HTMLElement, byId: Map<string, { found: boolean }>): Map<string, ButtonShot> {
-  const shots = new Map<string, ButtonShot>();
-  if (step !== STEP.tools || motionOff() || reducedMotion()) return shots;
-  const box = list.getBoundingClientRect();
-  $$<HTMLElement>('.ob-tool.missing', list).forEach(row => {
-    const b = row.querySelector<HTMLElement>('.btn'), id = row.dataset.tool;
-    if (!b || !id || !byId.get(id)?.found) return;
-    const r = b.getBoundingClientRect();
-    if (r.height && r.top >= box.top && r.bottom <= box.bottom) shots.set(id, shootButton(b));
-  });
-  return shots;
+const obVersion = (t: { version: string | null }) => versionLabel(t.version).replace(/^v(?=\d)/, 'Version ') || 'Installed';
+const OB_COLOR_LOGOS = new Set(['antigravity', 'gemini', 'deepseek', 'dsh']); // shown in their own colours; the rest are white
+function obAgentsHtml(d: Detection): string {
+  // API agents show once connected; their keys are added in Settings → Agents.
+  return d.agents.filter(a => a.found || !a.api).map(a => obRowHtml(
+    { id: a.id, name: a.name, found: a.found, version: a.version, cmd: a.install, url: a.url },
+    OB_COLOR_LOGOS.has(a.id) ? `<img src="../../assets/icons/${BRAND_ICONS[a.id]}" alt="">` : monoMark(a.id),
+    a.found ? obVersion(a) : 'Not installed',
+    a.id === appState.agent ? '<span class="ob-tag" tabindex="-1">Default</span>'
+      : `<button class="ob-btn sm" type="button" data-default="${escAttr(a.id)}" aria-label="${escAttr(`Set default: ${a.name}`)}">Set default</button>`)).join('');
 }
-// After the redraw: each shot button grows into its row's pill while the dot turns green and the new version line
-// fades in.
-function morphInstalled(list: HTMLElement, shots: Map<string, ButtonShot>): void {
-  shots.forEach((shot, id) => {
-    const row = list.querySelector<HTMLElement>(`.ob-tool[data-tool="${CSS.escape(id)}"]`);
-    const pill = row?.querySelector<HTMLElement>('.pill');
-    if (!row || !pill) return;
-    morphPieces([shot], [pill]);
-    obRun($('.ob-tool-dot', row), [{ backgroundColor: '#b45309' }, { backgroundColor: '#1a8f4c' }], { duration: OB_D * .6, easing: OB_FADE });
-    fadeAt($('.ob-tool-sub', row), 0, OB_D * .35);
-  });
-}
-function renderObTools(d: Detection): void {
+function obBuildToolsHtml(d: Detection): string {
   const byId = new Map<string, DetectedTool>([...d.tools, ...(d.servers ?? [])].map(t => [t.id, t]));
-  let missing = 0;
-  const html = OB_TOOL_GROUPS.map(g => {
-    const rows = g.ids.map(id => byId.get(id)).filter((t): t is DetectedTool => !!t);
-    missing += rows.filter(t => !t.found).length;
-    return rows.length ? `<div class="ob-tool-group" role="group" aria-label="${escAttr(g.title)}">${esc(g.title)}${g.note ? ` <small>${esc(g.note)}</small>` : ''}</div>${rows.map(obToolRowHtml).join('')}` : '';
-  }).join('');
-  const list = $('#obToolList'), shots = obInstalledShots(list, byId);
-  list.innerHTML = html;
-  bindToolButtons(list);
-  morphInstalled(list, shots);
-  $('#obToolPill').className = missing ? 'pill warn' : 'pill ok';
-  swapText($('#obToolPill'), missing ? `${missing} to install` : 'All set');
+  const tools = Object.entries(OB_TOOLS).flatMap(([id, about]) => {
+    const t = byId.get(id);
+    return t ? [{ ...t, name: about.name ?? t.name, what: about.what }] : [];
+  });
+  tools.forEach(t => { if (!t.found) obWasMissing.add(t.id); });
+  const row = (t: typeof tools[number]) => obRowHtml(t, '', t.found ? obVersion(t) : t.what, '<span class="ob-tag ok">Ready</span>');
+  const first = tools.filter(t => obWasMissing.has(t.id)), rest = tools.filter(t => !obWasMissing.has(t.id));
+  const more = first.length ? `${rest.length} more ${rest.length === 1 ? 'is' : 'are'} ready` : `All ${rest.length} are ready`;
+  return first.map(row).join('') + (rest.length
+    ? `<button class="ob-row ob-more" type="button" data-more aria-expanded="${obMoreOpen}"><span class="grow">${more}</span>${svgIcon('obChevron')}</button>${obMoreOpen ? rest.map(row).join('') : ''}` : '');
 }
-// The Tools step's other card: the coding agents, each missing one with its one-click install, and which is the default.
-// API agents show once connected; their keys are added in Settings → Agents.
-function renderObAgents(d: Detection): void {
-  const agents = d.agents.filter(a => a.found || !a.api);
-  const html = agents.map(a => {
-    if (!a.found) return obToolRowHtml({ id: a.id, name: a.name, found: false, version: null, cmd: a.install, url: a.url });
-    const side = a.id === appState.agent
-      ? '<span class="pill blue" tabindex="-1">Default</span>'
-      : `<button class="btn btn-sm" data-default="${escAttr(a.id)}" aria-label="${escAttr(`Set ${a.name} as the default agent`)}">Set default</button>`;
-    return `<div class="ob-tool" data-tool="${escAttr(a.id)}"><span class="ob-tool-dot" aria-hidden="true"></span><span><span class="ob-tool-name">${esc(a.name)}</span><span class="ob-tool-sub">${esc(versionLabel(a.version) || 'Installed')}</span></span>${side}</div>`;
-  }).join('');
-  const list = $('#obAgentList');
-  const shots = obInstalledShots(list, new Map(agents.map(a => [a.id, a])));
-  list.innerHTML = `<div class="ob-tool-group">Pick your default <small>most installs need Node.js; API keys go in Settings → Agents</small></div>${html}`;
-  bindToolButtons(list);
-  $$('[data-default]', list).forEach(b => b.onclick = () => {
-    const agent = agents.find(a => a.id === b.dataset.default);
+function drawObTools(): void {
+  const d = appState.detect;
+  const html = obLooking ? '<div class="ob-row ob-looking"><span class="ob-spin"></span><span class="ob-shimmer">Looking for your tools</span></div>'
+    : (obScanError ? obNote(esc(`Couldn't look for your tools. ${obScanError}`), 'press Scan again, the round arrow above.') : '') + (d ? obKind === 'agents' ? obAgentsHtml(d) : obBuildToolsHtml(d) : '');
+  if (html === obListHtml) return; // a scan that changed nothing leaves the list, and the focus in it, alone
+  obListHtml = html;
+  $('#obToolList').innerHTML = html;
+}
+// The list after a scan or an install: the step's height glides, and the install button of something now found grows into
+// the tag that replaces it (morphPieces, the steps' own morph). Only a button in the list's visible part: a ghost from a
+// row scrolled out of sight would float over the rest.
+function refreshObTools(): void {
+  const list = $('#obToolList');
+  const shots = new Map<string, ButtonShot>();
+  const still = step !== STEP.tools || motionOff() || reducedMotion() || $('#onboard').classList.contains('ob-flying');
+  const box = list.getBoundingClientRect();
+  if (!still && !obLooking) $$('[data-tool]', list).forEach(row => {
+    const b = row.querySelector<HTMLElement>('[data-run-cmd], [data-get]'), r = b?.getBoundingClientRect();
+    if (b && r && r.top >= box.top && r.bottom <= box.bottom) shots.set(row.dataset.tool ?? '', shootButton(b));
+  });
+  const looking = !!list.querySelector('.ob-looking');
+  glideSheet(drawObTools);
+  if (!still && looking !== !!list.querySelector('.ob-looking')) fadeNew(list.children);
+  shots.forEach((shot, id) => {
+    const tag = list.querySelector<HTMLElement>(`[data-tool="${CSS.escape(id)}"] > :is(.ob-tag, [data-default])`);
+    if (tag) morphPieces([shot], [tag]);
+  });
+}
+async function startObInstall(id: string, cmd: string): Promise<void> {
+  obInstalls.set(id, 'running');
+  refreshObTools();
+  const why = await api.sys.runCommand(cmd).then(ok => ok ? '' : 'Breeze could not open a terminal for it.', errMsg);
+  if (why) obInstalls.set(id, { why, cmd }); else installStarted = Date.now();
+  refreshObTools();
+}
+$('#obToolList').onclick = e => {
+  const b = (e.target as Element).closest<HTMLElement>('[data-run-cmd], [data-get], [data-default], [data-more]');
+  if (!b) return;
+  const list = $('#obToolList'), { runCmd, get, default: agentId } = b.dataset;
+  if (runCmd) background(startObInstall((b.closest('[data-tool]') as HTMLElement).dataset.tool ?? '', runCmd));
+  else if (get) background(api.sys.openExternal(get));
+  else if (agentId) {
+    const agent = appState.detect?.agents.find(a => a.id === agentId);
     if (!agent) return;
     makeDefaultAgent(agent);
-    renderObAgents(d);
-    $(`.ob-tool[data-tool="${CSS.escape(agent.id)}"] .pill`, list).focus();
-  });
-  morphInstalled(list, shots);
+    drawObTools();
+    $(`[data-tool="${CSS.escape(agentId)}"] .ob-tag`, list).focus();
+  } else foldList(list, !obMoreOpen, () => { obMoreOpen = !obMoreOpen; drawObTools(); $('[data-more]', list).focus({ preventScroll: true }); });
+};
+// The gray block under the chosen half: its leading edge gets there first, so it stretches over and springs to rest.
+function placeObThumb(animate: boolean): void {
+  const seg = $('#obKind'), thumb = $('.ob-thumb', seg), on = $('[aria-pressed="true"]', seg);
+  if (!on.offsetWidth) return;
+  const to = { left: on.offsetLeft, right: seg.clientWidth - on.offsetLeft - on.offsetWidth };
+  const from = { left: parseFloat(thumb.style.left), right: parseFloat(thumb.style.right) };
+  for (const side of ['left', 'right'] as const) {
+    thumb.style[side] = `${to[side]}px`;
+    const ahead = side === (to.left > from.left ? 'right' : 'left');
+    if (animate && !motionOff() && !reducedMotion()) thumb.animate([{ [side]: `${from[side]}px` }, { [side]: `${to[side]}px` }], { duration: ahead ? 380 : 520, easing: SPRING });
+  }
 }
+new ResizeObserver(() => placeObThumb(false)).observe($('#obKind')); // first laid out, and the font arriving
+$('#obKind').onclick = e => {
+  const kind = (e.target as Element).closest<HTMLElement>('button')?.dataset.kind;
+  if (!kind || kind === obKind) return;
+  obKind = kind;
+  $$('#obKind button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
+  placeObThumb(true);
+  morphList($('#obToolList'), drawObTools);
+};
 function renderDetection(): void {
   const d = appState.detect;
   if (!d) return;
-  renderObTools(d);
-  renderObAgents(d);
-
+  refreshObTools();
   renderToolStatus();
   renderAgentBar();
   // Home's Agent tab, if it's showing, picks up agents the scan just found.
@@ -489,7 +519,12 @@ function renderToolStatus(): void {
   el.innerHTML = `<span class="${warn ? 'dot-warn' : 'dot-ok'}"></span> ${esc(text)}`;
   el.title = d.tools.filter(t => t.found || !t.optional).map(t => `${toolLabel(t.name)} ${t.found ? 'ready' : 'missing'}`).join('\n');
 }
-$('#rescan').onclick = () => { detectTools(true).catch(() => { /* the agent card shows the error */ }); };
+$('#rescan').onclick = () => {
+  if (obLooking) return;
+  obLooking = true;
+  refreshObTools();
+  detectTools(true).catch(() => { /* the list shows the error */ });
+};
 
 function selectedAgent(): DetectedAgent | null {
   return appState.detect?.agents.find(a => a.id === appState.agent && a.found) ?? null;

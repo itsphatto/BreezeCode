@@ -1,0 +1,188 @@
+/* Breeze Code design system — generated from tokens.json */
+:root, [data-theme="dark"] {
+  --bg: #1b1b1b; /* The window: chat and editor. */
+  --bg-1: #212121; /* Panels: rail, left panel, title bar, cards in the chat. */
+  --bg-2: #2a2a2a; /* Insets: your messages, tags, code in cards, notes. */
+  --bg-3: #343434; /* The empty part of meters and sliders. */
+  --raised: #262626; /* Things above the page: menus, dialogs, toasts, buttons. */
+  --thumb: #444444; /* The sliding block in a SegmentedControl. */
+  --line: #333333; /* The few lines inside a surface. */
+  --line-hi: #454545; /* Edges of buttons, fields and pop-ups. */
+  --line-strong: #7d7d7d; /* Focus, unticked boxes, switches that are off. At least 3:1 on bg, bg-1 and raised. */
+  --text: #f2f2f2; /* Main words, on every surface. */
+  --text-2: #b4b4b4; /* Explanations and idle icons, on every surface. */
+  --text-3: #a0a0a0; /* Hints, times and line numbers, on bg to bg-2 and raised. */
+  --blue: #005eff; /* The brand colour. Fill of the one main action, with on-blue words. Not for words on dark. */
+  --blue-hover: #004ee0; /* The blue fill under the pointer. */
+  --on-blue: #ffffff; /* Words and icons on blue and danger. */
+  --blue-text: #7aa5ff; /* A link under the pointer, and nothing else. */
+  --ok: #45d18c; /* Done, added, ready. Always with a word or a tick. */
+  --ok-soft: #1d3327; /* Fill behind ok, and added lines. */
+  --warn: #f2b54a; /* Needs you, nearly full, changed. */
+  --warn-fill: #f2b54a; /* Amber dots and full meters. Not for words. */
+  --warn-soft: #3a2f1c; /* Fill behind warn, and the paused line. */
+  --err: #ff7b80; /* Failed, removed, errors. */
+  --err-soft: #3d2223; /* Fill behind err, and removed lines. */
+  --danger: #cf2a30; /* Fill of a destructive button, with on-blue words. */
+  --danger-hover: #b52228; /* The danger fill under the pointer. */
+  --hover: #ffffff0f; /* Wash over anything under the pointer. Gray, never blue. */
+  --press: #ffffff1c; /* Wash over anything selected. Gray, never blue. */
+  --scrim: #00000073; /* Over the blurred page behind a dialog. */
+  --find: #5c4a1c; /* Search matches in code. */
+  --syn-key: #d4a3f0; /* Code: keywords. */
+  --syn-text: #8fd6a8; /* Code: text in quotes. */
+  --syn-name: #7aa5ff; /* Code: names of functions. */
+  --syn-num: #f2b54a; /* Code: numbers. */
+  --heat-1: #1b3566; /* Contribution graph: a few. */
+  --heat-2: #1f4fa8; /* Contribution graph: some. */
+  --heat-3: #3d78ee; /* Contribution graph: many. */
+  --heat-4: #8fb4ff; /* Contribution graph: most. */
+  --agent-claude: #d97757; /* Claude's mark and caret only. Not for words. */
+  --agent-openrouter: #c8ff00; /* OpenRouter's mark only: lime on dark, near black on light. */
+  --shadow-pop: 0 16px 40px -14px rgba(0,0,0,0.7); /* Menus, dialogs, toasts and the tour. Nothing on the page itself has a shadow. */
+}
+[data-theme="light"] {
+  --bg: #ffffff;
+  --bg-1: #f7f7f7;
+  --bg-2: #efefef;
+  --bg-3: #e5e5e5;
+  --raised: #ffffff;
+  --thumb: #ffffff;
+  --line: #e4e4e4;
+  --line-hi: #d0d0d0;
+  --line-strong: #858585;
+  --text: #141414;
+  --text-2: #505050;
+  --text-3: #636363;
+  --blue: #005eff;
+  --blue-hover: #004ee0;
+  --on-blue: #ffffff;
+  --blue-text: #0052e6;
+  --ok: #0f7a41;
+  --ok-soft: #e6f5ec;
+  --warn: #8a5000;
+  --warn-fill: #c27400;
+  --warn-soft: #fcf1df;
+  --err: #c9272d;
+  --err-soft: #fdecec;
+  --danger: #cf2a30;
+  --danger-hover: #b52228;
+  --hover: #0000000d;
+  --press: #00000017;
+  --scrim: #0000002e;
+  --find: #ffe08a;
+  --syn-key: #8534ad;
+  --syn-text: #0f7a41;
+  --syn-name: #0052e6;
+  --syn-num: #8a5000;
+  --heat-1: #c9dcff;
+  --heat-2: #8fb6ff;
+  --heat-3: #3d82ff;
+  --heat-4: #0046c2;
+  --agent-claude: #d97757;
+  --agent-openrouter: #141414;
+  --shadow-pop: 0 16px 40px -14px rgba(0,0,0,0.24);
+}
+:root {
+  --space-4: 4px; /* Between parts inside one control. */
+  --space-8: 8px; /* Between controls, and inside rows. */
+  --space-12: 12px; /* Inside buttons and cards. */
+  --space-16: 16px; /* Between small groups. */
+  --space-24: 24px; /* Between groups on a page. */
+  --space-32: 32px; /* Between sections. */
+  --r-xs: 6px; /* Tags, ticks. */
+  --r-sm: 9px; /* Rows, small buttons, icon buttons. */
+  --r-md: 12px; /* Buttons, fields, menus, notes. */
+  --r-lg: 18px; /* Cards, dialogs, toasts, the prompt box, board boxes. */
+  --h-small: 26px; /* Buttons inside cards and toolbars. */
+  --h-default: 32px; /* Rows, buttons and fields. */
+  --h-large: 40px; /* Setup buttons. */
+  --h-two-line: 48px; /* Rows with a second line. */
+  --font-display: Unbounded, "Google Sans", "Instrument Sans", sans-serif;
+  --font-ui: "Instrument Sans", "Google Sans", "Segoe UI", system-ui, sans-serif;
+  --font-code: "Google Sans Code", "Google Sans", Consolas, monospace;
+  --text-t-hero: 500 32px/40px var(--font-display); /* The Home greeting and setup. Once per screen. */
+  --text-t-page: 500 22px/30px var(--font-display); /* The title of a full page. */
+  --text-t-dialog: 500 16px/24px var(--font-display); /* The title of a dialog. Nothing smaller uses Unbounded. */
+  --text-t-panel: 650 13px/20px var(--font-ui); /* Titles of panels, cards and groups. */
+  --text-t-body: 400 13px/20px var(--font-ui); /* Everything else: rows, replies, explanations. Weight 500 in buttons. */
+  --text-t-small: 400 12px/16px var(--font-ui); /* Times, hints and counts. The smallest size for reading. */
+  --text-t-code: 400 13px/20px var(--font-code); /* Editor, terminal, commands and file names. */
+}
+.t-hero {
+  font-family: var(--font-display);
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.t-page {
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+.t-dialog {
+  font-family: var(--font-display);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.t-panel {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+.t-body {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.t-small {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.t-code {
+  font-family: var(--font-code);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+@font-face {
+  font-family: "Unbounded";
+  src: url("fonts/Unbounded-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("fonts/InstrumentSans-Variable.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Google Sans Code";
+  src: url("fonts/GoogleSansCode-Latin.woff2") format("woff2");
+  font-weight: 300 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Google Sans";
+  src: url("fonts/GoogleSans-Thai.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}

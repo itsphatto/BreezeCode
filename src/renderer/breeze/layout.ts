@@ -282,9 +282,9 @@ function popupWinControls(d: Document): HTMLElement {
   box.className = 'win-controls term-win-controls';
   box.setAttribute('role', 'group');
   box.setAttribute('aria-label', 'Window');
-  box.innerHTML = `<button class="win-btn" type="button" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M0 5.5h10" /></svg></button>`
-    + `<button class="win-btn win-max" type="button" title="Maximize" aria-label="Maximize">${svgIcon('winMaximize', 10)}</button>`
-    + `<button class="win-btn win-close" type="button" title="Close" aria-label="Close"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M.5.5l9 9M9.5.5l-9 9" /></svg></button>`;
+  box.innerHTML = `<button class="win-btn" type="button" title="Minimize" aria-label="Minimize">${svgIcon('winMinimize')}</button>`
+    + `<button class="win-btn win-max" type="button" title="Maximize" aria-label="Maximize">${svgIcon('winMaximize')}</button>`
+    + `<button class="win-btn win-close" type="button" title="Close" aria-label="Close">${svgIcon('winClose')}</button>`;
   const [min, max, close] = [...box.children] as HTMLElement[];
   min.onclick = () => background(api.win.termPopup('minimize'));
   max.onclick = () => background(api.win.termPopup('toggleMaximize'));
@@ -294,7 +294,7 @@ function popupWinControls(d: Document): HTMLElement {
 api.win.onTermMaximized(on => {
   const max = termPopup?.document.querySelector<HTMLElement>('.term-win-controls .win-max');
   if (!max) return;
-  max.innerHTML = svgIcon(on ? 'winRestore' : 'winMaximize', 10);
+  max.innerHTML = svgIcon(on ? 'winRestore' : 'winMaximize');
   max.title = on ? 'Restore' : 'Maximize';
   max.setAttribute('aria-label', max.title);
 });

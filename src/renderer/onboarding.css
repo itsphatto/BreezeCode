@@ -1,0 +1,738 @@
+/* ================= Setup: the welcome, name, account and tools steps ================= */
+/* One look for everyone, whatever the theme (Home, the step after these, follows the theme: breeze.css). There is no
+   panel: everything sits straight on the night sky (launch.css .ob-sky), so the quiet words are lighter than the app's.
+   Motion between the steps: onboarding.ts. */
+@property --ul-l { syntax: '<percentage>'; inherits: false; initial-value: 100%; }
+@property --ul-r { syntax: '<percentage>'; inherits: false; initial-value: 100%; }
+
+.onboard .ob-setup {
+  color-scheme: dark;
+  --bg: #1b1b1b;
+  --bg-2: #2a2a2a;
+  --bg-3: #343434;
+  --raised: #262626;
+  --thumb: #444;
+  --line-hi: #454545;
+  --line-strong: #7d7d7d;
+  --text: #f2f2f2;
+  --text-2: rgb(255 255 255 / .78);
+  --text-3: #a0a0a0;
+  --blue: #005eff;
+  --blue-hover: #004ee0;
+  --blue-text: #7aa5ff;
+  --ok: #45d18c;
+  --ok-soft: #1d3327;
+  --err: #ff7b80;
+  --err-soft: #3d2223;
+  --hover: rgb(255 255 255 / .06);
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  display: grid;
+  place-content: safe center;
+  justify-items: center;
+  width: 100%;
+  height: 100vh;
+  padding: 48px 16px 24px;
+  overflow: auto;
+  color: var(--text);
+  font: 400 13px/20px var(--font-ui);
+}
+
+.ob-setup,
+.ob-setup *,
+.ob-ghost * {
+  corner-shape: squircle;
+}
+
+.ob-setup p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.ob-setup :focus-visible {
+  outline: 2px solid var(--line-strong);
+  outline-offset: 2px;
+}
+
+/* Focused by script so a keyboard or screen reader user lands on the new step (playStep); not a control. */
+.ob-step :is(h1, h2)[tabindex]:focus {
+  outline: none;
+}
+
+/* The swirl (launch.css). */
+.ob-logo {
+  width: 40px;
+  height: 35px;
+}
+
+.ob-hero,
+.ob-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  text-wrap: pretty;
+}
+
+.ob-hero {
+  color: #fff;
+  font-size: 32px;
+  line-height: 40px;
+  letter-spacing: -.02em;
+}
+
+.ob-title {
+  font-size: 22px;
+  line-height: 30px;
+  letter-spacing: -.015em;
+}
+
+.ob-muted,
+.ob-small {
+  color: var(--text-2);
+}
+
+.ob-small {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.onboard .ob-setup[data-step="0"] {
+  gap: 8px;
+  color: #fff;
+  text-align: center;
+}
+
+.ob-setup[data-step="0"] .ob-logo {
+  width: 96px;
+  height: 84px;
+  margin-bottom: 12px;
+}
+
+.ob-setup[data-step="0"] .ob-start {
+  margin-top: 20px;
+}
+
+/* ---------- a step's column ---------- */
+.ob-sheet {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-content: start;
+  width: min(400px, calc(100vw - 56px));
+  overflow-clip-margin: 8px;
+}
+
+.tools .ob-sheet {
+  width: min(480px, calc(100vw - 56px));
+}
+
+.ob-words {
+  display: grid;
+  gap: 4px;
+}
+
+#obNameForm,
+#obSignin,
+.ob-choices {
+  display: grid;
+  gap: 8px;
+}
+
+.ob-sheet .ob-start,
+.ob-choices .ob-btn {
+  width: 100%;
+}
+
+.ob-apart {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* ---------- controls ---------- */
+.ob-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-hi);
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--text);
+  font: 500 13px/20px var(--font-ui);
+  white-space: nowrap;
+  user-select: none;
+  transition: background-color .12s, transform .16s var(--ease-out);
+}
+
+.ob-btn:hover:not(:disabled) {
+  background-color: #333;
+}
+
+.ob-btn:active:not(:disabled) {
+  transform: scale(.97);
+}
+
+.ob-btn:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
+.ob-btn[aria-busy="true"] {
+  pointer-events: none;
+}
+
+.ob-btn.primary {
+  border-color: transparent;
+  background: var(--blue);
+  color: #fff;
+}
+
+.ob-btn.primary:hover:not(:disabled) {
+  background: var(--blue-hover);
+}
+
+.ob-btn.quiet {
+  border-color: transparent;
+  background: none;
+  color: var(--text-2);
+}
+
+.ob-btn.quiet:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.ob-btn.sm {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+.ob-btn.lg {
+  height: 40px;
+  padding: 0 18px;
+}
+
+/* Always its own layer: promoted only while it moves, its words snapped to the pixel grid as a press settled. */
+.ob-start {
+  will-change: transform;
+}
+
+.ob-ib {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--text-2);
+  transition: background-color .12s, color .12s, transform .16s var(--ease-out);
+}
+
+.ob-ib:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.ob-ib:active {
+  transform: scale(.94);
+}
+
+/* Over the app-wide icon growth (breeze.css "Micro-animations"): here an icon acts once as the pointer arrives. */
+.onboard .ob-setup svg {
+  flex: none;
+  stroke-width: 1.6;
+  transform: none;
+  transition: none;
+}
+
+.ob-btn:hover svg {
+  animation: ob-nudge .4s ease-in-out;
+}
+
+.onboard .ob-ib svg {
+  transition: rotate .5s cubic-bezier(.3, 1.4, .5, 1);
+}
+
+.ob-ib:hover svg {
+  rotate: 45deg;
+}
+
+@keyframes ob-nudge {
+  50% { scale: 1.14; }
+}
+
+/* A link is plain words until hover: then it turns blue and its underline runs in from the left to a stop. Each end of
+   the line moves on its own, so leaving halfway carries on from where it is. Clipped, not scaled: a scaled 1px line
+   shifts as it stops. */
+.ob-link {
+  position: relative;
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color .16s;
+}
+
+.ob-link::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: currentColor;
+  clip-path: inset(0 var(--ul-r) 0 var(--ul-l));
+  transition: --ul-l .4s var(--ease-out), --ul-r 0s .4s;
+}
+
+.ob-link:is(:hover, :focus-visible) {
+  color: var(--blue-text);
+}
+
+.ob-link:is(:hover, :focus-visible)::after {
+  --ul-l: 0%;
+  --ul-r: 0%;
+  transition: --ul-l 0s, --ul-r .5s var(--ease-out);
+}
+
+.ob-field {
+  display: grid;
+  gap: 6px;
+}
+
+.ob-field > span {
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
+
+.ob-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-hi);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  transition: border-color .12s;
+}
+
+/* In focus only the edge changes: no ring, no glow. */
+.onboard .ob-input:focus {
+  border-color: var(--line-strong);
+  outline: none;
+}
+
+/* The box to tick: the tick springs in and out. */
+.ob-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 32px;
+  padding-block: 6px;
+  cursor: pointer;
+}
+
+.ob-pick input {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ob-box {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 6px;
+  color: #fff;
+  transition: background-color .16s, border-color .16s;
+}
+
+.onboard .ob-setup .ob-box svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.6;
+  scale: 0;
+  transition: scale .36s var(--spring-bounce);
+}
+
+.ob-pick input:checked + .ob-box {
+  border-color: var(--blue);
+  background: var(--blue);
+}
+
+.onboard .ob-pick input:checked + .ob-box svg {
+  scale: 1;
+}
+
+.ob-pick input:focus-visible + .ob-box {
+  outline: 2px solid var(--line-strong);
+  outline-offset: 2px;
+}
+
+/* Agents or Build tools: the gray block stretches over, then springs (pickObKind, setup.ts). */
+.ob-seg {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--bg-2);
+}
+
+.ob-seg button {
+  position: relative;
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--text-2);
+  font: 500 13px/20px var(--font-ui);
+  white-space: nowrap;
+}
+
+.ob-seg button:hover,
+.ob-seg button[aria-pressed="true"] {
+  color: var(--text);
+}
+
+.ob-thumb {
+  position: absolute;
+  z-index: -1;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 9px;
+  background: var(--thumb);
+}
+
+.ob-tag {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 9px;
+  background: var(--bg-3);
+  color: var(--text);
+  font: 500 12px/16px var(--font-ui);
+  white-space: nowrap;
+}
+
+.ob-tag.ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+/* What failed, why, and how to fix it. */
+.ob-note {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--err-soft);
+  overflow-wrap: anywhere;
+}
+
+.ob-note > svg {
+  margin-top: 2px;
+  color: var(--err);
+}
+
+.ob-note p + p {
+  margin-top: 2px;
+  color: var(--text-2);
+}
+
+.ob-note code {
+  font: 400 12px/20px var(--font-code);
+}
+
+.ob-busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ob-spin {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid transparent;
+  border-top-color: currentColor;
+  border-radius: 50%;
+  corner-shape: round;
+  animation: spin .7s linear infinite;
+}
+
+.ob-btn .ob-spin {
+  width: 13px;
+  height: 13px;
+}
+
+.ob-shimmer {
+  color: transparent;
+  background: linear-gradient(100deg, var(--text-3) 40%, var(--text) 50%, var(--text-3) 60%) 100% 0 / 250% 100%;
+  background-clip: text;
+  animation: ob-shimmer 1.6s linear infinite;
+}
+
+@keyframes ob-shimmer {
+  to { background-position: -50% 0; }
+}
+
+/* ---------- account ---------- */
+.ob-wait {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px 8px;
+  padding: 4px 0;
+  text-align: center;
+}
+
+.ob-wait > :is(.ob-busy, p),
+.ob-code > span {
+  flex: 0 0 100%;
+  justify-content: center;
+}
+
+.ob-code {
+  display: contents;
+}
+
+.ob-code > span > span {
+  display: inline-block;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--bg-2);
+  font: 400 22px/30px var(--font-code);
+  letter-spacing: .08em;
+  user-select: text;
+}
+
+.ob-acct {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+}
+
+.ob-acct .avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  border: 0;
+  corner-shape: round;
+  font-size: 15px;
+}
+
+.ob-acct > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ob-acct small,
+.ob-row small {
+  display: block;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* ---------- tools ---------- */
+.ob-tool-list {
+  display: grid;
+  gap: 2px;
+  max-height: 340px;
+  margin-inline: -8px;
+  overflow: auto;
+}
+
+.ob-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+
+.ob-row > .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.ob-row .board-mark {
+  flex: none;
+}
+
+.ob-row .board-mark-codex {
+  mask-image: url(../../assets/icons/openai.svg);
+}
+.ob-row .board-mark-claude {
+  color: #d97757;
+}
+
+.ob-row > img {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.ob-row.ob-more,
+.ob-row.ob-looking {
+  min-height: 32px;
+  padding-block: 0;
+}
+
+button.ob-row:hover {
+  background: var(--hover);
+}
+
+.ob-more[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+
+.ob-tool-list .ob-note {
+  margin: 4px 8px 8px;
+}
+
+/* ---------- what the motion between steps works with (onboarding.ts) ---------- */
+/* The step being left (goStep) and the one arriving share one cell, so both can show while the first fades. */
+.onboard .ob-step.ob-leaving {
+  z-index: 1;
+  pointer-events: none;
+}
+
+.onboard.ob-flying,
+.onboard.ob-flying .ob-setup {
+  overflow: hidden;
+}
+
+/* A piece on its way between steps (morphPieces): a box moving and resizing from the old piece's place to the new
+   one's, holding a copy of each (styles written onto them) that cross-fade. The box draws nothing itself. The copies
+   add (plus-lighter, inside the ghost's own group): at any moment old + new opacity is 1, so an opaque piece never
+   turns see-through mid-change and a translucent one goes straight from its old strength to its new. */
+.ob-ghost {
+  position: fixed;
+  z-index: 2;
+  isolation: isolate;
+  pointer-events: none;
+}
+
+.ob-layer {
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: plus-lighter;
+}
+
+/* A real piece under its ghost until the ghost lands: unseen, and the pointer passes through it. */
+.ob-held {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Measuring where a piece lands: its transitions end at once, so it's read as it will look (shootButton). */
+.ob-settle,
+.ob-settle * {
+  transition: none !important;
+}
+
+/* Letters of a heading, each animated on its own (lettersIn). */
+.ob-word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.ob-ch {
+  display: inline-block;
+  white-space: pre;
+}
+
+/* Drawn ahead, nearly invisible, in the shared cell (prewarmSteps, prepareHome): the GPU has its shaders and the step's
+   picture before it first shows, so its first frame isn't a stall and its fade-in doesn't start late and then jump. It
+   keeps .hidden, so everything that asks whether the step is showing (the title bar, Home's shortcuts, the :has()
+   rules) still hears no; only its display comes back. Under the sky (z-index -1), where 1% can't be seen. */
+.onboard .ob-step.hidden.ob-prewarm {
+  display: grid !important;
+  z-index: -1;
+  opacity: .01;
+  pointer-events: none;
+  animation: none;
+}
+
+.ob-prewarm-probe {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 40px;
+  height: 40px;
+  opacity: .01;
+  isolation: isolate;
+  pointer-events: none;
+}
+
+.ob-prewarm-probe i {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  background: #fff;
+  mix-blend-mode: plus-lighter;
+}
+
+/* The welcome stays hidden until the script is ready (init.ts), then its parts rise in one after another. */
+.ob-await > * {
+  opacity: 0;
+}
+
+.ob-intro > * {
+  animation: rise 1.25s var(--spring) backwards;
+}
+
+.ob-intro > h1 {
+  animation-delay: .34s;
+}
+
+.ob-intro > .ob-lead {
+  animation-delay: .42s;
+}
+
+.ob-intro > .ob-start {
+  animation-delay: .54s;
+}
+
+/* After the launch its logo moves in from the middle of the window (parkLogo): no rise of its own over that. */
+.ob-morph > .ob-logo {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-intro > *,
+  .ob-btn:hover svg {
+    animation: none;
+  }
+}

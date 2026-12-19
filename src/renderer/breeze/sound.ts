@@ -627,7 +627,7 @@ const sfx = (() => {
     if (e.pointerType !== 'mouse' || performance.now() - movedAt > 120) return;
     const t = e.target as Element;
     // Home's links, recent projects, rail and icon buttons too.
-    const btn = t.closest?.('.btn, #onboard :is(.icon-btn, .home-link, .recent-open, .act-btn, #homeProfile)');
+    const btn = t.closest?.('.btn, .ob-btn, #onboard :is(.icon-btn, .home-link, .recent-open, .act-btn, #homeProfile)');
     if (btn) { if (!btn.contains(e.relatedTarget as Node | null)) play('hover'); return; }
     const row = t.closest?.('.menu-item, [role="option"], .tree-item, .scm-row, .commit, .commit-detail-row');
     if (row && !row.contains(e.relatedTarget as Node | null)) play('rowHover');

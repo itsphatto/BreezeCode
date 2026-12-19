@@ -1,0 +1,207 @@
+/* Breeze Code parts. Colours, type, space and corners come from tokens.json. */
+:root {
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --spring: linear(0, .024, .084, .169, .268, .372, .476, .575, .665, .746, .816, .875, .923, .962, .991, 1.013, 1.029, 1.039, 1.044, 1.046, 1.045, 1.043, 1.039, 1.035, 1.03, 1.025, 1.021, 1.016, 1.012, 1.009, 1.006, 1.004, 1.002, 1.001, 1, .999, .998, .998, .998, .998, 1);
+  --spring-pop: linear(0, .056, .193, .371, .557, .729, .873, .984, 1.06, 1.105, 1.124, 1.124, 1.111, 1.091, 1.067, 1.044, 1.024, 1.008, .996, .989, .985, .984, .985, .987, .99, .993, .996, .998, 1, 1.001, 1);
+}
+*, ::before, ::after { box-sizing: border-box; }
+* { corner-shape: squircle; min-width: 0; }
+button, input, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; text-align: left; }
+button:disabled { cursor: default; }
+:focus-visible { outline: 2px solid var(--line-strong); outline-offset: 2px; }
+.ico { display: inline-grid; flex: none; width: 16px; height: 16px; }
+.ico svg { width: 100%; height: 100%; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.mark { flex: none; display: inline-block; width: 16px; height: 16px; background: currentColor; mask: var(--m) center / contain no-repeat; }
+.ui { font: 400 13px/20px var(--font-ui); color: var(--text); }
+.clip { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.grow { flex: 1; }
+
+/* Type styles come from tokens.json */
+:is(.t-hero, .t-page, .t-dialog, .t-panel, .t-body, .t-small, .t-code) { margin: 0; text-wrap: pretty; }
+.t-small { color: var(--text-2); }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--line-hi); border-radius: var(--r-md); background: var(--raised); color: var(--text); font: 500 13px/20px var(--font-ui); white-space: nowrap; transition: background-color .12s, transform .16s var(--ease-out); }
+.btn:hover:not(:disabled) { background: linear-gradient(var(--hover), var(--hover)) var(--raised); }
+.btn:active:not(:disabled) { transform: scale(.97); }
+.btn:disabled { opacity: .45; }
+.btn.primary { border-color: transparent; background: var(--blue); color: var(--on-blue); }
+.btn.primary:hover:not(:disabled) { background: var(--blue-hover); }
+.btn.quiet { border-color: transparent; background: none; color: var(--text-2); }
+.btn.quiet:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.btn.danger { border-color: transparent; background: var(--danger); color: #fff; }
+.btn.danger:hover:not(:disabled) { background: var(--danger-hover); }
+.btn.sm { height: 26px; padding: 0 9px; border-radius: var(--r-sm); font-size: 12px; }
+.btn.lg { height: 40px; padding: 0 18px; }
+.ib { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: var(--r-sm); color: var(--text-2); transition: background-color .12s, color .12s, transform .16s var(--ease-out); }
+.ib:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.ib:active:not(:disabled) { transform: scale(.94); }
+.ib[aria-pressed="true"], .ib[aria-current="true"] { background: var(--press); color: var(--text); }
+.ib:disabled { opacity: .4; }
+.ib.sm { width: 26px; height: 26px; }
+.ib.blue { background: var(--blue); color: #fff; }
+.ib.blue:hover:not(:disabled) { background: var(--blue-hover); color: #fff; }
+.ib.blue:disabled { background: var(--bg-3); color: var(--text-3); opacity: 1; }
+
+/* Links are plain words until hover: then the underline runs in from the left and glides to a stop, and a normal link turns blue. Quiet ones, for small print, keep their colour. */
+:is(.link, .qlink) { position: relative; color: inherit; text-decoration: none; transition: color .16s; }
+/* Each end of the line moves on its own, so leaving halfway carries on from where the line is. Clipped, not scaled: a scaled 1px line shifts as it stops. */
+@property --ul-l { syntax: "<percentage>"; inherits: false; initial-value: 100%; }
+@property --ul-r { syntax: "<percentage>"; inherits: false; initial-value: 100%; }
+.link:is(:hover, :focus-visible) { color: var(--blue-text); }
+:is(.link, .qlink)::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: currentColor; clip-path: inset(0 var(--ul-r) 0 var(--ul-l)); transition: --ul-l .4s var(--ease-out), --ul-r 0s .4s; }
+:is(.link, .qlink):is(:hover, :focus-visible)::after { --ul-l: 0%; --ul-r: 0%; transition: --ul-l 0s, --ul-r .5s var(--ease-out); }
+
+/* Text boxes: focus is a darker gray edge. No ring, no glow. */
+.field { display: grid; gap: 6px; }
+.field > span { color: var(--text-2); font-size: 12px; line-height: 16px; font-weight: 500; }
+.input { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--line-hi); border-radius: var(--r-md); background: var(--bg); color: var(--text); transition: border-color .12s; }
+.input:is(:focus, :focus-within) { outline: 0; border-color: var(--line-strong); }
+.input.bad { border-color: var(--err); }
+.input > input { flex: 1; width: 100%; border: 0; outline: 0; background: none; padding: 0; }
+::placeholder { color: var(--text-3); opacity: 1; }
+
+/* Tag: squircle, never a pill */
+.tag { display: inline-flex; align-items: center; gap: 4px; flex: none; height: 20px; padding: 0 7px; border-radius: var(--r-xs); background: var(--bg-2); color: var(--text-2); font: 500 12px/16px var(--font-ui); white-space: nowrap; }
+.tag.on { background: var(--bg-3); color: var(--text); }
+.tag.ok { background: var(--ok-soft); color: var(--ok); }
+.tag.warn { background: var(--warn-soft); color: var(--warn); }
+.tag.err { background: var(--err-soft); color: var(--err); }
+.tag.as-btn { height: 26px; padding: 0 9px; border-radius: var(--r-sm); }
+
+/* Rows: lists, files, chats, settings */
+.list { position: relative; display: grid; gap: 2px; isolation: isolate; }
+.row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border-radius: var(--r-sm); color: var(--text); }
+button.row:hover, .row.over { background: var(--hover); }
+.row:is([aria-selected="true"], [aria-current="true"], [aria-checked="true"]) { background: var(--press); }
+.row .end { margin-left: auto; color: var(--text-3); font-size: 12px; flex: none; }
+.row:is([aria-selected="true"], [aria-current="true"], [aria-checked="true"]) :is(.end, .key) { color: var(--text-2); }
+.row.two { min-height: 48px; padding-block: 6px; }
+.row.two > .grow { display: grid; }
+.row.two small { color: var(--text-2); font-size: 12px; line-height: 16px; }
+.dot { flex: none; width: 7px; height: 7px; border-radius: 50%; corner-shape: round; background: var(--text-3); }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn-fill); } .dot.err { background: var(--err); } .dot.on { background: var(--text); }
+/* One gray block glides between the rows under the pointer */
+.glide { position: absolute; z-index: -1; left: 0; right: 0; top: 0; border-radius: var(--r-sm); background: var(--hover); opacity: 0; pointer-events: none; transition: opacity .14s; }
+.glide.on { opacity: 1; }
+.glide.move { transition: opacity .14s, transform .33s var(--spring), height .33s var(--spring); }
+.gliding > button.row:hover { background: none; }
+.gliding > button.row:is([aria-selected="true"], [aria-checked="true"]):hover { background: var(--press); }
+
+/* Segmented choice: the gray block stretches over, then springs */
+.seg { position: relative; isolation: isolate; display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--r-md); background: var(--bg-2); }
+.seg button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 26px; padding: 0 12px; border-radius: var(--r-sm); color: var(--text-2); font: 500 13px/20px var(--font-ui); white-space: nowrap; }
+.seg button:hover, .seg button[aria-pressed="true"] { color: var(--text); }
+.seg .thumb { position: absolute; z-index: -1; top: 3px; bottom: 3px; border-radius: var(--r-sm); background: var(--thumb); }
+
+/* Tabs: the blue bar stretches and springs to the new tab */
+.tabs { position: relative; display: flex; gap: 4px; }
+.tabs button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; color: var(--text-2); font: 500 13px/20px var(--font-ui); white-space: nowrap; }
+.tabs button:hover, .tabs button[aria-selected="true"] { color: var(--text); }
+.tabs .bar { position: absolute; bottom: 0; height: 2px; border-radius: 1px; background: var(--text); }
+
+/* Switch: click, or drag the knob 1:1 */
+.switch { --x: 0; position: relative; flex: none; width: 36px; height: 22px; border-radius: 11px; corner-shape: round; background: var(--line-strong); touch-action: none; transition: background-color .2s; }
+.switch[aria-checked="true"] { --x: 1; background: var(--blue); }
+.switch i { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; corner-shape: round; background: #fff; transform: translateX(calc(var(--x) * 14px)); transition: transform .4s var(--spring); }
+.switch[data-drag] i { transition: none; }
+.switch:disabled { opacity: .4; }
+
+/* Check and dot: the mark springs in and out */
+.pick { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
+.pick input { position: absolute; opacity: 0; width: 18px; height: 18px; margin: 0; cursor: pointer; }
+.box { display: grid; place-items: center; flex: none; width: 18px; height: 18px; border: 1.5px solid var(--line-strong); border-radius: var(--r-xs); color: #fff; transition: background-color .16s, border-color .16s; }
+.box.round { border-radius: 50%; corner-shape: round; }
+.box .ico { width: 14px; height: 14px; scale: 0; transition: scale .36s var(--spring-pop); }
+.box .ico svg { stroke-width: 2.6; }
+.box b { width: 8px; height: 8px; border-radius: 50%; corner-shape: round; background: #fff; scale: 0; transition: scale .36s var(--spring-pop); }
+:is(input:checked + .box, [aria-checked="true"] .box) { background: var(--blue); border-color: var(--blue); }
+:is(input:checked + .box, [aria-checked="true"] .box) > * { scale: 1; }
+.pick input:focus-visible + .box { outline: 2px solid var(--line-strong); outline-offset: 2px; }
+
+/* Dropdown and menu: the empty sheet opens fully, then the words follow. Closing runs it backwards. */
+.dd { position: relative; }
+.dd > .input { justify-content: space-between; cursor: pointer; }
+.pop { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; min-width: 100%; width: max-content; max-width: min(300px, 86vw); padding: 5px; visibility: hidden; }
+.pop.up { top: auto; bottom: calc(100% + 6px); }
+.pop.right { left: auto; right: 0; }
+.pop::before { content: ""; position: absolute; z-index: -1; inset: 0 0 calc(100% - 12px); border: 1px solid var(--line-hi); border-radius: var(--r-md); corner-shape: squircle; background: var(--raised); box-shadow: var(--shadow-pop); opacity: 0; transition: inset .22s var(--ease-out) .08s, opacity .08s .2s; }
+.pop.up::before { inset: calc(100% - 12px) 0 0; }
+.pop > * { opacity: 0; transform: translateY(-4px); transition: opacity .08s, transform .08s; }
+.pop.open { visibility: visible; }
+.pop.open::before { inset: 0; opacity: 1; transition: inset .36s var(--spring), opacity .08s; }
+.pop.open > * { opacity: 1; transform: none; transition: opacity .16s .16s, transform .3s var(--ease-out) .16s; }
+.pop.closing { visibility: visible; }
+.pop hr { height: 1px; margin: 5px 8px; border: 0; background: var(--line); }
+.pop .row .tick { width: 16px; color: var(--text); }
+
+/* Dialog: opens the same way, over a blurred page */
+.dlg { width: min(420px, calc(100vw - 32px)); margin: auto; padding: 20px; border: 0; background: none; color: var(--text); overflow: visible; isolation: isolate; }
+.dlg::before { content: ""; position: absolute; z-index: -1; inset: 0; border: 1px solid var(--line-hi); border-radius: var(--r-lg); corner-shape: squircle; background: var(--raised); box-shadow: var(--shadow-pop); animation: sheet-in .44s var(--spring) backwards; }
+.dlg > * { animation: words-in .28s var(--ease-out) .2s backwards; }
+.dlg::backdrop { background: var(--scrim); backdrop-filter: blur(8px); animation: fade .2s; }
+.dlg.closing::before { animation: sheet-in .24s var(--ease-out) .08s reverse both, fade .1s .22s reverse both; }
+.dlg.closing > * { animation: fade .08s reverse both; }
+.dlg.closing::backdrop { animation: fade .3s reverse both; }
+.dlg .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+@keyframes sheet-in { from { inset: 28% 20%; } }
+@keyframes words-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes fade { from { opacity: 0; } }
+
+/* Toast, tooltip */
+.toast { display: flex; align-items: flex-start; gap: 10px; width: min(340px, 100%); padding: 12px 14px; border: 1px solid var(--line-hi); border-radius: var(--r-lg); background: var(--raised); box-shadow: var(--shadow-pop); }
+.toast > .ico { margin-top: 2px; }
+.toast.ok { border-color: transparent; background: var(--ok-soft); } .toast.ok > .ico { color: var(--ok); }
+.toast.err { border-color: transparent; background: var(--err-soft); } .toast.err > .ico { color: var(--err); }
+.toasts { position: fixed; z-index: 60; right: 16px; bottom: 16px; width: min(340px, calc(100vw - 32px)); }
+.toasts .toast { animation: toast-in .4s var(--spring); }
+.toasts .toast.out { animation: toast-out .18s var(--ease-out) forwards; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(16px); } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+.tip { display: inline-flex; gap: 8px; padding: 5px 9px; border-radius: var(--r-sm); background: var(--text); color: var(--bg); font: 500 12px/16px var(--font-ui); white-space: nowrap; }
+.tip span { opacity: .72; }
+
+/* Failure: what failed, why, how to fix it */
+.note { display: flex; gap: 10px; padding: 12px 14px; border-radius: var(--r-md); background: var(--bg-2); }
+.note > .ico { margin-top: 2px; }
+.note.err { background: var(--err-soft); } .note.err > .ico { color: var(--err); }
+.note p { margin: 0; } .note p + p { margin-top: 2px; color: var(--text-2); }
+
+/* Progress */
+.spin { display: inline-block; flex: none; width: 16px; height: 16px; border: 2px solid transparent; border-top-color: currentColor; border-radius: 50%; corner-shape: round; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+.shimmer { color: transparent; background: linear-gradient(100deg, var(--text-3) 40%, var(--text) 50%, var(--text-3) 60%) 100% 0 / 250% 100%; background-clip: text; animation: shimmer 1.6s linear infinite; }
+@keyframes shimmer { to { background-position: -50% 0; } }
+.meter { height: 6px; border-radius: 3px; background: var(--bg-3); overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: 3px; background: var(--text); }
+.meter.warn i { background: var(--warn-fill); }
+
+/* Chat */
+.mine { align-self: flex-end; max-width: 85%; padding: 8px 12px; border-radius: var(--r-lg) var(--r-lg) var(--r-xs); background: var(--bg-2); }
+.reply { display: grid; gap: 10px; }
+.reply p { margin: 0; }
+.who { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.who small { color: var(--text-3); font-size: 12px; font-weight: 400; }
+.step { display: flex; align-items: center; gap: 8px; min-height: 26px; color: var(--text-2); }
+.step code, .file { font: 400 12px/16px var(--font-code); color: var(--text); }
+.card { display: grid; gap: 12px; padding: 14px; border-radius: var(--r-lg); background: var(--bg-1); }
+.card .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.card .key { width: 16px; color: var(--text-3); font: 500 12px/16px var(--font-code); text-align: center; }
+.cmd { overflow-x: auto; padding: 10px 12px; border-radius: var(--r-md); background: var(--bg-2); font: 400 13px/20px var(--font-code); white-space: pre; }
+.add { color: var(--ok); } .del { color: var(--err); }
+.diff { overflow-x: auto; padding: 10px 0; border-radius: var(--r-md); background: var(--bg-1); font: 400 13px/20px var(--font-code); }
+.diff div { display: flex; width: max-content; min-width: 100%; padding-right: 12px; white-space: pre; }
+.diff div::before { content: attr(data-n); flex: none; width: 44px; padding-right: 14px; color: var(--text-3); text-align: right; }
+.diff .a { background: var(--ok-soft); } .diff .d { background: var(--err-soft); }
+
+/* Prompt box */
+.prompt { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--line-hi); border-radius: var(--r-lg); background: var(--raised); transition: border-color .12s; }
+.prompt:focus-within { border-color: var(--line-strong); }
+.prompt textarea { display: block; width: 100%; min-height: 44px; max-height: 200px; padding: 4px 6px; border: 0; outline: 0; resize: none; background: none; field-sizing: content; }
+.prompt .tools { display: flex; align-items: center; gap: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after, ::backdrop { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
+  .shimmer { color: var(--text-2); background: none; }
+}

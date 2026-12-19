@@ -1,14 +1,16 @@
-/* ---------- launch: a glimpse of light opens into the window, the swirl settles in the middle, then the app shows ---------- */
+/* ---------- launch: a ball of light is pushed to the bottom and opens into the sky, the swirl settles in the middle, then the app shows ---------- */
 /* Shared by the splash window (launch.html) and the app page (breeze.html).
-   Timeline: light bubbles around for 0.8s, then opens into the sky (1s, ease-in-out), the swirl settles in by 2.1s and
-   holds 1.8s. In the desktop app the intro plays in its own see-through splash window over the desktop, and at the
-   hand-off the app window fades in over it (main.js). In a browser the whole intro plays in the page itself and lifts
+   Timeline: light bubbles around for 0.8s while the night comes in; the ball is pushed down, hits the bottom edge and
+   splashes out into the sky (1.2s); the swirl settles in by 2.05s and holds until 3.2s. In the desktop app the intro
+   plays once, on the program's very first start, in its own see-through splash window over the desktop, and at the
+   hand-off the app window fades in over it (main.ts). In a browser the whole intro plays in the page itself and lifts
    off (.done, from init.ts). */
-@property --open {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
-}
+/* The ball: its width, height and how far down it is. */
+@property --ball-w { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --ball-h { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --ball-y { syntax: '<length>'; inherits: false; initial-value: 0px; }
+/* Where the fade from black sits. */
+@property --fade-y { syntax: '<percentage>'; inherits: false; initial-value: -60%; }
 
 .launch {
   position: fixed;
@@ -17,10 +19,12 @@
   display: grid;
   place-items: center;
   overflow: hidden;
-  /* No background of its own: in the splash window the light bubbles straight over the desktop. */
+  container-type: size; /* the ball is placed in cqw and cqh */
+  background: #000;
   pointer-events: none;
-  /* If nothing ever lifts it, this still does, so it can't cover the app for good. */
-  animation: launch-out .6s var(--spring) 8s forwards;
+  /* In the splash window the light first bubbles over the desktop itself. If nothing ever lifts the launch, the second
+     animation still does, so it can't cover the app for good. */
+  animation: launch-night .8s ease-in-out, launch-out .6s var(--spring) 8s forwards;
 }
 
 .launch > * {
@@ -43,22 +47,14 @@
 
 :root.splash .launch {
   border-radius: 8px;
-  animation: none;
+  animation: launch-night .8s ease-in-out;
 }
 
-/* The signature colours: the sky (launch and Home) and the glimpse of light before it. A holiday swaps them for the
+/* The signature colours: the sky (launch and setup) and the glimpse of light before it. A holiday swaps them for the
    day (data-holiday on the root: set by the page, and by main.js in the splash window). */
 :root {
-  --sky-corner-a: #b9dcff;
-  --sky-corner-b: #a9d1fb;
-  --sky-low: #7a5cff;
-  --sky-1: #8fc3ff;
-  --sky-2: #2f6bff;
-  --sky-3: #1f4dff;
-  --sky-4: #3d7bff;
-  --sky-5: #9cc9f7;
-  --sky-drift-a: #d6ecff;
-  --sky-drift-b: #5b3dff;
+  /* Many stops, because a few leave a visible crease. */
+  --sky: linear-gradient(97deg, rgb(178 213 255) 5%, rgb(174 210 255) 10%, rgb(164 203 254) 15%, rgb(149 191 253) 20%, rgb(130 176 252) 25%, rgb(110 160 251) 30%, rgb(91 143 251) 35%, rgb(73 125 252) 40%, rgb(57 107 253) 45%, rgb(46 93 254) 50%, rgb(42 84 255) 55%, rgb(46 82 255) 60%, rgb(56 86 255) 65%, rgb(69 92 255) 70%, rgb(84 99 255) 75%, rgb(99 107 255) 80%, rgb(113 115 255) 85%, rgb(124 120 255) 90%, rgb(130 124 255) 95%);
   --glint-1: rgba(205, 225, 255, .85);
   --glint-2: rgba(110, 140, 255, .6);
   --glint-3: rgba(70, 90, 255, .25);
@@ -70,16 +66,7 @@
 
 /* Halloween: pumpkin orange and candle yellow. */
 :root[data-holiday="halloween"] {
-  --sky-corner-a: #ffe7a3;
-  --sky-corner-b: #ffd36b;
-  --sky-low: #ff5e00;
-  --sky-1: #ffd166;
-  --sky-2: #ff8c1a;
-  --sky-3: #ff6a00;
-  --sky-4: #ff9f1c;
-  --sky-5: #ffe08a;
-  --sky-drift-a: #fff1c2;
-  --sky-drift-b: #ff7a00;
+  --sky: linear-gradient(97deg, #ffe7a3 5%, #ffd166 22%, #ff8c1a 46%, #ff6a00 62%, #ff7a00 80%, #ff9f1c 95%);
   --glint-1: rgba(255, 228, 170, .85);
   --glint-2: rgba(255, 160, 60, .6);
   --glint-3: rgba(255, 110, 0, .25);
@@ -89,16 +76,7 @@
 
 /* Christmas: snow white, pine green and berry red. */
 :root[data-holiday="christmas"] {
-  --sky-corner-a: #ffffff;
-  --sky-corner-b: #f4f4f4;
-  --sky-low: #e0263f;
-  --sky-1: #ffffff;
-  --sky-2: #1f8a4c;
-  --sky-3: #0f6b38;
-  --sky-4: #c8102e;
-  --sky-5: #ffffff;
-  --sky-drift-a: #ffffff;
-  --sky-drift-b: #0f7a3e;
+  --sky: linear-gradient(97deg, #ffffff 5%, #8fd0a8 20%, #1f8a4c 38%, #0f6b38 54%, #8f2a34 70%, #c8102e 82%, #ff9aa6 95%);
   --glint-1: rgba(255, 255, 255, .85);
   --glint-2: rgba(40, 160, 90, .6);
   --glint-3: rgba(210, 30, 50, .25);
@@ -108,16 +86,7 @@
 
 /* Valentine's Day: pink, red and white. */
 :root[data-holiday="valentine"] {
-  --sky-corner-a: #ffe6f0;
-  --sky-corner-b: #ffc2d6;
-  --sky-low: #c8102e;
-  --sky-1: #ffffff;
-  --sky-2: #ff8fb8;
-  --sky-3: #e8174a;
-  --sky-4: #ff5c8a;
-  --sky-5: #ffe3ee;
-  --sky-drift-a: #ffffff;
-  --sky-drift-b: #e8174a;
+  --sky: linear-gradient(97deg, #ffe6f0 5%, #ffc2d6 20%, #ff8fb8 40%, #ff5c8a 58%, #e8174a 76%, #c8102e 95%);
   --glint-1: rgba(255, 220, 232, .85);
   --glint-2: rgba(255, 120, 165, .6);
   --glint-3: rgba(232, 23, 74, .25);
@@ -131,59 +100,58 @@
   filter: invert(1);
 }
 
-/* The sky: deep Breeze blue through the middle, pale sky in the corners, a hint of violet low down.
-   It opens from the centre through a soft-edged circular mask. The welcome page sits on the same sky (.ob-sky). */
+/* The sky: one sweep of colour across the window, drifting sideways, under one long eased fade from black. The setup
+   steps sit on the same sky (.ob-sky). */
 .launch-sky,
 .ob-sky {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background:
-    radial-gradient(60% 55% at 12% 8%, var(--sky-corner-a) 0%, transparent 70%),
-    radial-gradient(55% 60% at 92% 96%, var(--sky-corner-b) 0%, transparent 70%),
-    radial-gradient(45% 40% at 18% 92%, var(--sky-low) 0%, transparent 70%),
-    linear-gradient(125deg, var(--sky-1) 0%, var(--sky-2) 34%, var(--sky-3) 55%, var(--sky-4) 78%, var(--sky-5) 100%);
+  background: #000;
 }
 
-.launch-sky {
-  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 calc(var(--open) - 120px), transparent var(--open));
-  mask-image: radial-gradient(circle at 50% 50%, #000 calc(var(--open) - 120px), transparent var(--open));
-  animation: launch-open 1s var(--spring) .8s both;
-}
-
-/* Slow drifting light inside the sky, so it feels alive while it holds. */
-:is(.launch-sky)::before,
-:is(.ob-sky)::before,
-:is(.launch-sky)::after,
-:is(.ob-sky)::after {
+.launch-sky::before,
+.ob-sky::before,
+.launch-sky::after,
+.ob-sky::after {
   content: "";
   position: absolute;
-  width: 70vmax;
-  height: 70vmax;
-  border-radius: 50%;
-  filter: blur(60px);
-  opacity: .55;
+  inset: 0;
 }
 
-:is(.launch-sky)::before,
-:is(.ob-sky)::before {
-  left: -20vmax;
-  top: -30vmax;
-  background: var(--sky-drift-a);
+.launch-sky::before,
+.ob-sky::before {
+  inset: 0 -20%;
+  background: var(--sky);
   animation: launch-drift 5s ease-in-out infinite alternate;
 }
 
-:is(.launch-sky)::after,
-:is(.ob-sky)::after {
-  right: -25vmax;
-  bottom: -35vmax;
-  background: var(--sky-drift-b);
-  opacity: .35;
-  animation: launch-drift 6s ease-in-out -2s infinite alternate-reverse;
+/* The fade is a very wide arc, so the light climbs a little at both sides. The grain is black, so it shows on the light
+   only. */
+.launch-sky::after,
+.ob-sky::after {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .44 0 0 0 -.15'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(210% 170% at 56% var(--fade-y), rgb(0 0 0 / 1) 62%, rgb(0 0 0 / 0.995) 65.2%, rgb(0 0 0 / 0.965) 68.3%, rgb(0 0 0 / 0.896) 71.5%, rgb(0 0 0 / 0.79) 74.7%, rgb(0 0 0 / 0.653) 77.8%, rgb(0 0 0 / 0.5) 81%, rgb(0 0 0 / 0.347) 84.2%, rgb(0 0 0 / 0.21) 87.3%, rgb(0 0 0 / 0.104) 90.5%, rgb(0 0 0 / 0.035) 93.7%, rgb(0 0 0 / 0.005) 96.8%, rgb(0 0 0 / 0) 100%);
+}
+
+/* The launch's sky shows through a soft round hole that starts as the ball: it lifts a touch, is shoved down, hits the
+   bottom edge at 32% and splashes out until it is larger than the window. The fade from black comes in on the hit, and
+   the light surges up once before it rests. (Not %: Chrome drops a gradient size that mixes px and %.) */
+.launch-sky {
+  --ball-w: 400cqw;
+  --ball-h: 300cqh;
+  --ball-y: 104cqh;
+  mask: radial-gradient(var(--ball-w) var(--ball-h) at 50% var(--ball-y), rgb(0 0 0 / 1) 25%, rgb(0 0 0 / 0.991) 32.5%, rgb(0 0 0 / 0.942) 40%, rgb(0 0 0 / 0.837) 47.5%, rgb(0 0 0 / 0.683) 55%, rgb(0 0 0 / 0.5) 62.5%, rgb(0 0 0 / 0.317) 70%, rgb(0 0 0 / 0.163) 77.5%, rgb(0 0 0 / 0.058) 85%, rgb(0 0 0 / 0.009) 92.5%, rgb(0 0 0 / 0) 100%);
+  animation: ball-in .35s ease-out .45s backwards, ball-push 1.2s .8s backwards;
+}
+
+.launch-sky::after {
+  animation: fade-hit 1.2s .8s backwards;
 }
 
 /* The glimpse: a soft ball of blue light with a bright core that bubbles around the middle for 0.8s, its shape
-   wobbling as it goes, then blooms out and fades as the sky opens behind it. Two smaller bubbles circle with it. */
+   wobbling as it goes, then rides down on the ball it lights. Two smaller bubbles circle with it. */
 .launch-glint {
   position: relative;
   width: 360px;
@@ -193,7 +161,7 @@
   filter: blur(22px);
   animation:
     launch-bubble .8s ease-in-out both,
-    launch-bloom 1s var(--spring) .8s forwards;
+    core-push 1.2s .8s forwards;
 }
 
 /* No blend mode on these: in the see-through splash window one makes Chromium paint an opaque backdrop to blend
@@ -217,12 +185,18 @@
   animation: launch-orbit .8s ease-in-out -.4s both reverse;
 }
 
+/* The swirl, cut out of the app's picture and edge to edge in its box; the welcome's is the same shape (.ob-logo). */
+.launch-logo,
+.ob-logo {
+  display: block;
+  background: #fff;
+  mask: url(../../assets/brand/Agent.png) 54% 74.7% / 105.9% auto no-repeat;
+}
+
 .launch-logo {
   width: 150px;
-  height: 150px;
-  filter: blur(0) drop-shadow(0 0 22px rgba(255, 255, 255, .45)) drop-shadow(0 6px 24px rgba(10, 30, 120, .35));
-  animation: launch-logo-in .7s var(--spring) 1.4s both;
-  user-select: none;
+  height: 131px;
+  animation: launch-logo-in .7s var(--spring) 1.35s both; /* once the light has moved out of its way */
 }
 
 /* Lifting off: the swirl grows and fades a beat ahead of the sky, which melts away onto the app. */
@@ -251,30 +225,48 @@
   100% { transform: translate(0, 0) scale(.9); }
 }
 
-@keyframes launch-bloom {
-  from { opacity: 1; transform: scale(1); }
-  to { opacity: 0; transform: scale(5); }
+@keyframes launch-night {
+  from { background: transparent; }
 }
 
-@keyframes launch-open {
-  from { --open: 0px; }
-  to { --open: 160vmax; }
+@keyframes ball-in {
+  from { opacity: 0; }
+}
+
+@keyframes ball-push {
+  0% { --ball-y: 50cqh; --ball-w: 190px; --ball-h: 190px; animation-timing-function: ease-out; }
+  9% { --ball-y: 46cqh; --ball-w: 205px; --ball-h: 178px; animation-timing-function: cubic-bezier(.6, 0, .9, .6); }
+  32% { --ball-y: 104cqh; --ball-w: 230px; --ball-h: 225px; animation-timing-function: cubic-bezier(.35, .25, .5, 1); }
+  62% { --ball-y: 104cqh; --ball-w: 170cqw; --ball-h: 90cqh; animation-timing-function: ease-in; }
+}
+
+@keyframes core-push {
+  0% { transform: none; animation-timing-function: ease-out; }
+  9% { opacity: 1; transform: translateY(-4cqh) scale(1.06, .95); animation-timing-function: cubic-bezier(.6, 0, .9, .6); }
+  32% { opacity: .9; transform: translateY(54cqh) scale(1.2, 1.15); animation-timing-function: ease-out; }
+  52%, 100% { opacity: 0; transform: translateY(54cqh) scale(3.5, 1); }
+}
+
+@keyframes fade-hit {
+  0%, 32% { opacity: 0; --fade-y: -34%; }
+  36% { --fade-y: -34%; animation-timing-function: cubic-bezier(.2, .7, .4, 1); }
+  52% { opacity: 1; }
+  60% { --fade-y: -70%; animation-timing-function: ease-in-out; }
+  82% { --fade-y: -57%; animation-timing-function: ease-in-out; }
 }
 
 /* Held still while the app window fades in over the splash (init.ts), the splash's light with it (main.js). */
-:root[data-handoff] .ob-sky::before,
-:root[data-handoff] .ob-sky::after {
+:root[data-handoff] .ob-sky::before {
   animation-play-state: paused;
 }
 
 @keyframes launch-drift {
-  from { transform: translate(0, 0) scale(1); }
-  to { transform: translate(8vmax, 6vmax) scale(1.12); }
+  from { transform: translateX(-7%); }
+  to { transform: translateX(7%); }
 }
 
 @keyframes launch-logo-in {
-  from { opacity: 0; transform: scale(.78); filter: blur(10px) drop-shadow(0 0 0 rgba(255, 255, 255, 0)) drop-shadow(0 0 0 rgba(10, 30, 120, 0)); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; transform: scale(.78); }
 }
 
 @keyframes launch-logo-out {
@@ -288,9 +280,10 @@
 /* Reduced motion: no glint or spreading light, just the sky and swirl, then a plain fade. */
 @media (prefers-reduced-motion: reduce) {
   .launch-glint { display: none; }
-  .launch-sky { --open: 300vmax; animation: none; }
+  .launch-sky { mask: none; animation: none; }
   .launch-sky::before,
   .launch-sky::after,
+  .ob-sky::before,
   .launch-logo,
   .launch.done .launch-logo { animation: none; }
   .launch.done { animation: launch-fade .3s ease forwards; }
@@ -298,13 +291,4 @@
 
 @keyframes launch-fade {
   to { opacity: 0; visibility: hidden; }
-}
-
-/* Power saver (breeze.css): the sky's drifting light holds still. The splash window runs no scripts and never has
-   the attribute, so the launch intro itself plays as always. */
-:root[data-power="saver"] :is(.launch-sky)::before,
-:root[data-power="saver"] :is(.ob-sky)::before,
-:root[data-power="saver"] :is(.launch-sky)::after,
-:root[data-power="saver"] :is(.ob-sky)::after {
-  animation: none !important;
 }
