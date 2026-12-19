@@ -566,7 +566,7 @@ interface BreezeApi {
     onMaximized(cb: (maximized: boolean) => void): () => void;
     termPopup(action: 'minimize' | 'toggleMaximize'): Promise<void>; // the popped-out terminal's window (layout.ts)
     onTermMaximized(cb: (maximized: boolean) => void): () => void;
-    launchWait(): Promise<number | null>; launchShow(): Promise<void>; launchFade(): Promise<void>; };
+    launchWait(): Promise<number | null>; launchShow(): Promise<boolean>; launchFade(): Promise<void>; };
   agentTask: {
     classify(text: string): Promise<AgentIntent>;
     list(): Promise<{ tasks: AgentTask[]; running: string[] }>;

@@ -332,11 +332,7 @@
 :root[data-backdrop="image"] { background: #1d1d1f; }
 :root[data-theme="contrast"][data-backdrop="image"] { background: #000; }
 :root[data-theme="light"][data-backdrop="image"] { background: #ffffff; }
-/* The setup steps over the sky are always the plain theme, never Glass or a picture. Home takes the backdrop like the
-   IDE does: its sky is hidden and its panel turns see-through. */
-:root[data-backdrop] .onboard:not(:has(.home-step:not(.hidden))) { --bg: #1d1d1f; --bg-1: #232325; --bg-2: #2a2a2c; --bg-3: #323234; }
-:root[data-theme="contrast"][data-backdrop] .onboard:not(:has(.home-step:not(.hidden))) { --bg: #000; --bg-1: #0b0b0d; --bg-2: #131316; --bg-3: #1c1c21; }
-:root[data-theme="light"][data-backdrop] .onboard:not(:has(.home-step:not(.hidden))) { --bg: #ffffff; --bg-1: #fafafa; --bg-2: #f2f2f2; --bg-3: #ebebeb; }
+/* Home takes the backdrop like the IDE does: its sky is hidden and its panel turns see-through. The setup steps never do. */
 :root[data-backdrop] .onboard:has(.home-step:not(.hidden)) { background: transparent; }
 :root[data-backdrop] .onboard:has(.home-step:not(.hidden)) > .ob-sky { visibility: hidden; }
 :root[data-theme="light"][data-backdrop] .onboard .ob-step.home-step { --bg: inherit; --bg-1: inherit; --bg-2: inherit; --bg-3: inherit; }
@@ -1005,10 +1001,7 @@ body.menu-up :focus-visible:not(#menuRoot *) {
 }
 
 /* ---------- onboarding ---------- */
-.ob-logo {
-  color: var(--blue);
-}
-
+/* The setup steps' own look is onboarding.css; Home, the last step, is further down. */
 .onboard {
   position: fixed;
   inset: 0;
@@ -1028,10 +1021,14 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   -webkit-app-region: drag;
 }
 
-/* Onboarding backdrop: the signature sky the launch animation opened (launch.css), behind every setup step, the same
-   in every theme. Home covers it with its own plain panel. */
+/* Behind every setup step: the night sky the launch ended on (launch.css), the same in every theme. */
 .ob-sky {
   pointer-events: none;
+}
+
+/* Set up, Home's own plain panel covers the sky, and its drifting light would cost battery unseen. */
+.onboard.settled > .ob-sky {
+  display: none;
 }
 
 /* April Fools: everything on Home shows in inverted colours (the launch does too, launch.css). */
@@ -1062,891 +1059,11 @@ body.menu-up :focus-visible:not(#menuRoot *) {
 /* Light theme: setup looks the same as in the dark themes. */
 :root[data-theme="light"] .onboard { background: #1d1d1f; }
 
-/* Every step sits above the sky. */
+/* Every step shares one cell, above the sky: the one being left and the one arriving overlap without either moving. */
 .ob-step {
   position: relative;
-}
-
-/* Over the sky the dark surfaces turn glassy: mostly opaque, with the sky showing faintly through a blur.
-   Only the onboarding steps get these; the app keeps its solid colours. */
-.onboard .ob-step {
-  --bg: rgba(29, 29, 31, .72);
-  --bg-1: rgba(35, 35, 37, .76);
-  --bg-2: rgba(42, 42, 44, .78);
-  --bg-3: rgba(50, 50, 52, .8);
-  /* Greys and links a step lighter than the app's, so they hold 4.5:1 over the sky's bright patches too. */
-  --text-2: #e4e4e8;
-  --text-3: #bdbdc2;
-  --blue-text: #c2d7ff;
-}
-
-.onboard :is(.setup-card, .start-tile, .device-code),
-/* Not .ob-start: it's opaque white, and a blur under a scaling button re-renders every frame (the hover stuttered). */
-.onboard .ob-step .btn:not(.btn-primary, .btn-ghost, .ob-start) {
-  backdrop-filter: blur(36px) saturate(1.3);
-}
-
-.ob-step {
-  width: min(560px, calc(100vw - 32px));
-  text-align: center;
-  animation: rise .525s var(--spring);
-  padding: 40px 0 56px;
-}
-
-/* Onboarding's type shrinks with a small window rather than wrapping big words into it. */
-.ob-step h1 {
-  font-family: var(--font-display);
-  font-size: clamp(24px, min(7vw, 9vh), 40px);
-  line-height: 1.2;
-  margin: 22px 0 4px;
-  letter-spacing: -.02em;
-}
-
-.ob-step h2 {
-  font-family: var(--font-display);
-  font-size: clamp(18px, 5vw, 24px);
-  margin: 0 0 8px;
-}
-
-.ob-step p.lead {
-  color: var(--text-2);
-  font-size: clamp(13px, 3.4vw, 15px);
-  margin: 0 0 28px;
-}
-
-/* Get started sits under the tagline. */
-.ob-step[data-step="0"] p.lead {
-  margin-bottom: 32px;
-  color: rgba(255, 255, 255, .86);
-  font-size: clamp(13px, 3.6vw, 16px);
-}
-
-/* Get started: white on the sky (the blue primary button would sink into it). Blue text #1f4dff on white is 5.9:1. */
-/* .btn.ob-start so its transition beats the app-wide one in "Interaction feedback" (a .12s transform that made the
-   lift snap while the shadow lagged behind it). */
-.btn.ob-start {
-  padding: 11px 30px;
-  border: 0;
-  border-radius: 12px;
-  background: #fff;
-  color: #1f4dff;
-  font-size: 15px;
-  font-weight: 600;
-  box-shadow: 0 6px 24px rgba(10, 30, 120, .19);
-  transition: box-shadow .3s cubic-bezier(.2, .8, .2, 1), transform .6s var(--spring-bounce), opacity .25s ease;
-  /* Always its own layer: promoted only while animating, its text re-snapped to the pixel grid as a release settled. */
-  will-change: transform;
-}
-
-/* Every other button in setup (sign-in, Continue, Copy...) wears the same white look. Home keeps its own. */
-:root .onboard .ob-step:not(.home-step) .btn:not(.btn-ghost) {
-  background: #fff;
-  background-color: #fff;
-  border-color: transparent;
-  color: #1f4dff;
-  font-weight: 600;
-  box-shadow: 0 6px 24px rgba(10, 30, 120, .19);
-}
-
-:root .onboard .ob-step:not(.home-step) .btn:not(.btn-ghost):hover:not(:disabled) {
-  background: #fff;
-  transform: scale(1.03);
-  box-shadow: 0 12px 34px rgba(10, 30, 120, .42);
-}
-
-/* Hover lifts it with a springy overshoot: a little bigger, a deeper shadow, the colours unchanged. Scoped like the
-   setup-button hover above, which otherwise won with its smaller scale. .ob-landed (further down) still outranks it. */
-:root .onboard .ob-step:not(.home-step) .btn.ob-start:hover:not(:disabled) {
-  background: #fff;
-  color: #1f4dff;
-  transform: scale(1.05);
-  box-shadow: 0 12px 34px rgba(10, 30, 120, .42);
-}
-
-.btn.ob-start:hover::after {
-  opacity: 0; /* not the app-wide button dim (--hover-dim, "Interaction feedback") */
-}
-
-:root .onboard .ob-step:not(.home-step) .btn.ob-start:active:not(:disabled) {
-  transform: scale(.97);
-  transition-duration: .18s;
-  transition-timing-function: var(--spring);
-}
-
-.ob-start:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 3px;
-}
-
-/* Too short for their gutter (fitDots, onboarding.ts). */
-.onboard.no-dots .ob-dots {
-  display: none;
-}
-
-.ob-dots {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 18px;
-  display: flex;
-  gap: 6px;
-  justify-content: center;
-}
-
-.ob-dots span {
-  width: 6px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--line);
-  transition: width .45s var(--spring), background .3s;
-}
-
-.ob-dots span.on {
-  width: 20px;
-  background: var(--blue);
-}
-
-/* On the sky the dots go white, the current one solid. */
-.onboard .ob-dots span {
-  background: rgba(255, 255, 255, .45);
-}
-
-.onboard .ob-dots span.on {
-  background: #fff;
-}
-
-/* The ones behind you take you back. The tall hit area makes up for how small they are. */
-.ob-dots span.back {
-  position: relative;
-  cursor: pointer;
-}
-
-.ob-dots span.back::after {
-  content: "";
-  position: absolute;
-  inset: -8px -3px;
-}
-
-.ob-dots span:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 3px;
-}
-
-/* ---------- Setup screens on the sky (motion: onboarding.ts) ---------- */
-.ob-step.ob-flow {
-  animation: none;
-}
-
-.ob-flow > h2 {
-  width: fit-content;
-  margin-inline: auto;
-  font-size: clamp(22px, 4vw, 30px);
-  letter-spacing: -.02em;
-  color: #fff;
-  text-shadow: 0 0 2px rgba(10, 30, 120, .45), 0 1px 14px rgba(10, 30, 120, .4);
-}
-
-/* The tight shadow gives small white text a real edge where the sky is palest. */
-.ob-flow > p.lead {
-  color: #fff;
-  text-shadow: 0 0 1px rgba(10, 30, 120, .9), 0 0 4px rgba(10, 30, 120, .75), 0 1px 10px rgba(10, 30, 120, .45);
-}
-
-/* Focused by script so a keyboard or screen reader user lands on the new screen (onboarding.ts); not a control. */
-.ob-step :is(h1, h2)[tabindex]:focus {
-  outline: none;
-}
-
-.ob-icon {
-  display: block;
-  margin: 0 auto;
-}
-
-.ob-ghost {
-  position: fixed;
-  z-index: 1;
-  pointer-events: none;
-}
-
-/* A piece on its way between steps (morphPieces, onboarding.ts): a box moving and resizing from the old piece's place
-   to the new one's, holding a copy of each (styles written onto them) that cross-fade. The box draws nothing itself.
-   The copies add (plus-lighter, inside the ghost's own group): at any moment old + new opacity is 1, so an opaque
-   piece never turns see-through mid-change and a translucent one goes straight from its old strength to its new. */
-.ob-btn-ghost {
-  z-index: 2;
-  isolation: isolate;
-}
-
-.ob-layer {
-  position: absolute;
-  inset: 0;
-  mix-blend-mode: plus-lighter;
-}
-
-/* Two different logo pictures travelling together, wind on wind (glideLogo): additive too. */
-.ob-logo-ghost {
-  z-index: 2;
-  isolation: isolate;
-  left: 0;
-  top: 0;
-}
-
-.ob-logo-ghost img {
-  position: fixed;
-  mix-blend-mode: plus-lighter;
-}
-
-/* Every step sits in the same grid cell, so the one being left (goStep) and the one arriving can both show while the
-   first fades, neither moving: the only in-flow children of .onboard are its steps. */
-.onboard > .ob-step {
   grid-area: 1 / 1;
-}
-
-.onboard .ob-step.ob-leaving {
-  pointer-events: none;
-}
-
-/* Drawn ahead, nearly invisible, in the shared cell (prewarmSteps, prepareHome): the GPU has its shaders and the step's
-   picture before it first shows, so its first frame isn't a stall and its fade-in doesn't start late and then jump. It
-   keeps .hidden, so everything that asks whether the step is showing (the title bar, Home's shortcuts, the :has()
-   rules) still hears no; only its display comes back. */
-/* Under the sky (z-index -1): 1% in front of a step still showed Home's white heading against its dark panel, plainly
-   over the tools card's light glass. */
-.onboard .ob-step.hidden.ob-prewarm {
-  display: block !important;
-  z-index: -1;
-  opacity: .01;
-  pointer-events: none;
-  animation: none;
-}
-
-.onboard .ob-step.setup.prefs.hidden.ob-prewarm {
-  display: flex !important;
-}
-
-.onboard .ob-step.home-step.hidden.ob-prewarm {
-  display: grid !important;
-}
-
-.ob-prewarm-probe {
-  position: fixed;
-  left: 0;
-  top: 0;
-  width: 40px;
-  height: 40px;
-  opacity: .01;
-  isolation: isolate;
-  pointer-events: none;
-}
-
-.ob-prewarm-probe i {
-  position: absolute;
-  inset: 0;
-  border-radius: 12px;
-  background: #fff;
-  box-shadow: 0 6px 24px rgba(10, 30, 120, .19);
-  mix-blend-mode: plus-lighter;
-}
-
-/* A real piece under its ghost until the ghost lands (morphPieces): unseen, and the pointer passes through it. */
-.ob-held {
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-
-/* Measuring where a piece lands: its transitions end at once, so it's read as it will look (shootButton). */
-.ob-settle,
-.ob-settle * {
-  transition: none !important;
-}
-
-/* A flight starts past the window's edge; that mustn't flash a scrollbar (or hide the dots, syncDots). */
-.onboard.ob-flying {
-  overflow: hidden;
-}
-
-/* Dimmed, it still has to read as a button, but a press does nothing. */
-.ob-start:disabled {
-  pointer-events: none;
-}
-
-/* Name */
-.ob-who {
-  padding-bottom: 96px;
-}
-
-.ob-who > h2 {
-  margin-top: 18px;
-  margin-bottom: 26px;
-}
-
-/* Letters of the name heading, each animated on its own (lettersIn, onboarding.ts). */
-.ob-word {
-  display: inline-block;
-  white-space: nowrap;
-}
-
-.ob-ch {
-  display: inline-block;
-  white-space: pre;
-}
-
-#obNameForm {
-  display: grid;
-  justify-items: center;
-  gap: 18px;
-  width: min(420px, 100%);
-  margin: 0 auto;
-}
-
-.ob-field {
-  --line: rgba(0, 0, 0, .12); /* what a focused text box's edge stays at */
-  position: relative;
-  width: 100%;
-  text-align: left;
-}
-
-/* The alt-text glass (.breeze-tooltip) at text-box size. */
-.ob-field input {
-  box-sizing: border-box;
-  width: 100%;
-  height: 60px;
-  padding: 22px 18px 8px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: #fff;
-  backdrop-filter: blur(14px) saturate(180%);
-  box-shadow: none;
-  transition: box-shadow .25s ease;
-  color: #14161c;
-  caret-color: #14161c;
-  font-family: var(--font-ui);
-  font-size: 16px;
-}
-
-/* Lifts when clicked into. Beats the app-wide "text boxes stay flat" focus rule on specificity. */
-.ob-field:focus-within input:focus {
-  box-shadow: 0 6px 20px rgba(0, 0, 0, .2);
-}
-
-.ob-field label {
-  position: absolute;
-  left: 19px;
-  top: 20px;
-  color: rgba(20, 22, 28, .55);
-  font-size: 15px;
-  pointer-events: none;
-  transform-origin: left top;
-  transition: transform .24s var(--spring);
-}
-
-.ob-field input:focus + label,
-.ob-field input:not(:placeholder-shown) + label {
-  transform: translateY(-10px) scale(.76);
-}
-
-/* White glass for what sits on the sky: dark text whatever the theme, and whatever the sky is doing behind it. */
-.ob-form,
-.prefs .setup-card {
-  --text: #14161c;
-  --text-2: #3f4450;
-  --text-3: #565c69;
-  --line: rgba(20, 22, 28, .16);
-  --line-hi: rgba(20, 22, 28, .3);
-  --bg: rgba(255, 255, 255, .6);
-  --bg-1: rgba(255, 255, 255, .6);
-  --bg-2: rgba(255, 255, 255, .6);
-  --bg-3: rgba(255, 255, 255, .78);
-  --blue-text: #0b4fcc;
-  --blue-soft: rgba(31, 77, 255, .1);
-  --ink: 20, 22, 28;
-  --hover-dim: rgba(20, 22, 28, .07);
-  --ok: #0f7a3e;
-  --warn: #8a5300;
-  --err: #b91c1c;
-  --err-text: #b91c1c;
-  color-scheme: light;
-  color: var(--text);
-  background: rgba(255, 255, 255, .8);
-  border: 1px solid rgba(255, 255, 255, .6);
-  backdrop-filter: blur(36px) saturate(1.3);
-}
-
-/* The account screen has no card: a soft white bloom on the sky carries its dark text instead. It lives on the
-   backdrop rather than the step, so it swells in from the name screen and melts away again on either side.
-   One gradient drawn once, grown and faded by scale and opacity, which the compositor animates without repainting
-   (growing the gradient itself repainted the whole window every frame). The layer is larger than the window and the
-   gradient fades to nothing inside it, so its edges never show as a box while it's scaled down. It runs on the step
-   motion's clock (OB_D, OB_EASE in onboarding.ts), and starts the moment the step changes: a step on its way out
-   (.ob-leaving) or being drawn ahead (.ob-prewarm) doesn't count. It swells in over a whole flight but melts away
-   with the old step's own fade (OB_D × .36): the tools card's glass blurs whatever is behind it, and a bloom still
-   fading there for the whole flight had it re-blurred every frame (a dropped frame every few). */
-.ob-bloom {
-  position: fixed;
-  inset: -30vh -20vw;
-  pointer-events: none;
-  background: radial-gradient(ellipse 58vw 72vh at 50% 78vh,
-      rgba(255, 255, 255, .97) 0%,
-      rgba(255, 255, 255, .92) 42%,
-      rgba(255, 255, 255, .6) 68%,
-      rgba(255, 255, 255, 0) 100%);
-  opacity: 0;
-  transform: scale(.36);
-  transform-origin: 50% 78vh;
-  transition: opacity .356s cubic-bezier(.4, 0, .2, 1), transform .356s var(--spring);
-}
-
-.onboard:has(.ob-account:not(.hidden, .ob-leaving)) .ob-bloom {
-  opacity: 1;
-  transform: none;
-  transition: opacity .988s cubic-bezier(.4, 0, .2, 1), transform .988s var(--spring);
-}
-
-.ob-form {
-  display: grid;
-  gap: 0;
-  width: min(320px, 100%);
-  margin: 14px auto 0;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  backdrop-filter: none;
-}
-
-/* A soft slate rather than black, so it sits in the white bloom; still about 9.5:1 on it. */
-.ob-form h2 {
-  margin: 0;
-  color: #3d4352;
-  font-size: 22px;
-  letter-spacing: -.02em;
-}
-
-.ob-sub {
-  margin: 6px 0 26px;
-  color: var(--text-2);
-  font-size: 12.5px;
-}
-
-.ob-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #1f4dff;
-  font: inherit;
-  cursor: pointer;
-}
-
-.ob-link:focus-visible {
-  outline: 2px solid #1f4dff;
-  outline-offset: 2px;
-  border-radius: 3px;
-}
-
-.ob-form .signin-btns {
-  max-width: none;
-  margin: 0;
-}
-
-/* The two providers look like the reference's text fields: tall, soft, left-aligned. */
-.ob-form .signin-btns .btn {
-  justify-content: flex-start;
-  height: 50px;
-  padding: 0 16px;
-  border: 1px solid rgba(20, 22, 28, .12);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, .7);
-  color: var(--text);
-  font-size: 14px;
-  box-shadow: none;
-  transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
-}
-
-.ob-form .signin-btns .btn:hover {
-  background: #fff;
-}
-
-.ob-form .signin-btns .btn:focus-visible {
-  outline: none;
-  background: #fff;
-  border-color: #4f5bff;
-  box-shadow: 0 0 0 2px rgba(79, 91, 255, .35);
-}
-
-/* Setup's white-button look (blue words, a lift with no transition of its own here, the app-wide grey hover layer)
-   outranks the rules above. The providers keep dark words, the GitHub mark with them (it's drawn in currentColor), and
-   their lift eases in and out instead of snapping. */
-:root .onboard .ob-step:not(.home-step) .ob-form .signin-btns .btn:not(.btn-ghost) {
-  color: var(--text);
-  transition: transform .45s var(--spring), box-shadow .35s cubic-bezier(.2, .8, .2, 1), background-color .2s ease, border-color .2s ease;
-}
-
-:root .onboard .ob-step:not(.home-step) .ob-form .signin-btns .btn:not(.btn-ghost):hover:not(:disabled) {
-  transform: scale(1.02);
-  box-shadow: 0 12px 30px rgba(10, 30, 120, .3);
-}
-
-:root .onboard .ob-step:not(.home-step) .ob-form .signin-btns .btn:not(.btn-ghost):active:not(:disabled) {
-  transform: scale(.98);
-  transition-duration: .18s;
-}
-
-.ob-form .signin-btns .btn:hover::after {
-  opacity: 0; /* white stays white: no --hover-dim layer ("Interaction feedback") */
-}
-
-/* A press reads on every setup button (the hover rule above outranked .ob-start:active). */
-:root .onboard .ob-step:not(.home-step) .btn:not(.btn-ghost):active:not(:disabled) {
-  transform: scale(.97);
-  transition-duration: .18s;
-}
-
-/* Just landed under a pointer that hasn't moved since (morphPieces): it stays at rest, no lift, until the pointer
-   moves; otherwise the landing was followed at once by a second beat. */
-:root .onboard .ob-step:not(.home-step) .btn.ob-landed:not(.btn-ghost):hover:not(:disabled),
-:root .onboard .ob-step:not(.home-step) .ob-form .signin-btns .btn.ob-landed:not(.btn-ghost):hover:not(:disabled) {
-  transform: none;
-  box-shadow: 0 6px 24px rgba(10, 30, 120, .19);
-}
-
-.ob-form .signin-btns .btn.ob-landed:hover :is(svg),
-.ob-form .signin-btns .btn.ob-landed:hover :is(img),
-.onboard .btn.ob-landed:hover svg {
-  transform: none;
-}
-
-/* Signed in, the "Already have an account? Sign in" line (and its gap) goes, so the row keeps the title at a distance itself. */
-.ob-form .ob-connected {
-  margin-top: 24px;
-  min-height: 50px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, .7);
-}
-
-.ob-form .signin-error {
-  color: #6f4200;
-  background: rgba(245, 158, 11, .16);
-}
-
-/* The column is narrower than the code and its two buttons on one line. */
-.ob-form .device-code {
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.ob-form .device-code span {
-  flex-basis: 100%;
-  white-space: nowrap;
-}
-
-.ob-form .device-code .btn {
-  white-space: nowrap;
-}
-
-.ob-connected {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg-3);
-  text-align: left;
-}
-
-.ob-connected .avatar {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  margin: 0;
-  border: 0;
-  font-size: 13px;
-}
-
-.ob-connected-txt {
-  display: grid;
-  min-width: 0;
-  font-size: 13.5px;
-}
-
-.ob-connected-txt > span {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: clip; animation: trunc-fade linear both; animation-timeline: scroll(self inline);
-}
-
-.ob-connected-txt small {
-  color: var(--text-3);
-  font-size: 12px;
-}
-
-.ob-terms {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 18px;
-  font-size: 12px;
-  line-height: 1.4;
-  text-align: left;
-  color: var(--text-2);
-  cursor: pointer;
-}
-
-/* The real box stays (focusable, read by screen readers) but unseen; the drawn one below shows its state. */
-.ob-terms .ob-cbx {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
-/* Drawn checkbox: a rounded outline that unwinds into a tick when checked. */
-.ob-terms .check {
-  --accent-color: #1f4dff;
-  position: relative;
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin-top: -1px;
-  -webkit-tap-highlight-color: transparent;
-  transform: translate3d(0, 0, 0);
-}
-
-/* Snug around the 18px box: a wider circle ran over the "I" of the sentence beside it. */
-.ob-terms .check::before {
-  content: "";
-  position: absolute;
-  top: -5px;
-  left: -5px;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  opacity: 0; /* no grey halo behind the tick; only the keyboard focus ring below uses this circle */
-  transition: opacity .2s ease;
-}
-
-.ob-terms .check svg {
-  position: relative;
-  z-index: 1;
-  display: block;
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke: #8d93a0;
-  stroke-width: 1.5;
-  transform: translate3d(0, 0, 0);
-  transition: all .3s var(--spring);
-}
-
-/* Unticking plays the tick in reverse: the tick draws back out first, then the circle winds itself back round. (The
-   transitions here are the ones going to unticked; the :checked rules below carry the way in.) */
-.ob-terms .check path {
-  stroke-dasharray: 60;
-  stroke-dashoffset: 0;
-  transition: stroke-dashoffset .3s linear .14s;
-}
-
-.ob-terms .check polyline {
-  stroke-dasharray: 22;
-  stroke-dashoffset: 66;
-  transition: stroke-dashoffset .18s linear;
-}
-
-.ob-terms:hover .check svg,
-.ob-cbx:checked + .check svg {
-  stroke: var(--accent-color);
-}
-
-.ob-cbx:checked + .check path {
-  stroke-dashoffset: 60;
-  transition: all .3s linear;
-}
-
-.ob-cbx:checked + .check polyline {
-  stroke-dashoffset: 42;
-  transition: all .2s linear;
-  transition-delay: .15s;
-}
-
-.ob-cbx:focus-visible + .check::before {
-  opacity: 1;
-  box-shadow: 0 0 0 2px rgba(31, 77, 255, .5);
-}
-
-.ob-terms a {
-  color: #1f4dff;
-  font-weight: 500;
-  text-decoration: none;
-}
-
-/* Compact and centered under the column, like the reference. */
-#obAccountNext {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  justify-self: center;
-  gap: 8px;
-  height: 36px;
-  margin-top: 28px;
-  padding: 0 18px;
-  border-radius: 8px;
-  color: #fff;
-  background: #2b35ff;
-  border-color: #2b35ff;
-  font-size: 13.5px;
-  box-shadow: 0 4px 14px rgba(43, 53, 255, .28);
-}
-
-#obAccountNext:disabled {
-  opacity: 1;
-  color: rgba(255, 255, 255, .5);
-  background: #2b35ff;
-  box-shadow: none;
-}
-
-/* Set up your tools: the list scrolls inside its card; the window never has to. */
-.ob-step.setup.prefs {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  box-sizing: border-box;
-  width: min(880px, calc(100vw - 48px));
-  max-height: 100vh;
-  padding: 44px 0 40px;
-}
-
-.ob-step.setup.prefs h2 {
-  margin-bottom: 4px;
-}
-
-.ob-step.setup.prefs p.lead {
-  margin-bottom: 16px;
-}
-
-.prefs .setup-card {
-  border-radius: 14px;
-}
-
-/* Tools: one card whose list scrolls inside it, so the window never has to. */
-.prefs .ob-tools {
-  display: flex;
-  flex-direction: column;
-  width: min(560px, 100%);
-  min-height: 0;
-  margin-bottom: 16px;
-  text-align: left;
-}
-
-/* Build tools and agents side by side, each list scrolling inside its own card (the window is at least 900 wide). */
-.ob-step.setup.prefs .ob-tools-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: minmax(0, 1fr);
-  gap: 16px;
-  width: 100%;
-  min-height: 0;
-  margin-bottom: 16px;
-}
-
-.prefs .ob-tools-grid .ob-tools {
-  width: auto;
-  margin-bottom: 0;
-}
-
-/* The card's glass blur sits on a layer behind its rows, not on the card (see the layer below). */
-.onboard .ob-tools.ob-tools {
-  position: relative;
-  isolation: isolate;
-  background: none;
-  border-color: transparent;
-  backdrop-filter: none;
-}
-
-/* The layer draws the card's white and edge too, so the card itself paints nothing: the step's morph and fades run on
-   this layer and on the rows (onboarding.ts), never on the card as a whole. Fading or clipping the card would cut the
-   glass off from the sky until the animation ended, and it came in late. */
-.onboard .ob-tools::before {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  z-index: -1;
-  border: 1px solid rgba(255, 255, 255, .6);
-  border-radius: inherit;
-  background: rgba(255, 255, 255, .8);
-  backdrop-filter: blur(36px) saturate(1.3);
-  pointer-events: none;
-}
-
-/* The list reaches into the card's 14px padding (and pads itself back) so its scroll clip doesn't cut the buttons'
-   shadows off in a hard line at its right edge, and down to its border so the bottom fade runs all the way to it. */
-.ob-tool-list {
-  min-height: 0;
-  overflow-y: auto;
-  margin: 0 -14px -14px;
-  padding: 0 14px 14px;
-}
-
-/* An install button is opaque white like every setup button: it lifts on hover without the app-wide grey dim layer,
-   and without a backdrop blur, which only re-rendered under it every frame of the lift. Lift and shadow ease together. */
-:root .onboard .ob-step:not(.home-step) .ob-tool .btn:not(.btn-ghost) {
-  backdrop-filter: none;
-  transition: transform .45s var(--spring), box-shadow .35s cubic-bezier(.2, .8, .2, 1), opacity .25s ease;
-}
-
-.ob-tool .btn:hover::after {
-  opacity: 0;
-}
-
-.ob-tool-group {
-  margin: 12px 0 4px;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: .02em;
-  color: var(--text-2);
-}
-
-.ob-tool-group small {
-  font-weight: 400;
-  color: var(--text-3);
-}
-
-.ob-tool {
-  display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 10px;
-  min-height: 36px;
-  padding: 4px 0;
-}
-
-.ob-tool-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #1a8f4c;
-}
-
-.ob-tool.missing .ob-tool-dot {
-  background: #b45309;
-}
-
-.ob-tool-name {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text);
-}
-
-.ob-tool-sub {
-  display: block;
-  overflow: hidden;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--text-3);
-  text-overflow: clip; animation: trunc-fade linear both; animation-timeline: scroll(self inline);
-  white-space: nowrap;
+  animation: rise .525s var(--spring);
 }
 
 .signin-btns {
@@ -1991,42 +1108,6 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   width: 16px;
   height: 16px;
   border-width: 2px;
-}
-
-.setup-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  text-align: left;
-  margin-bottom: 24px;
-}
-
-.setup-card {
-  background: var(--bg-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  padding: 16px;
-}
-
-.setup-card header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
-
-.setup-card h3 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: -.01em;
-}
-
-.setup-card .muted {
-  color: var(--text-2);
-  font-size: 12px;
-  margin: 0 0 10px;
 }
 
 .row {
@@ -2212,14 +1293,13 @@ textarea:focus-visible {
 }
 
 /* Link hover: a blue line draws in from the left, the same move as the website's footer links. Get Ollama's, and
-   every link that underlines on hover (Home's links, onboarding's, the Recent names, Settings' email, the debugger's). */
+   every link that underlines on hover (Home's links, the Recent names, Settings' email, the debugger's). */
 :is(.agent-opt .get:not(:has(.get-label))),
 :is(.home-link .get-label:not(._pad)),
-:is(.ob-link:not(._pad):not(._pad)),
 :is(.home-recent .recent-open .nm),
 :is(.set-profile-edit:not(._pad):not(._pad)),
 :is(.dbg-link:not(._pad):not(._pad)),
-:is(.ob-terms a, .agent-opt .get .get-label) {
+:is(.agent-opt .get .get-label) {
   padding-bottom: 2px;
   background: linear-gradient(var(--blue), var(--blue)) 0 100% / 0 2px no-repeat;
   transition: background-size .525s var(--spring), color .15s ease, transform .18s var(--spring);
@@ -2227,11 +1307,10 @@ textarea:focus-visible {
 
 :is(.agent-opt .get:not(:has(.get-label)):hover),
 :is(.home-link:hover .get-label:not(._pad)),
-:is(.ob-link:hover:not(._pad):not(._pad)),
 :is(.home-recent .recent-open:hover .nm),
 :is(.set-profile-edit:hover:not(._pad):not(._pad)),
 :is(.dbg-link:hover:not(._pad):not(._pad)),
-:is(.ob-terms a:is(:hover, :focus-visible), .agent-opt .get:hover .get-label) {
+:is(.agent-opt .get:hover .get-label) {
   background-size: 100% 2px;
 }
 
@@ -2365,12 +1444,11 @@ textarea:focus-visible {
   color: inherit;
 }
 
-.win-btn svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+/* Over the app-wide icon growth ("Micro-animations"): these hold still under the pointer, only their square shows. */
+.win-controls .win-btn svg.ico-svg {
+  stroke-width: 1.5; /* 1px at 16px */
+  transform: none;
+  transition: none;
 }
 
 .win-btn::before {
@@ -2415,11 +1493,6 @@ textarea:focus-visible {
 .win-btn:focus-visible::before {
   opacity: 1;
   box-shadow: 0 0 0 2px var(--blue-text);
-}
-
-/* Maximize/restore is drawn on the 24-unit grid (so it can morph, platform.ts): 2.4 units is 1px at 10px, like the others. */
-#winMax svg {
-  stroke-width: 2.4;
 }
 
 /* Over Home's sky and the setup backdrop (onboarding.ts) the buttons draw light, to read on the picture. */
@@ -9116,45 +8189,6 @@ body.vibing .ide {
   }
 }
 
-/* The welcome page stays hidden until the script is ready, then its logo, title and tagline rise in one after another. */
-.ob-await>* {
-  opacity: 0;
-}
-
-.ob-intro>* {
-  animation: rise 1.25s var(--spring) backwards;
-}
-
-.ob-intro>h1 {
-  animation-delay: .28s;
-}
-
-.ob-intro>.lead {
-  animation-delay: .56s;
-}
-
-.ob-intro>.ob-start {
-  animation-delay: .84s;
-}
-
-/* After the launch morph (init.ts) the logo has no rise of its own (it would override the morph), and the text waits
-   for it to clear the middle of the window. */
-.ob-morph>.ob-logo {
-  animation: none;
-}
-
-.ob-morph>h1 {
-  animation-delay: .34s;
-}
-
-.ob-morph>.lead {
-  animation-delay: .42s;
-}
-
-.ob-morph>.ob-start {
-  animation-delay: .54s;
-}
-
 /* Text that runs out of room fades at its edge instead of ending in "…" (rules use it with text-overflow: clip).
    It runs on the box's own scroll timeline, which is inactive while nothing overflows, so text that fits gets no mask. */
 @keyframes trunc-fade {
@@ -9402,31 +8436,6 @@ body.vibing .ide {
 .run-done,
 .resolved {
   animation: rise .33s var(--spring);
-}
-
-/* ================= Onboarding: setup fits one screen ================= */
-.setup-col {
-  display: grid;
-  gap: 12px;
-}
-
-.setup .setup-card {
-  padding: 14px;
-}
-
-.setup-col #startBuilding {
-  width: 100%;
-  margin-top: 2px;
-}
-
-.setup .agent-opt {
-  padding: 7px 10px;
-}
-
-@media (max-height: 640px) {
-  .setup .setup-card .muted {
-    margin-bottom: 6px;
-  }
 }
 
 .agent-opt.api .nm small {
@@ -10913,22 +9922,6 @@ body.vibing .ide {
   color: var(--text);
 }
 
-/* Home is where every launch lands, not a step to count: no progress dots. */
-.onboard:has(.home-step:not(.hidden)) .ob-dots {
-  display: none;
-}
-
-/* Setup's glassy colours (.onboard .ob-step) are for the sky; Home goes back to the theme's own. */
-.onboard .ob-step.home-step {
-  --bg: inherit;
-  --bg-1: inherit;
-  --bg-2: inherit;
-  --bg-3: inherit;
-  --text-2: inherit;
-  --text-3: inherit;
-  --blue-text: inherit;
-}
-
 /* The light theme gives all of setup a dark palette (it sits on the sky); Home takes the light theme's own back. */
 :root[data-theme="light"] .onboard .ob-step.home-step {
   color-scheme: light;
@@ -11098,6 +10091,7 @@ body.vibing .ide {
 
 .home-head h2 {
   margin: 0;
+  font-family: var(--font-display);
   font-size: 1.85em;
   font-weight: 600;
   letter-spacing: -.01em;
@@ -18458,7 +17452,6 @@ html::view-transition-new(root) {
 #onboard .recent-open.icon-live .recent-go svg { animation: icon-nudge 1.3s ease-in-out var(--loop, infinite); }
 #onboard .btn.icon-live svg { animation: icon-hop 1.3s ease-in-out var(--loop, infinite); }
 #homeProfile.icon-live svg { animation: icon-pulse 1.5s ease-in-out var(--loop, infinite); }
-#rescan.icon-live svg { animation: icon-spin 1.4s cubic-bezier(.4, 0, .2, 1) var(--loop, infinite); }
 
 /* The folder springs up at once (overshooting a little and wobbling still), holds there, then eases back down at the
    end of each loop. The spring is a sampled damped spring, since cubic-bezier can only overshoot once. */
@@ -18494,11 +17487,6 @@ html::view-transition-new(root) {
 @keyframes icon-pulse {
   0%, 60%, 100% { transform: none; }
   30% { transform: scale(1.12); }
-}
-
-@keyframes icon-spin {
-  0% { transform: none; }
-  65%, 100% { transform: rotate(360deg); }
 }
 
 /* ================= Debugger page (debugview.ts) ================= */
@@ -23508,11 +22496,10 @@ body > .board-preview.full {
 :root[data-power="saver"] {
   --loop: 1;
 }
-/* The welcome and launch sky's drifting light repaints the whole window behind everything. */
+/* The welcome and launch sky drifts behind everything, repainting the whole window. (The splash window runs no scripts
+   and never has the attribute, so the launch intro itself plays as always.) */
 :root[data-power="saver"] .launch-sky::before,
-:root[data-power="saver"] .launch-sky::after,
-:root[data-power="saver"] .ob-sky::before,
-:root[data-power="saver"] .ob-sky::after {
+:root[data-power="saver"] .ob-sky::before {
   animation: none !important;
 }
 :root[data-power="saver"] .shimmer-text {

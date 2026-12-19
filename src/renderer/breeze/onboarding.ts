@@ -32,14 +32,12 @@ let user: User | null = appState.user;
 const displayName = () => appState.name || user?.name || null;
 // The line above a user's message: their picture and name.
 const userWhoHtml = () => `<div class="who">${avatarHtml(user, '')}<b>${esc(displayName() ?? 'You')}</b></div>`;
-const nameInput = $<HTMLInputElement>('#obName'), nameNext = $<HTMLButtonElement>('#obNameNext');
+const nameInput = $<HTMLInputElement>('#obName');
 const termsBox = $<HTMLInputElement>('#obTerms'), accountNext = $<HTMLButtonElement>('#obAccountNext');
-$$<HTMLImageElement>('.ob-icon').forEach(i => { i.src = appIcon(); });
 function goStep(n: number): void {
   // Hidden sections can't be measured, so the logo's old spot is read before they swap (mid-flight: where it is on screen).
   const prev = step, oldLogo = stepLogo(prev);
   const from = oldLogo?.getClientRects().length ? oldLogo.getBoundingClientRect() : null;
-  const fromSurface = surfaceBox(prev);
   $$('.ob-prewarm').forEach(s => { s.classList.remove('ob-prewarm'); s.inert = false; });
   // Clicked on mid-flight: pieces still waiting under their ghosts are shown first, or their copies would be invisible.
   obBtnGhosts.forEach(g => g.remove());
@@ -57,29 +55,23 @@ function goStep(n: number): void {
   if (leaving) pinLeaving(leaving);
   step = n; appState.step = n; saveApp();
   $$('.ob-step').forEach(s => s.classList.toggle('hidden', Number(s.dataset.step) !== n && s !== leaving));
-  $$('.ob-dots span').forEach((d, i) => {
-    d.classList.toggle('on', i === n); d.classList.toggle('back', i < n); d.tabIndex = i < n ? 0 : -1;
-    d.setAttribute('aria-disabled', String(i >= n));
-    if (i === n) d.setAttribute('aria-current', 'step'); else d.removeAttribute('aria-current');
-  });
-  if (n === STEP.name || n === STEP.signIn) $$<HTMLImageElement>('.ob-icon').forEach(i => { i.src = appIcon(); }); // developer mode may have flipped it
-  if (n === STEP.name) { nameInput.value = (displayName() ?? '').slice(0, 40).replace(/[\uD800-\uDBFF]$/, ''); syncNameNext(); } // the cut mustn't split an emoji
+  if (n === STEP.name) { nameInput.value = (displayName() ?? '').slice(0, 40).replace(/[\uD800-\uDBFF]$/, ''); } // the cut mustn't split an emoji
   if (n === STEP.signIn) { renderConnected(); termsBox.checked = !!appState.termsAcceptedAt; syncAccountNext(); }
-  // The tool scan starts on the name step, so its list (and the tools card's height) is usually final before the tools
+  // The tool scan starts on the name step, so its list (and so the step's height) is usually final before the tools
   // step shows; a scan landing mid-flight re-centred the whole step in one frame.
-  if (n === STEP.name || n === STEP.tools) detectTools().catch(() => { /* the tools card shows the error */ });
+  if (n === STEP.name || n === STEP.tools) detectTools().catch(() => { /* the tools list shows the error */ });
   if (n === STEP.home && Date.now() - homeReadyAt > 15_000) renderHome();
   if (n === STEP.home) setTimeout(() => maybeStartTour(), 1500); // the tutorial, once (tour.ts)
-  // Once set up, Home is a screen of its own rather than a setup step, so the progress dots go.
+  // Once set up, Home covers the sky with a panel of its own, so the sky goes (breeze.css).
   $('#onboard').classList.toggle('settled', appState.onboarded);
   syncTitleBar(); // Home's title bar is the theme's, setup's is the sky
-  playStep(prev, n, oldLogo, from, fromSurface, fromButtons, fromHeading, fromEls, leaving);
+  playStep(prev, n, oldLogo, from, fromButtons, fromHeading, fromEls, leaving);
 }
 $$('[data-next]').forEach(b => b.onclick = () => goStep(step + 1));
 // Home is built while the tools step is up, at idle, so the click that opens it doesn't also have to build it; then it
 // stays drawn, nearly invisible and still .hidden, behind that step (.ob-prewarm), so its fade-in starts from a finished
 // picture instead of waiting a few frames for one and jumping to catch up. Only once the tools step has landed
-// (playStep): drawn behind the tools card's glass mid-flight, it had the glass re-blur it every frame.
+// (playStep), so its first draw can't cost the flight frames.
 let homeReadyAt = 0;
 function prepareHome(): void {
   const build = () => {
@@ -93,11 +85,11 @@ function prepareHome(): void {
   if ('requestIdleCallback' in window) requestIdleCallback(build, { timeout: 1500 }); else setTimeout(build, 300);
 }
 
-/* ----- Motion between setup steps. One clock: everything that travels (the morphing pieces, the logo, the surface's
-   clip, the heading going back) takes OB_D on OB_EASE, so pieces that move together stay together. The old step fades
+/* ----- Motion between setup steps. One clock: everything that travels (the morphing pieces, the logo, the
+   heading going back) takes OB_D on OB_EASE, so pieces that move together stay together. The old step fades
    out where it was while the new one comes in; going forward the new heading's letters hop in, going back its parts
    fade in once the pieces have passed. ----- */
-const OB_MOVE = SPRING; // reshaping in place (the launch's logo morph, the account form's glide)
+const OB_MOVE = SPRING; // reshaping in place (the launch's logo morph, a step's column changing height)
 const OB_PACE = 1.3; // stretches every step transition (durations and delays) evenly; 1 is the original pace
 const OB_D = 760 * OB_PACE; // one flight
 // SPRING, but exactly at rest for its last stretch (about 15%): an animation still a hair off 1 when it ends is redrawn
@@ -116,15 +108,13 @@ const OB_TAIL = 50;
 // Fades: a gentle start, so one late frame can't jump far.
 const OB_FADE = 'cubic-bezier(.4, 0, .2, 1)';
 const stepEl = (n: number) => $(`.ob-step[data-step="${n}"]`);
-const stepLogo = (n: number) => stepEl(n).querySelector<HTMLImageElement>('.ob-logo, .ob-icon');
+const stepLogo = (n: number) => stepEl(n).querySelector<HTMLElement>('.ob-logo');
 const motionOff = () => document.documentElement.classList.contains('win-jump');
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-let obAnims: Animation[] = [], obGhost: HTMLElement | null = null, obBtnGhosts: HTMLElement[] = [];
+let obAnims: Animation[] = [], obBtnGhosts: HTMLElement[] = [];
 function stopObMotion(): void {
   obAnims.forEach(a => a.cancel());
   obAnims = [];
-  obGhost?.remove();
-  obGhost = null;
   obBtnGhosts.forEach(g => g.remove());
   obBtnGhosts = [];
   $$('.ob-leaving').forEach(unpinLeaving);
@@ -144,8 +134,7 @@ function instantly(els: Element[], change: () => void): void {
 }
 // The step being left stays exactly where it is while it fades: every step shares the same grid cell (breeze.css), so
 // it and the new one overlap without either moving. (Lifting it out of the flow instead changed its layout, so all of
-// it, the glass card included, had to be drawn again; the screen held the old picture until that was done, and the
-// fade jumped to catch up.)
+// it had to be drawn again; the screen held the old picture until that was done, and the fade jumped to catch up.)
 function pinLeaving(el: HTMLElement): void {
   el.classList.add('ob-leaving');
   el.inert = true; // whatever had focus in it lets go, and nothing in it takes the keys meanwhile
@@ -173,11 +162,6 @@ const riseIn = (el: Element, delay = 0) => obAnim(el, [{ opacity: 0, transform: 
 // A rise on the shared clock: starts at `at` ms into the flight, lasts `dur` ms.
 const riseAt = (el: Element, at: number, dur = OB_D * .55) => obRun(el, [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: dur, delay: at, easing: OB_RISE });
 const fadeAt = (el: Element, at: number, dur = OB_D * .45) => obRun(el, [{ opacity: 0 }, { opacity: 1 }], { duration: dur, delay: at, easing: OB_FADE });
-// A fading or clipped group cuts the blur of anything inside it off from what's behind until the animation ends, so
-// the blur came in after the rest. The tools card is drawn by its ::before glass layer (breeze.css .ob-tools), which
-// moves in its place; the tools list's rows rise one by one.
-const glassCard = (el: Element) => el.matches('.onboard .ob-tools');
-const fadeParts = (el: Element): Element[] => el.matches('.ob-tool-list') ? [...el.children] : [el];
 // Splits a heading into one box per letter (once), words kept whole so it wraps as before; the heading keeps its
 // text for screen readers and the letters are hidden from them.
 function letterBoxes(h: HTMLElement): HTMLElement[] {
@@ -191,7 +175,7 @@ function letterBoxes(h: HTMLElement): HTMLElement[] {
       const word = document.createElement('span');
       word.className = 'ob-word';
       word.setAttribute('aria-hidden', 'true');
-      for (const ch of part) {
+      for (const { segment: ch } of new Intl.Segmenter().segment(part)) { // a Thai letter keeps its vowel and tone marks
         const s = document.createElement('span');
         s.className = 'ob-ch';
         s.textContent = ch;
@@ -217,96 +201,19 @@ function lettersIn(h: HTMLElement, at = 0): void {
   const stagger = boxes.length > 1 ? Math.max(6, (OB_D * 1.05 - at - dur) / (boxes.length - 1)) : 0;
   boxes.forEach((s, i) => obRun(s, LETTER_FRAMES, { duration: dur, delay: at + i * stagger, easing: OB_RISE }));
 }
-// The surface each screen is built on. Between screens the new one's grows out of the old one's shape (a morph).
-const SURFACE = ['.ob-start', '#obName', '.ob-form', '.setup-card'];
-const surfaces = (n: number) => SURFACE[n] ? [...stepEl(n).querySelectorAll<HTMLElement>(SURFACE[n])] : [];
-// `solid`: whether the old surface is something you can see (a white field, a button, a card) or only a frame for its
-// contents (the account form has no background of its own).
-interface SurfaceBox { rect: DOMRect; radius: string; solid: boolean }
-function surfaceBox(n: number): SurfaceBox | null {
-  const els = surfaces(n).filter(e => e.getClientRects().length);
-  if (!els.length) return null;
-  const rs = els.map(e => e.getBoundingClientRect());
-  const l = Math.min(...rs.map(r => r.left)), t = Math.min(...rs.map(r => r.top));
-  const rect = new DOMRect(l, t, Math.max(...rs.map(r => r.right)) - l, Math.max(...rs.map(r => r.bottom)) - t);
-  const cs = getComputedStyle(els[0]);
-  const solid = !/rgba\([^)]*,\s*0\)|transparent/.test(cs.backgroundColor) || cs.backgroundImage !== 'none' || cs.boxShadow !== 'none' || cs.backdropFilter !== 'none';
-  return { rect, radius: cs.borderTopLeftRadius, solid };
-}
-// A clip, not a scale: the corners don't stretch and the glass keeps its blurred backdrop. A surface the old shape
-// doesn't cover starts as an empty clip where the old shape was. The start is never square-cornered: Chromium draws an
-// inset clip animating from `round 0px` as the start shape until halfway, then jumps. Out of a surface you can't see,
-// the new one also fades in as it grows: at full strength from its first frame it appeared as a sudden box.
-function morphIn(n: number, from: SurfaceBox | null, skip: HTMLElement[] = []): void {
-  surfaces(n).filter(el => !skip.some(s => s.contains(el))).forEach(el => { // a piece morphButtons carries is already on its way
-    const pseudoElement = glassCard(el) ? '::before' : undefined; // its parts rise in on their own (goStep)
-    if (!from) { obRun(el, [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: OB_D * .55, easing: OB_RISE, pseudoElement }); return; }
-    const to = el.getBoundingClientRect(), a = from.rect, radius = getComputedStyle(el).borderTopLeftRadius;
-    const r0 = `${Math.max(1, parseFloat(from.radius) || 0)}px`;
-    const fade = from.solid ? [{}, {}, {}] : [{ opacity: 0 }, { opacity: 1 }, { opacity: 1 }];
-    obRun(el, [
-      { clipPath: `inset(${a.top - to.top}px ${to.right - a.right}px ${to.bottom - a.bottom}px ${a.left - to.left}px round ${r0})`, ...fade[0] },
-      { offset: .4, ...fade[1] },
-      { clipPath: `inset(-40px round calc(${radius} + 40px))`, ...fade[2] }, // ends outside the box so its shadow is already showing when the clip comes off
-    ], { duration: OB_D, easing: OB_EASE, pseudoElement }); // the glass layer covers the card's border box, so the same clip fits it
-  });
-}
-// Where the wind sits inside each logo picture, as fractions of its box (glyph width, centre x, centre y), measured
-// from the images. Between two different pictures the winds are lined up, not the boxes (the wind fills Agent.png but
-// sits inset in Icon.png's tile).
-const LOGO_GLYPH: Record<string, [number, number, number]> = { 'Agent.png': [.944, .502, .544], 'Icon.png': [.784, .502, .5115], 'IconDev.png': [.784, .502, .5115] };
-const glyphOf = (img: HTMLImageElement): [number, number, number] => LOGO_GLYPH[img.src.split('/').pop() ?? ''] ?? [1, .5, .5];
-// The logo travels from its old spot to its new one. Two different pictures travel together in one ghost, wind on wind,
-// cross-fading additively, and the real logo shows when they land. With no logo where it's going, the old one leaves
-// with its step.
-function glideLogo(logo: HTMLImageElement | null, old: HTMLImageElement, from: DOMRect): void {
-  if (!logo) return;
+// The swirl travels from its old place to the new one, and from one step's size to the next's.
+function glideLogo(logo: HTMLElement, from: DOMRect): void {
   const to = logo.getBoundingClientRect();
-  const timing = { duration: OB_D, easing: OB_EASE, fill: 'both' as FillMode };
-  if (logo.src === old.src) {
-    const dx = from.left + from.width / 2 - to.left - to.width / 2, dy = from.top + from.height / 2 - to.top - to.height / 2;
-    obRun(logo, [{ transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})` }, { transform: 'none' }], timing);
-    return;
-  }
-  const [fw, fx, fy] = glyphOf(old), [tw, tx, ty] = glyphOf(logo);
-  const s = (from.width * fw) / (to.width * tw); // old wind's size over the new wind's
-  const gx = from.left + from.width * fx - (to.left + to.width * tx), gy = from.top + from.height * fy - (to.top + to.height * ty);
-  const ghost = obGhost = document.createElement('div');
-  ghost.className = 'ob-ghost ob-logo-ghost';
-  ghost.setAttribute('aria-hidden', 'true');
-  const pic = (src: HTMLImageElement, r: DOMRect, ox: number, oy: number) => {
-    const i = document.createElement('img');
-    i.src = src.src;
-    i.alt = '';
-    Object.assign(i.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, transformOrigin: `${r.width * ox}px ${r.height * oy}px` });
-    ghost.append(i);
-    return i;
-  };
-  const was = pic(old, from, fx, fy), now = pic(logo, to, tx, ty);
-  $('#onboard').append(ghost);
-  instantly([logo], () => logo.classList.add('ob-held'));
-  // The arriving picture holds nothing past its flight (OB_TAIL); the leaving one stays at its end, unseen.
-  const move = obRun(now, [{ transform: `translate(${gx}px, ${gy}px) scale(${s})` }, { transform: 'none' }], { ...timing, fill: 'backwards', endDelay: OB_TAIL });
-  obRun(was, [{ transform: 'none' }, { transform: `translate(${-gx}px, ${-gy}px) scale(${1 / s})` }], timing);
-  // The cross-fade is over at 60% of the flight. Then the old picture goes and the new one stops adding: drawn in an
-  // additive group it's resampled off the pixel grid and looked softer than the real logo it hands over to. The
-  // change lands while the logo is still moving, where it can't be seen.
-  const xfade = { duration: OB_D * .6 };
-  obRun(was, [{ opacity: 1 }, { opacity: 1, offset: 1 / 3 }, { opacity: 0 }], { ...xfade, fill: 'both' }).onfinish = () => {
-    was.remove();
-    ghost.style.isolation = 'auto';
-    now.style.mixBlendMode = 'normal';
-  };
-  obRun(now, [{ opacity: 0 }, { opacity: 0, offset: 1 / 3 }, { opacity: 1 }], { ...xfade, fill: 'backwards' });
-  move.onfinish = () => { ghost.remove(); instantly([logo], () => logo.classList.remove('ob-held')); };
+  const dx = from.left + from.width / 2 - to.left - to.width / 2, dy = from.top + from.height / 2 - to.top - to.height / 2;
+  obRun(logo, [{ transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})` }, { transform: 'none' }], { duration: OB_D, easing: OB_EASE });
 }
 /* ----- The step's pieces grow out of the last step's: Get started splits into the name box and Continue, those split
    into the sign-in choices, several merge back into one. A ghost per new piece carries a copy of the old piece to the
    new one's place and shape, cross-fading into a copy of the new one, and the real piece takes over where it lands. ----- */
-const OB_BUTTONS = '.ob-field, .ob-start, [data-signin], #obAccountNext';
+const OB_BUTTONS = '.ob-input, .ob-start, [data-signin]';
 // A piece as it looks right now: its layout box (where it sits, untransformed), the transform it shows (a hover lift),
 // and a deep copy with the properties that draw it written onto it. The rules that styled the piece depend on where it
-// sits (.ob-form .signin-btns .btn, #obAccountNext...), so a copy of just its markup would look different elsewhere;
+// sits (.ob-sheet .ob-start, .ob-choices .ob-btn...), so a copy of just its markup would look different elsewhere;
 // written out like this it looks exactly like the piece wherever it goes, and the ghost lands on it pixel for pixel.
 // `inset`: for a heading, where its text starts inside its box (the ghost carries the text, not the full-width box).
 interface ButtonShot { rect: DOMRect; copy: HTMLElement; scale: [number, number]; inset?: [number, number] }
@@ -328,9 +235,11 @@ const COPY_PROPS = ['display', 'position', 'top', 'right', 'bottom', 'left', 'z-
   'grid-template-columns', 'grid-template-rows', 'grid-auto-flow', 'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-linecap',
   'stroke-linejoin', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-opacity', 'object-fit', 'object-position', 'image-rendering', 'isolation',
   'mix-blend-mode', 'direction', 'unicode-bidi',
-  // Get started and Continue are always their own layer (.btn.ob-start), which sits on the device-pixel grid apart from
+  // Get started and Continue are always their own layer (.ob-start), which sits on the device-pixel grid apart from
   // a painted copy: at 125% the copy landed a pixel narrower and the button snapped wider as it took over.
-  'will-change'];
+  'will-change',
+  // Squircle corners, and the logos drawn as masks.
+  'corner-shape', 'mask-image', 'mask-size', 'mask-position', 'mask-repeat'];
 // A heading's letter boxes (letterBoxes) all style alike, so theirs is read once per class: read one by one, they were
 // most of the click's work going back to the name step (30ms).
 function copyStyles(src: Element, dst: Element, memo = new Map<string, string>()): void {
@@ -366,6 +275,7 @@ function shootButton(b: HTMLElement, settled = false): ButtonShot {
   copyStyles(b, copy);
   const t = getComputedStyle(b).transform, m = new DOMMatrixReadOnly(t === 'none' ? undefined : t);
   const scale: [number, number] = [m.a || 1, m.d || 1];
+  if (b.matches('.ob-held')) copy.style.opacity = '1'; // still landing: on screen it is its ghost, not hidden
   const rect = layoutBox(b, scale);
   if (settled) b.classList.remove('ob-settle');
   return { rect, copy, scale };
@@ -417,14 +327,8 @@ const stepHeading = (n: number) => n === STEP.home ? null : stepEl(n).querySelec
 function morphButtons(n: number, from: ButtonShot[]): HTMLElement[] {
   return morphPieces(from, stepButtons(n));
 }
-// Pieces just landed under a pointer that hasn't moved since: no hover lift until it does (.ob-landed, breeze.css), or
-// the landing would be followed at once by a second beat as the piece lifted under the resting pointer.
-const obLanded = new Set<HTMLElement>();
-document.addEventListener('pointermove', () => {
-  if (!obLanded.size) return;
-  obLanded.forEach(e => e.classList.remove('ob-landed'));
-  obLanded.clear();
-}, { passive: true });
+// Each piece still on its way, and the ghost that shows where it is (morphList).
+const ghostOf = new WeakMap<HTMLElement, HTMLElement>();
 function morphPieces(from: ButtonShot[], to: HTMLElement[], text = false): HTMLElement[] {
   if (!from.length || !to.length) return [];
   // In order: each new piece grows out of the old one in its place (the last old one when there are more new ones),
@@ -449,10 +353,12 @@ function morphPieces(from: ButtonShot[], to: HTMLElement[], text = false): HTMLE
     landsAs.add(b);
     splitFrom.add(f);
     const ghost = document.createElement('div');
-    ghost.className = `ob-ghost ob-btn-ghost${text ? ' ob-text-ghost' : ''}`;
+    ghost.className = 'ob-ghost';
     ghost.setAttribute('aria-hidden', 'true');
     ghost.inert = true; // the copies are buttons and a text box too; nothing in here takes focus
     const was = ghostLayer(f, text, true), now = ghostLayer(t, text, false);
+    if (splitFollower) was.layer.querySelectorAll('input').forEach(i => { i.value = ''; }); // what was typed stays in one of them
+    if (!mergeFollower) ghostOf.set(b, ghost);
     ghost.append(was.layer, now.layer);
     $('#onboard').append(ghost);
     obBtnGhosts.push(ghost);
@@ -463,18 +369,17 @@ function morphPieces(from: ButtonShot[], to: HTMLElement[], text = false): HTMLE
     move.onfinish = () => {
       ghost.remove();
       if (mergeFollower) return;
-      instantly([b], () => { b.classList.remove('ob-held'); b.classList.add('ob-landed'); });
-      obLanded.add(b);
+      instantly([b], () => b.classList.remove('ob-held'));
     };
     obAnims.push(move);
     flights.push({ ghost, move, b, to: t.rect, shift: [0, 0] });
     if (mergeFollower) obRun(ghost, [{ opacity: 1 }, { opacity: 1, offset: .2 }, { opacity: 0, offset: .5 }, { opacity: 0 }], { duration: OB_D, fill: 'forwards' });
     else if (splitFollower) obRun(ghost, [{ opacity: 0 }, { opacity: 1, offset: .25 }, { opacity: 1 }], { duration: OB_D, fill: 'backwards' });
-    // The two copies cross-fade additively (plus-lighter, breeze.css) over one window on one curve, so the shape never
+    // The two copies cross-fade additively (plus-lighter, onboarding.css) over one window on one curve, so the shape never
     // dips or turns see-through and coverage goes straight from the old piece's to the new one's. Words change over
     // apart from it: the old words leave before the new ones come. What arrives holds nothing past the flight
     // (OB_TAIL); what leaves stays gone. Once the cross-fade is over (70% of the flight) the old copy goes and the new
-    // one stops adding, as the logo does (glideLogo): drawn additively its words took other anti-aliasing than the
+    // one stops adding: drawn additively its words took other anti-aliasing than the
     // real piece's, and changed as it took over.
     const xf = { duration: OB_D, fill: 'forwards' as FillMode }, xfIn = { duration: OB_D, fill: 'backwards' as FillMode };
     obRun(was.layer, [{ opacity: 1 }, { opacity: 1, offset: 3 / 7 }, { opacity: 0 }], { duration: OB_D * .7, fill: 'forwards' }).onfinish = () => {
@@ -495,13 +400,14 @@ function morphPieces(from: ButtonShot[], to: HTMLElement[], text = false): HTMLE
       obRun(now.layer.firstChild as Element, [{ transform: `scale(${1 / k})` }, { transform: 'none' }], { ...timing, fill: 'backwards' });
     }
   }
-  // A piece can move while its ghost is on the way (the tools card grows when its scan comes back, pushing Continue
+  // A piece can move while its ghost is on the way (the tools list grows when its scan comes back, pushing Continue
   // down). The ghost eases over to where the piece is now over the time left, rather than jumping onto its new path or
-  // landing on empty card. Only the tools step lays out again mid-flight, so only there is it watched.
+  // landing on nothing. Only the tools step lays out again mid-flight, so only there is it watched.
   if (to.some(b => b.closest('.tools'))) {
     const follow = () => {
       const live = flights.filter(x => x.move.playState === 'running');
       for (const x of live) {
+        if (!x.b.isConnected) { x.ghost.remove(); continue; } // the list was drawn again meanwhile
         const r = x.b.getBoundingClientRect(); // held: unseen but laid out
         const dx = r.left - x.to.left, dy = r.top - x.to.top;
         if (Math.abs(dx) + Math.abs(dy) < .5) continue;
@@ -518,12 +424,14 @@ function morphPieces(from: ButtonShot[], to: HTMLElement[], text = false): HTMLE
   }
   return to;
 }
-function playStep(prev: number, n: number, oldLogo: HTMLImageElement | null, from: DOMRect | null, fromSurface: SurfaceBox | null,
+// What a step is made of, for its parts to come in one by one: nothing fades a group that a travelling piece sits in.
+const OB_GROUPS = '.ob-sheet, .ob-words, form, .ob-field, #obAccount, #obSignin, .ob-choices, .ob-tool-list';
+const stepParts = (c: Element): Element[] => c.matches(OB_GROUPS) ? [...c.children].flatMap(stepParts) : [c];
+function playStep(prev: number, n: number, oldLogo: HTMLElement | null, from: DOMRect | null,
   fromButtons: ButtonShot[] = [], fromHeading: ButtonShot[] = [], fromEls: HTMLElement[] = [], leaving: HTMLElement | null = null): void {
   const el = stepEl(n), logo = stepLogo(n);
   const settled = () => {
     $('#onboard').classList.remove('ob-flying');
-    syncDots();
     if (n === STEP.tools) prepareHome();
     // What had focus just went away with the old screen; a keyboard or screen reader user lands on the new one.
     if (n !== STEP.name && !el.contains(document.activeElement)) el.querySelector<HTMLElement>('h1, h2')?.focus({ preventScroll: true });
@@ -532,50 +440,27 @@ function playStep(prev: number, n: number, oldLogo: HTMLImageElement | null, fro
   if (n === STEP.name) { nameInput.focus({ preventScroll: true }); nameInput.setSelectionRange(nameInput.value.length, nameInput.value.length); }
   if (prev !== n && !appState.onboarded && !motionOff()) {
     $('#onboard').classList.add('ob-flying');
-    // Coming back to the welcome replays its intro otherwise; Home's own entrance is below, not its CSS rise and view
-    // fade on top of it. Only clock-driven ones: a scroll-driven one (the tool list's edge fade) would stay cancelled.
-    el.getAnimations({ subtree: true }).filter(a => a.timeline === document.timeline && (n !== STEP.home || (a instanceof CSSAnimation && ['rise', 'fade'].includes(a.animationName)))).forEach(a => a.cancel());
+    // Coming back to the welcome replays its intro otherwise; each step's own entrance is below, not its CSS rise and
+    // (Home's) view fade on top of it.
+    el.getAnimations({ subtree: true }).filter(a => a instanceof CSSAnimation && ['rise', 'fade'].includes(a.animationName)).forEach(a => a.cancel());
     if (reducedMotion()) {
       // Reduced motion: the new screen fades in, nothing travels.
-      if (n !== STEP.home) el.querySelectorAll(':scope > :not(.setup-grid), .setup-card').forEach(c => obAnim(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease' }));
+      if (n !== STEP.home) [...el.children].forEach(c => obAnim(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease' }));
     } else {
-      if (oldLogo && from) glideLogo(logo, oldLogo, from);
-      else if (logo) fadeAt(logo, OB_D * .2); // no logo on the screen it came from
       // The leaving step's pieces that ghosts carry are hidden in it (and its logo, if this step has one to glide to).
       const carried = [...fromEls];
-      if (logo && oldLogo && leaving?.contains(oldLogo)) carried.push(oldLogo);
-      if (n !== STEP.home) {
-        const own = surfaces(n);
-        // Pieces that grew out of the last step's are already on their way; nothing else may move, clip or fade them.
-        // The heading travels too going back, unless its path would cross the logo (it would fly over it).
-        const heading = stepHeading(n), lb = logo?.getBoundingClientRect();
-        const headFrom = fromHeading[0], headTo = heading?.getClientRects().length ? (() => { const r = document.createRange(); r.selectNodeContents(heading); return r.getBoundingClientRect(); })() : null;
-        const across = !!(lb && headFrom && headTo) && (lb.top + lb.height / 2 - (headFrom.rect.top + headFrom.rect.height / 2)) * (lb.top + lb.height / 2 - (headTo.top + headTo.height / 2)) < 0;
-        const headMoves = !!(heading && headFrom && headTo && !across);
-        if (headMoves) { const oldH = leaving && stepHeading(prev); if (oldH) carried.push(oldH); }
-        const morphed = [...morphButtons(n, fromButtons), ...(headMoves && heading ? morphPieces(fromHeading, [heading], true) : [])];
-        const free = (c: Element) => !morphed.some(b => c.contains(b) || b.contains(c));
-        morphIn(n, fromSurface, morphed);
-        if (n < prev) {
-          // Going back, what didn't travel fades in once the travelling pieces are under way, each part on its own (one
-          // fading inside a parent loses its blurred backdrop until the fade ends); a surface's own parts fade too.
-          const parts = [...el.querySelectorAll<HTMLElement>(':scope > :not(.ob-logo, .ob-icon, .setup-grid), .setup-card')]
-            .flatMap(c => own.includes(c) ? [...c.children].flatMap(fadeParts) : [c]);
-          parts.filter(free).forEach(c => fadeAt(c, OB_D * .25));
-        } else if (n === STEP.name) {
-          lettersIn($('h2', el), OB_D * .06);
-          const label = $('.ob-field label', el);
-          if (free(label)) fadeAt(label, OB_D * .35);
-          if (free(nameNext)) riseAt(nameNext, OB_D * .4);
-        } else if (n === STEP.signIn) {
-          // The white card grows in first, then the title's letters hop in and the rest rises in under it.
-          const form = $('.ob-form', el);
-          lettersIn($('h2', form), OB_D * .2);
-          [...form.querySelectorAll(':scope > :not(h2)')].filter(free).forEach((c, i) => riseAt(c, OB_D * (.3 + i * .05)));
-        } else {
-          [...el.querySelectorAll(':scope > :not(.setup-grid, .setup-card)')].filter(free).forEach((c, i) => riseAt(c, OB_D * i * .05));
-          el.querySelectorAll('.setup-card > *').forEach((c, i) => fadeParts(c).forEach(p => riseAt(p, OB_D * (.25 + i * .04))));
-        }
+      if (logo && oldLogo && from) { glideLogo(logo, from); if (leaving?.contains(oldLogo)) carried.push(oldLogo); }
+      else if (logo) fadeAt(logo, OB_D * .2); // no logo on the screen it came from
+      const heading = stepHeading(n);
+      if (heading) {
+        const back = fromHeading.length > 0, oldHeading = stepHeading(prev);
+        const morphed = [...morphButtons(n, fromButtons), ...(back ? morphPieces(fromHeading, [heading], true) : [])];
+        if (back && oldHeading) carried.push(oldHeading);
+        const parts = [...el.children].flatMap(stepParts).filter(c => c !== logo && c !== heading && c.getClientRects().length && !morphed.some(m => m === c));
+        // Going back, what didn't travel fades in once the travelling pieces are under way; going forward the
+        // heading's letters hop in and the rest rises in under it.
+        if (back) parts.forEach(c => fadeAt(c, OB_D * .25));
+        else { lettersIn(heading, OB_D * .12); parts.forEach((c, i) => riseAt(c, OB_D * (.28 + i * .04))); }
       } else if (prev < n) {
         // Setup's last Continue: Home fades up under the tools step as that fades away, and its panel settles in, all
         // on one clock with a gentle start (Home's first frame is a heavy one; a late frame mustn't jump far).
@@ -586,25 +471,119 @@ function playStep(prev: number, n: number, oldLogo: HTMLImageElement | null, fro
       instantly(carried, () => carried.forEach(e => e.classList.add('ob-held')));
       if (leaving) {
         // The old step fades out where it was, drifting a little the way the flow goes, over the start of the flight.
-        // Each part fades itself rather than the step as one group: a fading group cuts the glass card's blur off from
-        // the sky behind it, and the card changed its look in a single frame.
-        const away = n > prev ? -1 : 1;
-        // The fade keeps its gentle curve (the bloom melts away with it, breeze.css); the drift rides the spring.
-        const exitT = { duration: OB_D * .36, fill: 'forwards' as FillMode };
-        const exit = (c: Element, pseudoElement?: string) => {
-          obRun(c, [{ translate: '0 0' }, { translate: `0 ${away * 10}px` }], { ...exitT, easing: OB_RISE, pseudoElement });
-          return obRun(c, [{ opacity: 1 }, { opacity: 0 }], { ...exitT, easing: OB_FADE, pseudoElement });
-        };
-        const exits = [...leaving.children].flatMap(c => glassCard(c)
-          ? [exit(c, '::before'), ...[...c.children].flatMap(fadeParts).map(p => exit(p))]
-          : [exit(c)]);
-        if (exits.length) exits[0].onfinish = () => unpinLeaving(leaving); else unpinLeaving(leaving);
+        const away = n > prev ? -10 : 10;
+        const gone = { duration: OB_D * .36, fill: 'forwards' as FillMode };
+        const exits = [...leaving.children].map(c => {
+          obRun(c, [{ translate: '0 0' }, { translate: `0 ${away}px` }], { ...gone, easing: OB_RISE });
+          return obRun(c, [{ opacity: 1 }, { opacity: 0 }], { ...gone, easing: OB_FADE });
+        });
+        exits[0].onfinish = () => { if (step !== prev) unpinLeaving(leaving); }; // it can arrive after the user is already back here
       }
     }
   }
   if (leaving && !obAnims.length) unpinLeaving(leaving);
   if (obAnims.length) Promise.all(obAnims.map(a => a.finished)).then(settled, () => { /* a newer step took over */ });
   else settled();
+}
+/* ----- What a step shows changing while it is up ----- */
+// Its column's height glides, and with it everything on the step (it is centred).
+let sheetGliding = false;
+function glideSheet(change: () => void): void {
+  const sheet = stepEl(step).querySelector<HTMLElement>('.ob-sheet');
+  if (sheetGliding || !sheet?.getClientRects().length || $('#onboard').classList.contains('ob-flying') || motionOff() || reducedMotion()) { change(); return; }
+  const from = sheet.getBoundingClientRect().height;
+  sheetGliding = true;
+  try { change(); } finally { sheetGliding = false; }
+  const to = sheet.getBoundingClientRect().height;
+  if (Math.abs(to - from) < 1) return;
+  sheet.style.overflow = 'clip';
+  sheet.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 560 * OB_PACE, easing: OB_MOVE }).onfinish = () => { sheet.style.overflow = ''; };
+}
+const fadeNew = (els: Iterable<Element>): void => { if (!motionOff() && !reducedMotion()) for (const e of els) e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 * OB_PACE, easing: OB_FADE }); };
+// The tools list (setup.ts) switching between Agents and Build tools, the way the steps change over: each row's button
+// grows out of the one in its place (or splits off the last, or merges into it), the words cross-fade, and everything
+// around the list slides over.
+function morphList(list: HTMLElement, change: () => void): void {
+  if ($('#onboard').classList.contains('ob-flying') || motionOff() || reducedMotion()) { change(); list.scrollTop = 0; fadeNew(list.children); return; }
+  const ends = () => {
+    const r = list.getBoundingClientRect();
+    return $$('.ob-btn, .ob-tag', list).filter(e => { const b = e.getBoundingClientRect(); return b.top >= r.top - 1 && b.bottom <= r.bottom + 1; });
+  };
+  const around = besideList(list), tops = around.map(c => c.getBoundingClientRect().top);
+  // Pressed again halfway: go on from where things are now.
+  const old = ends(), rects = old.map(e => { const g = ghostOf.get(e); return (g?.isConnected ? g : e).getBoundingClientRect(); });
+  const shown = getComputedStyle(list.querySelector('.grow') ?? list).opacity;
+  stopObMotion();
+  const shots = old.map((e, i) => ({ ...shootButton(e), rect: rects[i] })), was = list.getBoundingClientRect(), scroll = list.scrollTop;
+  old.forEach(e => e.classList.add('ob-held'));
+  const gone = listCopy(list);
+  change();
+  list.scrollTop = 0;
+  const dy = list.getBoundingClientRect().top - was.top;
+  layCopy(gone, list, was.top, was.height, scroll);
+  const move = { duration: OB_D, easing: OB_EASE };
+  around.forEach((c, i) => obRun(c, [{ translate: `0 ${tops[i] - c.getBoundingClientRect().top}px` }, { translate: '0 0' }], move));
+  obRun(gone, [{ translate: '0 0' }, { translate: `0 ${dy}px` }], { ...move, fill: 'both' });
+  obRun(gone, [{ opacity: shown }, { opacity: 0 }], { duration: OB_D * .36, easing: OB_FADE, fill: 'both' }).onfinish = () => gone.remove();
+  const morphed = morphPieces(shots, ends());
+  [...list.children].forEach((row, i) => (row.matches('.ob-row') ? [...row.children] : [row]).filter(c => !morphed.some(m => m === c)).forEach(c => {
+    obRun(c, [{ translate: `0 ${-dy}px` }, { translate: '0 0' }], move);
+    fadeAt(c, OB_D * (.2 + Math.min(i, 5) * .04));
+  }));
+}
+const besideList = (list: HTMLElement) => [...(list.parentElement as HTMLElement).children].filter(c => !c.matches('.ob-tool-list'));
+// The list as it was, to play out while the real one already shows what comes next.
+function listCopy(list: HTMLElement): HTMLElement {
+  const gone = list.cloneNode(true) as HTMLElement;
+  for (const a of ['id', 'aria-live']) gone.removeAttribute(a);
+  gone.setAttribute('aria-hidden', 'true');
+  gone.inert = true;
+  return gone;
+}
+function layCopy(gone: HTMLElement, list: HTMLElement, top: number, height: number, scroll: number): void {
+  const base = (list.parentElement as HTMLElement).getBoundingClientRect(), r = list.getBoundingClientRect();
+  Object.assign(gone.style, { position: 'absolute', margin: 0, left: `${r.left - base.left}px`, top: `${top - base.top}px`, width: `${r.width}px`, height: `${height}px` });
+  list.before(gone);
+  gone.scrollTop = scroll;
+  obBtnGhosts.push(gone); // goes with the rest if something newer takes over
+}
+// The list's last part opening or closing under its "more are ready" row: the rows unfold out of it, each tag growing
+// from its arrow, and fold back into it. What is around the list slides over, and the list's lower edge keeps up with
+// Continue, so no row shows through below it.
+let foldMove: Animation | null = null, foldFrom = 0;
+function foldList(list: HTMLElement, opening: boolean, change: () => void): void {
+  if ($('#onboard').classList.contains('ob-flying') || motionOff() || reducedMotion()) { change(); return; }
+  // How far open it is now, 0 to 1: pressed again halfway, it turns around from there.
+  const was = opening ? 0 : 1, playing = foldMove?.playState === 'running' || foldMove?.playState === 'paused';
+  const run = playing ? foldMove?.effect?.getComputedTiming().progress ?? 1 : 1;
+  const at = foldFrom + (was - foldFrom) * run;
+  foldFrom = at;
+  const around = besideList(list), tops = around.map(c => c.getBoundingClientRect().top);
+  const top = list.getBoundingClientRect().top, scroll = list.scrollTop;
+  stopObMotion();
+  const before = list.getBoundingClientRect().height, gone = opening ? null : listCopy(list);
+  change();
+  const now = list.getBoundingClientRect();
+  if (gone) layCopy(gone, list, now.top, before, scroll);
+  const rows = gone ?? list, more = $('.ob-more', rows), all = [...rows.children] as HTMLElement[], rest = all.slice(all.indexOf(more) + 1);
+  const hidden = Math.abs(now.height - before), end = opening ? 1 : 0;
+  const move = { duration: OB_D * .8, easing: OB_EASE, fill: (gone ? 'both' : 'backwards') as FillMode };
+  const go = (el: Element, look: (k: number) => Keyframe) => obRun(el, [look(at), look(end)], move);
+  around.forEach((c, i) => obRun(c, [{ translate: `0 ${tops[i] - c.getBoundingClientRect().top}px` }, { translate: '0 0' }], { ...move, fill: 'backwards' }));
+  for (const l of [list, gone]) if (l) foldMove = obRun(l, [{ translate: `0 ${top - now.top}px` }, { translate: '0 0' }], move);
+  go(rows, k => ({ clipPath: `inset(0 0 ${hidden * (1 - k)}px 0)` }));
+  if (gone) all.slice(0, all.indexOf(more) + 1).forEach(e => { e.style.visibility = 'hidden'; }); // the real list shows these
+  if (scroll && gone) [...list.children].forEach(e => obRun(e, [{ translate: `0 ${-scroll}px` }, { translate: '0 0' }], { ...move, fill: 'backwards' }));
+  const fade = { duration: OB_D * (opening ? .45 : .32), easing: OB_FADE, fill: move.fill };
+  rest.forEach((e, i) => {
+    const folded = more.offsetTop + more.offsetHeight - e.offsetTop + (gone ? scroll : 0), tag = e.querySelector<HTMLElement>('.ob-tag');
+    e.style.transformOrigin = '50% 0';
+    go(e, k => ({ translate: `0 ${folded * (1 - k)}px`, scale: `1 ${k}` })); // flatter as they close up, so no two overlap
+    obRun(e, [{ opacity: at }, { opacity: end }], { ...fade, delay: opening ? OB_D * .04 * Math.min(i, 4) : 0 });
+    if (tag) { tag.style.transformOrigin = '100% 50%'; go(tag, k => ({ scale: `${.3 + .7 * k} 1` })); }
+  });
+  go($('.ob-more svg', list), k => ({ rotate: `${180 * k}deg` }));
+  if (gone) foldMove?.finished.then(() => gone.remove(), () => { /* something newer took over */ });
 }
 // The first draw of each screen makes the GPU build its shader programs (20-40ms, a stall at the start of that step's
 // first transition). Once the welcome has settled, each hidden step is drawn for a few frames, nearly invisible behind
@@ -636,8 +615,6 @@ addEventListener('load', () => setTimeout(() => {
 }, 4500));
 
 /* ----- Name ----- */
-function syncNameNext(): void { nameNext.disabled = !nameInput.value.trim(); }
-nameInput.oninput = syncNameNext;
 $('#obNameForm').onsubmit = e => {
   e.preventDefault();
   const name = nameInput.value.trim();
@@ -656,13 +633,6 @@ function syncTitleBar(): void {
 new MutationObserver(syncTitleBar).observe($('#onboard'), { attributes: true, attributeFilter: ['class'] });
 syncTitleBar();
 
-// The dots before the current one take you back to that step.
-$$('.ob-dots span').forEach((d, i) => {
-  d.onclick = () => { if (i < step) goStep(i); };
-  d.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); d.click(); } };
-  d.setAttribute('role', 'button');
-  d.setAttribute('aria-label', `Step ${i + 1}: ${['Welcome', 'Your name', 'Account', 'Tools', 'Home'][i]}`);
-});
 // Nothing here has a double-click, and the first click may have changed the screen: the second would land on whatever
 // is now under the pointer (a theme, a new file).
 $('#onboard').addEventListener('click', e => { if (e.detail > 1) { e.preventDefault(); e.stopPropagation(); } }, true);
@@ -672,7 +642,7 @@ function setUser(u: User | null): void {
   user = u; appState.user = u; saveApp();
   renderUser();
 }
-const initialsOf = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(w => [...w][0] ?? '').join('').toUpperCase(); // by code point: w[0] splits an emoji
+const initialsOf = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(w => [...w.replace(/^[เ-ไ](?=.)/, '')][0] ?? '').join('').toUpperCase(); // by code point: w[0] splits an emoji. A Thai vowel written before its consonant is not an initial
 // A guest (no account signed in) gets the classic gray silhouette, head and shoulders cut off by the circle (styles
 // under ".avatar.guest" in breeze.css); an account without a picture gets its initials.
 const GUEST_FACE = '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="15.5" r="7.5"/><path d="M4 41c0-9.4 7.2-15.5 16-15.5S36 31.6 36 41z"/></svg>';
@@ -917,35 +887,24 @@ for (const id of ['#avatars', '#homeProfile']) {
 const SIGNIN_PANEL = `<div class="signin-btns" data-si="choices">
     <button class="btn" data-signin="GitHub"><svg width="18" height="18"><use href="#i-gh"/></svg>Continue with GitHub</button>
     <button class="btn" data-signin="Google"><img src="../../assets/icons/google.png" width="18" height="18" alt="">Continue with Google</button>
-    <p class="signin-error hidden" data-si="error" role="alert"></p>
+    <div class="signin-error hidden" data-si="error" role="alert"><div data-si="errorText"></div></div>
   </div>
   <div class="waiting hidden" data-si="wait">
-    <div class="spinner"></div><div data-si="msg">Waiting for your browser</div>
+    <div class="spinner"></div><div>Waiting for your browser</div><div data-si="msg"></div>
     <div class="device-code hidden" data-si="code"><span data-si="codeText"></span><button class="btn btn-sm" data-si="copy">Copy</button><button class="btn btn-sm" data-si="openPage">Open page</button></div>
     <button class="btn btn-sm" data-si="cancel">Cancel</button>
   </div>`;
 const onboardSignin = $('#obSignin');
 let signinRoot = onboardSignin;
 const si = (part: string) => $(`[data-si="${part}"]`, signinRoot);
-// The account screen is centred, so the sign-in panel changing height (buttons, waiting, device code, connected)
-// jumped everything at once. The pieces glide to their new places instead, and whatever just appeared fades in.
-let accountGliding = false;
+// The panel changing (buttons, waiting, device code, connected) glides the step's height, and whatever just appeared
+// fades in.
 function glideAccount(change: () => void): void {
-  const screen = stepEl(STEP.signIn);
-  if (accountGliding || signinRoot !== onboardSignin || screen.classList.contains('hidden') || $('#onboard').classList.contains('ob-flying') || motionOff() || reducedMotion()) { change(); return; }
-  // The form is see-through, so moving its children is moving all of it; the panel's own parts only ever fade in.
-  const shown = (sel: string) => [...screen.querySelectorAll<HTMLElement>(sel)].filter(e => e.getClientRects().length);
-  const MOVERS = ':scope > .ob-icon, .ob-form > *', APPEARS = '#obSignin > *, #obSignin [data-si="code"], #obSignin [data-si="error"]';
-  const tops = new Map(shown(MOVERS).map(e => [e, e.getBoundingClientRect().top]));
-  const before = new Set(shown(APPEARS));
-  accountGliding = true;
-  try { change(); } finally { accountGliding = false; }
-  for (const e of shown(MOVERS)) {
-    const top = tops.get(e), dy = top === undefined ? 0 : top - e.getBoundingClientRect().top;
-    if (top === undefined) e.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 360 * OB_PACE, easing: OB_RISE });
-    else if (Math.abs(dy) > 1) e.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 560 * OB_PACE, easing: OB_MOVE });
-  }
-  for (const e of shown(APPEARS)) if (!before.has(e)) e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 * OB_PACE, easing: OB_FADE });
+  const shown = () => $$('#obConnected, .ob-choices > *, .ob-wait > *, .ob-code > *').filter(e => e.getClientRects().length);
+  if (sheetGliding || signinRoot !== onboardSignin || step !== STEP.signIn) { change(); return; }
+  const before = new Set(shown());
+  glideSheet(change);
+  if (!$('#onboard').classList.contains('ob-flying')) fadeNew(shown().filter(e => !before.has(e)));
 }
 function signinView(waiting: boolean): void {
   const hadFocus = signinRoot.contains(document.activeElement); // the part that has it is about to hide
@@ -956,20 +915,23 @@ function signinView(waiting: boolean): void {
   });
   if (hadFocus) (waiting ? si('cancel') : $('[data-signin]', signinRoot)).focus();
 }
-function signinError(text: string): void {
+// What failed and why, then how to fix it.
+function signinError(provider: string, why: string, fix = `press Continue with ${provider} and finish on the page that opens.`): void {
+  if (/^[a-z_]+$/.test(why)) why = why[0].toUpperCase() + why.slice(1).replaceAll('_', ' '); // a bare code from the provider (access_denied)
   glideAccount(() => {
     signinView(false);
-    si('error').textContent = text;
+    si('errorText').innerHTML = `<p>${esc(`Couldn't sign in with ${provider}. ${why.replace(/\.? Try again\.?$/, '').replace(/([^.!?])$/, '$1.')}`)}</p><p>${esc(`To fix: ${fix}`)}</p>`;
     si('error').classList.remove('hidden');
   });
 }
+let signinProvider = 'GitHub'; // the one asked for last, for an error that doesn't say
 async function startSignIn(provider: string): Promise<void> {
+  signinProvider = provider;
   signinView(true);
-  si('msg').textContent = `Opening ${provider} in your browser`;
+  si('msg').textContent = `Finish signing in with ${provider} there.`;
   const r = await api.auth.start(provider).catch((e: unknown) => ({ error: errMsg(e) }) as { error?: string });
-  if (r.error === 'not-configured') {
-    signinError(`Looks like ${provider} login isn't hooked up yet! Grab a Client ID, add it to .env (or breeze.config.json — there's an example config to help), and give Breeze a restart. Or, skip it for now and jump right in.`);
-  } else if (r.error) signinError(r.error);
+  if (r.error === 'not-configured') signinError(provider, 'This copy of Breeze has no client ID for it.', 'add one to .env or breeze.config.json and restart Breeze, or continue as a guest.');
+  else if (r.error) signinError(provider, r.error);
 }
 function bindSignin(root: HTMLElement): void {
   $$('[data-signin]', root).forEach(b => b.onclick = () => void startSignIn(b.dataset.signin ?? 'GitHub'));
@@ -980,51 +942,24 @@ bindSignin(onboardSignin);
 // Signed in, the account screen's buttons give way to who they're signed in as.
 function renderConnected(): void {
   const row = $('#obConnected');
-  const html = user ? `${avatarHtml(user, '')}<span class="ob-connected-txt"><span>Connected as <b>${esc(user.name)}</b></span><small>${esc(user.provider)}</small></span>` : '';
+  const html = user ? `${avatarHtml(user, '')}<span>Connected as <b>${esc(user.name)}</b><small>${esc(user.provider)}</small></span>` : '';
   if (row.classList.contains('hidden') === !user && row.innerHTML === html) return; // nothing changed: nothing to glide
   glideAccount(() => {
     $('#obSignin').classList.toggle('hidden', !!user);
-    $('#obSkipLine').classList.toggle('hidden', !!user); // signed in, "Sign in" has nothing left to offer
     row.classList.toggle('hidden', !user);
     row.innerHTML = html;
   });
   syncAccountNext();
 }
-// Terms ticked with no account yet, the button says plainly that it goes on as a guest.
-// The label types itself: what differs from the old text is erased, then the new tail is typed in.
-const labelTimers = new WeakMap<HTMLElement, number>();
-function typeLabel(el: HTMLElement, to: string): void {
-  clearTimeout(labelTimers.get(el));
-  if (motionOff()) { el.textContent = to; return; }
-  const step = (): void => {
-    const cur = el.textContent ?? '';
-    if (cur === to) return;
-    el.textContent = to.startsWith(cur) ? to.slice(0, cur.length + 1) : cur.slice(0, -1);
-    labelTimers.set(el, window.setTimeout(step, to.startsWith(cur) ? 38 : 22));
-  };
-  step();
-}
 function syncAccountNext(): void {
   accountNext.disabled = !termsBox.checked;
-  typeLabel($('#obAccountNextLabel'), termsBox.checked && !user ? 'Continue as Guest' : 'Continue');
+  $('#obAccountNextLabel').textContent = user ? 'Continue' : 'Continue as guest';
 }
-// The GitHub/Google buttons both create and sign in, so the link only flips the wording between the two.
-let signInMode = false;
-$('#obSignInLink').onclick = () => {
-  signInMode = !signInMode;
-  typeLabel($('#accountHeading'), signInMode ? 'Sign in with your account' : 'Create an account');
-  $('#obModeAsk').textContent = signInMode ? "Don't have an account?" : 'Already have an account?';
-  $('#obSignInLink').textContent = signInMode ? 'Create one' : 'Sign in';
-};
 termsBox.onchange = syncAccountNext;
-$$<HTMLAnchorElement>('.ob-terms a').forEach(a => a.onclick = e => { e.preventDefault(); background(api.sys.openExternal(a.href)); });
+$$<HTMLAnchorElement>('.ob-pick a').forEach(a => a.onclick = e => { e.preventDefault(); background(api.sys.openExternal(a.href)); });
 // Both ways on need the box ticked, with or without an account. Leaving mid sign-in drops that sign-in.
 function leaveAccount(): void {
-  if (!termsBox.checked) {
-    termsBox.focus();
-    if (!motionOff()) $('.ob-terms .check').animate([{ transform: 'none' }, { transform: 'scale(1.4)' }, { transform: 'none' }], { duration: 480, easing: SPRING_BOUNCE });
-    return;
-  }
+  if (!termsBox.checked) return;
   if (!si('wait').classList.contains('hidden')) { background(api.auth.cancel()); signinView(false); }
   appState.termsAcceptedAt ??= Date.now();
   goStep(STEP.tools);
@@ -1045,27 +980,28 @@ function addAccount(): void {
 api.auth.onEvent(ev => {
   if (ev.t === 'code') {
     glideAccount(() => {
-      si('msg').textContent = 'Code copied. Paste it on the GitHub page that just opened:';
+      si('msg').textContent = 'The code is copied. Paste it on the GitHub page that opened.';
       si('codeText').textContent = ev.code ?? '';
       si('code').classList.remove('hidden');
     });
+    if (document.activeElement === si('cancel')) si('copy').focus();
     si('openPage').onclick = () => background(api.sys.openExternal(ev.uri ?? 'https://github.com/login/device'));
   } else if (ev.t === 'waiting') {
-    si('msg').textContent = `Finish signing in with ${ev.provider} in your browser`;
+    si('msg').textContent = `Finish signing in with ${ev.provider} there.`;
   } else if (ev.t === 'done' && ev.user) {
     setUser(ev.user);
     signinView(false);
     background(refreshAccounts());
     // On the account screen the row that replaces the buttons says it; the box to tick is what's next.
-    if (signinRoot === onboardSignin) { if (!appState.onboarded && step === STEP.signIn) termsBox.focus(); }
+    if (signinRoot === onboardSignin) { if (!appState.onboarded && step === STEP.signIn) (termsBox.checked ? accountNext : termsBox).focus(); }
     else { toast(`Signed in as ${ev.user.name}`); closeModal(); }
-  } else if (ev.t === 'error') signinError(ev.text ?? 'Sign-in failed');
+  } else if (ev.t === 'error') signinError(ev.provider ?? signinProvider, ev.text ?? 'The sign-in stopped.');
 });
 
 
 // Hover icons (breeze.css, .icon-live): the loop runs while the pointer is on the button; leaving eases the icon back
 // from its current pose, since dropping a CSS animation snaps it home.
-const ICON_HOVER = '#onboard .recent-open, #onboard .btn, #homeProfile, #rescan';
+const ICON_HOVER = '#onboard .recent-open, #onboard .btn, #homeProfile';
 document.addEventListener('pointerover', e => (e.target as Element).closest?.(ICON_HOVER)?.classList.add('icon-live'));
 document.addEventListener('pointerout', e => {
   const b = (e.target as Element).closest?.(ICON_HOVER);

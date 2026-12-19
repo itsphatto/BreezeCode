@@ -379,12 +379,14 @@ function handle(channel: string, fn: IpcHandler): void {
   });
 }
 
-// The launch intro (launch.html) plays in its own see-through, click-through window, so the light bubbles over the
+// The launch intro (launch.html) plays on the program's very first start only, in its own see-through, click-through window, so the light bubbles over the
 // desktop itself, darkened but sharp. Only a transparent window shows the desktop unblurred, and a transparent window
 // can't be resized, so the app window is a normal one: it loads hidden behind the splash and takes over at
-// LAUNCH_HANDOFF (win:launchWait, then win:launchShow), fading in straight onto the welcome or Home.
+// LAUNCH_HANDOFF (win:launchWait, then win:launchShow), fading in straight onto the welcome.
 const SPLASH_PAGE = path.join(ROOT, 'src', 'renderer', 'launch.html');
-const LAUNCH_HANDOFF = 3900; // ms: 0.8s bubbling, 1s opening, the swirl in by 2.1s, then held 1.8s
+const LAUNCH_HANDOFF = 3200; // ms: 0.8s bubbling, 1.2s pushed down and opening, the swirl in by 2.05s, then held
+// No saved state yet: Breeze has never run here. Read before start-up saves any.
+let firstStart = !fs.existsSync(statePath());
 let splash: BrowserWindow | null = null;
 let splashStart = 0;
 let splashShown: Promise<void> = Promise.resolve();
@@ -474,7 +476,7 @@ function showMain(): void {
 }
 
 // The page waits here until the intro has played through, then gets how long it has been running, so it can match
-// the sky's drifting light before it shows. null: no splash (a reload), so there is nothing to hand over.
+// the sky's drifting light before it shows. null: no splash (a later start, a reload), so nothing to hand over.
 handle('win:launchWait', async () => {
   if (!splash) return null;
   await splashShown;
@@ -482,7 +484,14 @@ handle('win:launchWait', async () => {
   if (splashStart && left > 0) await new Promise(done => setTimeout(done, left));
   return splashStart ? Date.now() - splashStart : 0;
 });
-handle('win:launchShow', () => revealMain());
+// Once per window, and says whether it did: a reload mustn't bring back a window the user has hidden to the tray.
+let launchShown = false;
+handle('win:launchShow', () => {
+  if (launchShown) return false;
+  launchShown = true;
+  revealMain();
+  return true;
+});
 handle('win:launchFade', () => fadeMain());
 
 function createWindow() {
@@ -491,7 +500,7 @@ function createWindow() {
     height: 900,
     minWidth: 900,
     minHeight: 600,
-    show: false, // shown by showMain, at the launch hand-off
+    show: false, // shown once the page is ready (win:launchShow), or at the launch hand-off
     title: 'Breeze Code',
     icon: APP_ICON,
     backgroundColor: '#1d1d1f',
@@ -512,7 +521,9 @@ function createWindow() {
   });
 
   showTaskbarIcon(win);
-  if (!startHidden) createSplash(win.getBounds());
+  launchShown = false;
+  if (firstStart && !startHidden) createSplash(win.getBounds());
+  firstStart = false;
   // However the page fares, the app window shows in the end.
   setTimeout(showMain, LAUNCH_HANDOFF + 5000);
   win.loadFile(APP_PAGE).catch(logError('loadFile'));

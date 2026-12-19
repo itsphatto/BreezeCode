@@ -1,0 +1,137 @@
+/* The onboarding window. Every control, colour and size is the design system's; this file only places them. */
+html, body { height: 100%; }
+body { display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--bg-2); overflow: hidden; }
+.hidden { display: none !important; }
+.review { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; }
+.window { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); margin: 0 12px 12px; border-radius: var(--r-lg); background: var(--bg); overflow: hidden; }
+
+/* The launch is the app's own (launch.css), on the user's night sky: one sweep of colour across the window, drifting
+   sideways, under one long eased fade from black. No separate lights: those read as circles.
+   Both gradients list many stops because a few leave a visible crease. */
+:is(.launch-sky, .ob-sky) { background: #000; }
+:is(.launch-sky, .ob-sky)::before, :is(.launch-sky, .ob-sky)::after { inset: 0; width: auto; height: auto; border-radius: 0; filter: none; opacity: 1; }
+:is(.launch-sky, .ob-sky)::before {
+  inset: 0 -20%;
+  background: linear-gradient(97deg, rgb(178 213 255) 5%, rgb(174 210 255) 10%, rgb(164 203 254) 15%, rgb(149 191 253) 20%, rgb(130 176 252) 25%, rgb(110 160 251) 30%, rgb(91 143 251) 35%, rgb(73 125 252) 40%, rgb(57 107 253) 45%, rgb(46 93 254) 50%, rgb(42 84 255) 55%, rgb(46 82 255) 60%, rgb(56 86 255) 65%, rgb(69 92 255) 70%, rgb(84 99 255) 75%, rgb(99 107 255) 80%, rgb(113 115 255) 85%, rgb(124 120 255) 90%, rgb(130 124 255) 95%);
+}
+@property --fade-y { syntax: '<percentage>'; inherits: false; initial-value: -60%; } /* the launch moves it */
+/* The fade is a very wide arc, so the light climbs a little at both sides. The grain is black, so it shows on the light only. */
+:is(.launch-sky, .ob-sky)::after {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .44 0 0 0 -.15'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E"), radial-gradient(210% 170% at 56% var(--fade-y), rgb(0 0 0 / 1) 62%, rgb(0 0 0 / 0.995) 65.2%, rgb(0 0 0 / 0.965) 68.3%, rgb(0 0 0 / 0.896) 71.5%, rgb(0 0 0 / 0.79) 74.7%, rgb(0 0 0 / 0.653) 77.8%, rgb(0 0 0 / 0.5) 81%, rgb(0 0 0 / 0.347) 84.2%, rgb(0 0 0 / 0.21) 87.3%, rgb(0 0 0 / 0.104) 90.5%, rgb(0 0 0 / 0.035) 93.7%, rgb(0 0 0 / 0.005) 96.8%, rgb(0 0 0 / 0) 100%);
+  animation: none;
+}
+@keyframes launch-drift {
+  from { transform: translateX(-7%); }
+  to { transform: translateX(7%); }
+}
+/* The launch's lights are circles, not squircles */
+.ob-sky, .launch { position: absolute; border-radius: inherit; }
+.launch { background: var(--bg-2); animation: none; z-index: 5; pointer-events: auto; }
+.launch-glint { corner-shape: round; }
+.launch .mark { width: 150px; height: 130px; color: #fff; }
+.window.at-home > :is(.ob-sky, #skyButtons) { display: none; }
+#skyButtons { position: absolute; z-index: 3; top: 9px; right: 8px; color: #fff; }
+#skyButtons .ib { color: #fff; }
+#skyButtons .ib:hover { background: rgb(255 255 255 / .18); }
+
+/* First start: the ball of light is pushed to the bottom and becomes the gradient. The launch's sky shows through a soft
+   round hole that starts as the ball: it lifts a touch, is shoved down, hits the bottom edge at 32% and splashes out until
+   it is larger than the window. The fade from black comes in on the hit, and the light surges up once before it rests. */
+@property --ball-w { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --ball-h { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --ball-y { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@media (prefers-reduced-motion: no-preference) {
+  .launch { container-type: size; background: #000; animation: launch-night .8s ease-in-out; }
+  .launch-sky {
+    --ball-w: 400cqw; --ball-h: 300cqh; --ball-y: 104cqh; /* not %: Chrome drops a gradient size that mixes px and % */
+    mask: radial-gradient(var(--ball-w) var(--ball-h) at 50% var(--ball-y), rgb(0 0 0 / 1) 25%, rgb(0 0 0 / 0.991) 32.5%, rgb(0 0 0 / 0.942) 40%, rgb(0 0 0 / 0.837) 47.5%, rgb(0 0 0 / 0.683) 55%, rgb(0 0 0 / 0.5) 62.5%, rgb(0 0 0 / 0.317) 70%, rgb(0 0 0 / 0.163) 77.5%, rgb(0 0 0 / 0.058) 85%, rgb(0 0 0 / 0.009) 92.5%, rgb(0 0 0 / 0) 100%);
+    animation: ball-in .35s ease-out .45s backwards, ball-push 1.2s .8s backwards;
+  }
+  .launch-glint { animation: launch-bubble .8s ease-in-out both, core-push 1.2s .8s forwards; } /* the bright core rides on the ball */
+  .launch-sky::after { animation: fade-hit 1.2s .8s backwards; }
+  .launch-logo { animation-delay: 1.35s; } /* once the light has moved out of its way */
+}
+@keyframes launch-night { from { background: var(--bg-2); } }
+@keyframes ball-in { from { opacity: 0; } }
+@keyframes ball-push {
+  0% { --ball-y: 50cqh; --ball-w: 190px; --ball-h: 190px; animation-timing-function: ease-out; }
+  9% { --ball-y: 46cqh; --ball-w: 205px; --ball-h: 178px; animation-timing-function: cubic-bezier(.6, 0, .9, .6); }
+  32% { --ball-y: 104cqh; --ball-w: 230px; --ball-h: 225px; animation-timing-function: cubic-bezier(.35, .25, .5, 1); }
+  62% { --ball-y: 104cqh; --ball-w: 170cqw; --ball-h: 90cqh; animation-timing-function: ease-in; }
+}
+@keyframes core-push {
+  0% { transform: none; animation-timing-function: ease-out; }
+  9% { opacity: 1; transform: translateY(-4cqh) scale(1.06, .95); animation-timing-function: cubic-bezier(.6, 0, .9, .6); }
+  32% { opacity: .9; transform: translateY(54cqh) scale(1.2, 1.15); animation-timing-function: ease-out; }
+  52%, 100% { opacity: 0; transform: translateY(54cqh) scale(3.5, 1); }
+}
+@keyframes fade-hit {
+  0%, 32% { opacity: 0; --fade-y: -34%; }
+  36% { --fade-y: -34%; animation-timing-function: cubic-bezier(.2, .7, .4, 1); }
+  52% { opacity: 1; }
+  60% { --fade-y: -70%; animation-timing-function: ease-in-out; }
+  82% { --fade-y: -57%; animation-timing-function: ease-in-out; }
+}
+
+/* Steps share one cell, so the one leaving and the one arriving overlap without moving */
+.ob-step { grid-area: 1 / 1; position: relative; display: grid; place-content: safe center; justify-items: center; padding: 48px 16px 24px; overflow: auto; scrollbar-width: none; }
+.ob-step[data-theme] { color: var(--text); }
+.ob-step.home { display: block; place-content: normal; justify-items: normal; padding: 0; background: var(--bg); }
+.ob-leaving { z-index: 1; pointer-events: none; }
+.window.ob-flying .ob-step { overflow: hidden; }
+.ob-step[data-step="0"] { gap: 8px; color: #fff; text-align: center; }
+.ob-step[data-step="0"] .ob-logo { width: 96px; height: 84px; margin-bottom: 12px; }
+.ob-step[data-step="0"] .lead { margin: 0; }
+.ob-step[data-step="0"] .btn { margin-top: 20px; }
+.ob-step h1:focus, #homeTitle:focus { outline: 0; }
+
+/* A step's column. No panel: everything sits straight on the sky, so the quiet words are lighter than on a surface. */
+.sheet { --text-2: rgb(255 255 255 / .78); position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; width: min(400px, calc(100vw - 56px)); overflow-clip-margin: 8px; }
+.tools .sheet { width: min(480px, calc(100vw - 56px)); }
+.sheet > .ob-logo { width: 40px; height: 35px; }
+.sheet p { margin: 0; }
+.words { display: grid; gap: 4px; }
+#nameForm { display: grid; gap: 8px; }
+.sheet .ob-start, #signin .btn.lg { width: 100%; }
+.sheet .pick { align-items: flex-start; padding-block: 6px; }
+.sheet .pick .box { margin-top: 1px; }
+.sheet .pick .link { font-weight: 500; }
+
+#signin { display: grid; gap: 8px; }
+.wait { display: grid; gap: 12px; justify-items: center; padding: 4px 0; text-align: center; }
+.wait .t-code { padding: 8px 14px; border-radius: var(--r-md); background: var(--bg-2); font-size: 22px; line-height: 30px; letter-spacing: .08em; }
+.acct { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.acct small { display: block; color: var(--text-2); font-size: 12px; line-height: 16px; }
+
+.tool-list { display: grid; gap: 2px; max-height: 340px; overflow: auto; scrollbar-width: none; margin-inline: -8px; }
+.tool-list .note { margin: 4px 8px 8px; }
+.tool-list .row.two .mark { width: 18px; height: 18px; }
+.tool-list .more .ico { transition: rotate .3s var(--spring); }
+.tool-list .more[aria-expanded="true"] .ico { rotate: 180deg; }
+.btn[aria-busy="true"] { pointer-events: none; }
+
+/* What motion.js works with, as in the app's breeze.css */
+.ob-ghost { position: fixed; z-index: 2; pointer-events: none; isolation: isolate; }
+.ob-layer { position: absolute; inset: 0; mix-blend-mode: plus-lighter; }
+.ob-held { opacity: 0 !important; pointer-events: none !important; }
+.ob-settle, .ob-settle * { transition: none !important; }
+.ob-word { display: inline-block; white-space: nowrap; }
+.ob-ch { display: inline-block; white-space: pre; }
+.rise > * { animation: ob-rise 1.25s var(--spring) backwards; }
+.rise > h1 { animation-delay: .34s; }
+.rise > .lead { animation-delay: .42s; }
+.rise > .btn { animation-delay: .54s; }
+.rise.parked > .ob-logo { animation: none; }
+@keyframes ob-rise { from { opacity: 0; transform: translateY(14px); } }
+
+@media (max-width: 560px) {
+  .window { margin: 0 8px 8px; }
+  .home :is(.find, .rail, .titlebar > .ib) { display: none; }
+  .home .app { grid-template-columns: minmax(0, 1fr) !important; }
+  .home .titlebar { justify-content: space-between; }
+}
+
+/* Home's lists: two columns where they fit, one above the other where they don't */
+.home .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 20px 24px; }
+.home main { scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
+#toasts { color: var(--text); } /* its own light look, so not the colour the page hands down */

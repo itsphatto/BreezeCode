@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><title>Check every part</title>
+<!-- Local check: shows project/ the way the artifact does. Open through a server: check.html?theme=light&only=Home,Dialog&w=980 -->
+<style>body{display:flex;flex-wrap:wrap;gap:8px;margin:0;background:#888;font:13px sans-serif}section{margin:0 0 12px}iframe{display:block;border:0;background:#fff}</style>
+<script type="module">
+const q = new URLSearchParams(location.search), theme = q.get('theme') ?? 'dark', get = f => fetch('project/' + f, { cache: 'no-store' }).then(r => r.text());
+const t = JSON.parse(await get('tokens.json')), val = (v, th) => typeof v === 'string' ? v : v[th];
+const root = location.href.replace(/check\.html.*/, 'project/');
+const css = t.type.fonts.map(f => `@font-face{font-family:"${f.family}";src:url("${root}${f.file}");font-weight:${f.weight}}`).join('')
+  + `:root{${[...t.color.tokens, ...t.shadow.tokens, ...t.spacing.tokens, ...t.radius.tokens, ...t.height.tokens].map(x => `--${x.name}:${val(x.value, theme)}`).join(';')};${Object.entries(t.type.families).map(([k, v]) => `--font-${k}:${v}`).join(';')}}`
+  + t.type.groups.flatMap(g => g.styles).map(s => `.${s.name}{font:${s.fontWeight} ${s.fontSize}/${s.lineHeight} var(--font-${s.family});letter-spacing:${s.letterSpacing ?? 'normal'}}`).join('');
+const bcss = await get('components/bundle.css'), bjs = await get('components/bundle.js');
+const names = ['Cover', ...JSON.parse(/@ds-bundle: (.*?) \*\//.exec(bjs)[1]).components.map(c => c.name)].filter(n => !q.get('only') || q.get('only').split(',').includes(n));
+const out = window.report = [];
+for (const n of names) {
+  const html = await get(`components/${n}/preview.html`), m = /height=(\d+)(?: width=(\d+))?/.exec(html), f = document.createElement('iframe'), w = +(m[2] ?? q.get('w') ?? (n === 'Cover' ? 960 : 760));
+  f.width = w; f.height = m[1]; f.title = n;
+  const s = document.createElement('section'); s.innerHTML = `<b>${n}</b>`; s.append(f); document.body.append(s);
+  f.srcdoc = `<!doctype html><html data-theme="${theme}"><style>${css}</style><style>${bcss}</style><script>window.onerror=(m)=>(window.bad??=[]).push(m)<\/script><script>${bjs}<\/script><body>${html}`;
+  await new Promise(r => f.onload = r);
+  const d = f.contentDocument, need = Math.ceil(d.body.getBoundingClientRect().height);
+  const wide = [...d.querySelectorAll('body *')].filter(e => { const b = e.getBoundingClientRect(); if (b.right <= w + 1 || !b.width) return false; for (let p = e.parentElement; p; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') return false; return true; }).slice(0, 3).map(e => e.className || e.tagName);
+  const cut = [...d.querySelectorAll('button, .tag, .btn, h1, h2')].filter(e => e.scrollWidth > e.clientWidth + 1 && e.clientWidth).slice(0, 4).map(e => e.textContent.trim().slice(0, 30));
+  out.push({ n, h: +m[1], need, bad: f.contentWindow.bad, wide, cut });
+}
+// every icon into every other: planning a morph must never throw or lose a point
+const icons = document.querySelector('iframe[title=Icons]')?.contentWindow;
+if (icons) {
+  const host = icons.document.querySelector('#big'), all = icons.Breeze.icons, wrong = [];
+  for (const a of all) for (const b of all) {
+    const el = host.cloneNode(); el.dataset.i = a; icons.Breeze.drawIcons(icons.document.createElement('div').appendChild(el).parentNode);
+    try { icons.Breeze.morph(el.firstChild, b, 1); if (!el.firstChild.children.length || /NaN|undefined/.test(el.innerHTML)) wrong.push(a + ' > ' + b); } catch (e) { wrong.push(`${a} > ${b}: ${e.message}`); }
+  }
+  window.morphs = { tried: all.length ** 2, wrong };
+}
+document.title = 'done';
+</script>

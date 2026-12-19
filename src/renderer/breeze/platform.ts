@@ -1013,7 +1013,7 @@ A skill from the browser preview. In the app this shows the skill's SKILL.md.`; 
       onTermMaximized() { return () => { /* */ }; },
       // No splash window in the browser: the page plays the whole launch itself (init.ts).
       async launchWait() { return null; },
-      async launchShow() { /* the page is already showing */ },
+      async launchShow() { return false; }, // the page is already showing
       async launchFade() { /* nothing to fade over */ },
     },
   };
@@ -1081,9 +1081,18 @@ const LINE_ICONS: Record<string, IconNode> = {
   rotateCcw: [['path', { d: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8' }], ['path', { d: 'M3 3v5h5' }]],
   rotateCw: [['path', { d: 'M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8' }], ['path', { d: 'M21 3v5h-5' }]],
   squareMinus: [['rect', { x: 3, y: 3, width: 18, height: 18, rx: 2 }], ['path', { d: 'M8 12h8' }]],
-  // The window's maximize and restore marks, edge to edge like Minimize and Close beside them; one morphs into the other.
-  winMaximize: [['rect', { x: 1.2, y: 1.2, width: 21.6, height: 21.6, rx: 3.6 }]],
-  winRestore: [['rect', { x: 1.2, y: 6, width: 16.8, height: 16.8, rx: 3.6 }], ['path', { d: 'M6 1.2h13.2a3.6 3.6 0 0 1 3.6 3.6V18' }]],
+  // The window's buttons, all drawn in the same 16-unit box; maximize and restore morph into one another.
+  winMinimize: [['path', { d: 'M4 12H20' }]],
+  winMaximize: [['rect', { x: 4, y: 4, width: 16, height: 16, rx: 2.7 }]],
+  winRestore: [['rect', { x: 4, y: 7.5, width: 12.5, height: 12.5, rx: 2.7 }], ['path', { d: 'M7.5 4h9.8a2.7 2.7 0 0 1 2.7 2.7V16.5' }]],
+  winClose: [['path', { d: 'M4 4L20 20M20 4L4 20' }]],
+  // Setup's steps, from the design system (the app's own copies of these are drawn a little differently).
+  obCheck: [['path', { d: 'M5 13.2592L7.58583 15.9568C8.2525 16.6523 8.58583 17 9.00004 17C9.41425 17 9.74759 16.6523 10.4143 15.9568L19 7' }]],
+  obChevron: [['path', { d: 'M18 9.00005C18 9.00005 13.5811 15 12 15C10.4188 15 6 9 6 9' }]],
+  obAlert: [['path', { d: 'M13.9248 21H10.0752C5.44476 21 3.12955 21 2.27636 19.4939C1.42317 17.9879 2.60736 15.9914 4.97574 11.9985L6.90057 8.75333C9.17559 4.91778 10.3131 3 12 3C13.6869 3 14.8244 4.91777 17.0994 8.75332L19.0243 11.9985C21.3926 15.9914 22.5768 17.9879 21.7236 19.4939C20.8704 21 18.5552 21 13.9248 21Z' }], ['path', { d: 'M12 9V13' }], ['path', { d: 'M12.125 16.75H12' }], ['path', { d: 'M12.25 16.75C12.25 16.8881 12.1381 17 12 17C11.8619 17 11.75 16.8881 11.75 16.75C11.75 16.6119 11.8619 16.5 12 16.5C12.1381 16.5 12.25 16.6119 12.25 16.75Z' }]],
+  obRefresh: [['path', { d: 'M20.0092 2V5.13219C20.0092 5.42605 19.6418 5.55908 19.4537 5.33333C17.6226 3.2875 14.9617 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22C17.5228 22 22 17.5228 22 12' }]],
+  obCopy: [['path', { d: 'M7.5 14.5C7.5 11.2002 7.5 9.55025 8.52513 8.52513C9.55025 7.5 11.2002 7.5 14.5 7.5C17.7998 7.5 19.4497 7.5 20.4749 8.52513C21.5 9.55025 21.5 11.2002 21.5 14.5C21.5 17.7998 21.5 19.4497 20.4749 20.4749C19.4497 21.5 17.7998 21.5 14.5 21.5C11.2002 21.5 9.55025 21.5 8.52513 20.4749C7.5 19.4497 7.5 17.7998 7.5 14.5Z' }], ['path', { d: 'M7.5 16.5C6.10355 16.5 5.40533 16.5 4.84402 16.3036C3.83866 15.9518 3.0482 15.1613 2.69641 14.156C2.5 13.5947 2.5 12.8964 2.5 11.5V9.5C2.5 6.20017 2.5 4.55025 3.52513 3.52513C4.55025 2.5 6.20017 2.5 9.5 2.5H11.5C12.8964 2.5 13.5947 2.5 14.156 2.69641C15.1613 3.0482 15.9518 3.83866 16.3036 4.84402C16.5 5.40533 16.5 6.10355 16.5 7.5' }]],
+  obExternal: [['path', { d: 'M9 6.65032C9 6.65032 15.9383 6.10759 16.9154 7.08463C17.8924 8.06167 17.3496 15 17.3496 15M16.5 7.5L6.5 17.5' }]],
   undo: [['path', { d: 'M9 14 4 9l5-5' }], ['path', { d: 'M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11' }]],
   stop: [['rect', { x: 6, y: 6, width: 12, height: 12, rx: 2, fill: 'currentColor' }]],
   play: [['path', { d: 'M6 3l14 9-14 9z', fill: 'currentColor' }]],

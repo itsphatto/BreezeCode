@@ -1,0 +1,250 @@
+{
+  "v": 3,
+  "assetGroups": {
+    "Brand": {
+      "files": {
+        "Agent.png": {
+          "blob": "4974ca6a73c6bd39ebb02632c9cdabad",
+          "name": "Agent.png",
+          "size": 112149,
+          "type": "image/png"
+        },
+        "AgentIdle.webp": {
+          "blob": "e1f9999cd94de1edd103e18429399941",
+          "name": "AgentIdle.webp",
+          "size": 578900,
+          "type": "image/webp"
+        },
+        "BreezeCode.png": {
+          "blob": "f5631867451f5953c2a271d1ef68120f",
+          "name": "BreezeCode.png",
+          "size": 163260,
+          "type": "image/png"
+        },
+        "Icon.png": {
+          "blob": "197238d9fc0162fe677b0bce02b6b052",
+          "name": "Icon.png",
+          "size": 230453,
+          "type": "image/png"
+        },
+        "IconDev.png": {
+          "blob": "3c275a0b7cf25b388bfc9a308dbea60b",
+          "name": "IconDev.png",
+          "size": 182925,
+          "type": "image/png"
+        }
+      },
+      "name": "Brand",
+      "order": [
+        "BreezeCode.png",
+        "Agent.png",
+        "AgentIdle.webp",
+        "Icon.png",
+        "IconDev.png"
+      ],
+      "tile": "l"
+    },
+    "Icons": {
+      "files": {
+        "antigravity.png": {
+          "blob": "552de5dfdcf177426d7f3b2eccabef62",
+          "name": "antigravity.png",
+          "size": 71914,
+          "type": "image/png"
+        },
+        "antigravity_white.png": {
+          "blob": "a9f1f558dfa3f822923d6b1e1e994b58",
+          "name": "antigravity_white.png",
+          "size": 7437,
+          "type": "image/png"
+        },
+        "claude-mark.svg": {
+          "blob": "3daeb9b4b31f6aaac3b6d7f23fc8ece0",
+          "name": "claude-mark.svg",
+          "size": 1942,
+          "type": "image/svg+xml"
+        },
+        "claude.svg": {
+          "blob": "e44e1483a0386fb462e9b4b9f13641c5",
+          "name": "claude.svg",
+          "size": 2041,
+          "type": "image/svg+xml"
+        },
+        "claude_white.png": {
+          "blob": "fbdf4f2e52ca64132a878293021fa05e",
+          "name": "claude_white.png",
+          "size": 21182,
+          "type": "image/png"
+        },
+        "codex.png": {
+          "blob": "1e8465897e70a6bc4f59a82e556b8ce6",
+          "name": "codex.png",
+          "size": 7214,
+          "type": "image/png"
+        },
+        "codex_mono.svg": {
+          "blob": "3744fc6345f40cbfa46bc7a98f8b7475",
+          "name": "codex_mono.svg",
+          "size": 602,
+          "type": "image/svg+xml"
+        },
+        "deepseek.svg": {
+          "blob": "c2abe7f3cd04394f01e6a29331875929",
+          "name": "deepseek.svg",
+          "size": 3516,
+          "type": "image/svg+xml"
+        },
+        "deepseek_white.svg": {
+          "blob": "26be6b25647b6c9abd0275253b733358",
+          "name": "deepseek_white.svg",
+          "size": 3513,
+          "type": "image/svg+xml"
+        },
+        "discord.png": {
+          "blob": "203b5c561cc07b2e7629a73d343cdd05",
+          "name": "discord.png",
+          "size": 12710,
+          "type": "image/png"
+        },
+        "gemini.svg": {
+          "blob": "37de3f175fe081e1ef5a2fcecc6c069e",
+          "name": "gemini.svg",
+          "size": 1840,
+          "type": "image/svg+xml"
+        },
+        "gemini_white.png": {
+          "blob": "2875587d2cbf96ce5ac0115511dfad79",
+          "name": "gemini_white.png",
+          "size": 3363,
+          "type": "image/png"
+        },
+        "githubcopilot.png": {
+          "blob": "42ca01c53f32e88483ab2d8dbeed24af",
+          "name": "githubcopilot.png",
+          "size": 6803,
+          "type": "image/png"
+        },
+        "githubcopilot_white.png": {
+          "blob": "7e6b24d41f9c6df76a87044c5025f48d",
+          "name": "githubcopilot_white.png",
+          "size": 7270,
+          "type": "image/png"
+        },
+        "google.png": {
+          "blob": "888509d602ed71e4cd24a956d5b2b200",
+          "name": "google.png",
+          "size": 5225,
+          "type": "image/png"
+        },
+        "ollama.svg": {
+          "blob": "3de41ab41d069e15e53aeeae8f8b7400",
+          "name": "ollama.svg",
+          "size": 4855,
+          "type": "image/svg+xml"
+        },
+        "ollama_mono.svg": {
+          "blob": "60ad0f87cb54cf2f2a55c8b93d109ba8",
+          "name": "ollama_mono.svg",
+          "size": 4764,
+          "type": "image/svg+xml"
+        },
+        "openai.svg": {
+          "blob": "042706b4fabbd67d68d939829d6b0ffe",
+          "name": "openai.svg",
+          "size": 1576,
+          "type": "image/svg+xml"
+        },
+        "opencode.svg": {
+          "blob": "eaebc7a65038f3f66c73c692f2164868",
+          "name": "opencode.svg",
+          "size": 658,
+          "type": "image/svg+xml"
+        },
+        "opencode_mono.svg": {
+          "blob": "c01cbee5c67c8ff67da88b7e6c00ca7a",
+          "name": "opencode_mono.svg",
+          "size": 201,
+          "type": "image/svg+xml"
+        },
+        "openrouter.png": {
+          "blob": "9bfb44f0c0bbd8ebe8a288d7f7173e18",
+          "name": "openrouter.png",
+          "size": 62011,
+          "type": "image/png"
+        },
+        "openrouter_mark.png": {
+          "blob": "3dc9ad5679671191169652d4756debbc",
+          "name": "openrouter_mark.png",
+          "size": 28374,
+          "type": "image/png"
+        },
+        "openrouter_mark_dark.svg": {
+          "blob": "f0e23d80e004e06d205c74ddf56fa0cc",
+          "name": "openrouter_mark_dark.svg",
+          "size": 569,
+          "type": "image/svg+xml"
+        },
+        "openrouter_white.svg": {
+          "blob": "ffb02d03b2faf6d4c0be24ede7add915",
+          "name": "openrouter_white.svg",
+          "size": 4520,
+          "type": "image/svg+xml"
+        }
+      },
+      "name": "Icons",
+      "order": [
+        "claude-mark.svg",
+        "claude.svg",
+        "claude_white.png",
+        "openai.svg",
+        "codex.png",
+        "codex_mono.svg",
+        "gemini.svg",
+        "gemini_white.png",
+        "antigravity.png",
+        "antigravity_white.png",
+        "opencode.svg",
+        "opencode_mono.svg",
+        "githubcopilot.png",
+        "githubcopilot_white.png",
+        "deepseek.svg",
+        "deepseek_white.svg",
+        "ollama.svg",
+        "ollama_mono.svg",
+        "openrouter.png",
+        "openrouter_mark.png",
+        "openrouter_mark_dark.svg",
+        "openrouter_white.svg",
+        "google.png",
+        "discord.png"
+      ]
+    }
+  },
+  "blobs": {},
+  "createdOnFiles": {
+    "at": "2026-12-19T06:30:03.739Z",
+    "v": 1
+  },
+  "docs": {
+    "readme": "project/README.md",
+    "sections": [
+      "project/Decisions for you.md",
+      "project/Where everything goes.md"
+    ]
+  },
+  "groups": [
+    "Brand",
+    "Icons"
+  ],
+  "lastChange": {
+    "by": "Claude",
+    "at": "2026-12-19T11:33:37.000Z",
+    "via": "Claude Code",
+    "note": "Thai letters in Google Sans, and a smoother link underline"
+  },
+  "layout": "files",
+  "libraries": [],
+  "namespace": "Breeze",
+  "sections": {},
+  "title": "Breeze Code design system"
+}

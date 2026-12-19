@@ -65,8 +65,8 @@ async function boot(): Promise<void> {
   // One frame so the last renders are painted before start-up counts as done.
   await new Promise(r => { requestAnimationFrame(() => r(undefined)); setTimeout(r, 100); }); // a hidden window has no frames
 }
-// Every launch opens behind the launch light (see launch.css); after setup it lifts straight onto Home, so a returning
-// user never sees the welcome flash by. A first run's welcome rises in on the same sky as the light lifts; sounds stay
+// The program's very first start plays the launch (launch.css), and the welcome rises in on the same sky as it lifts.
+// Every later one opens straight onto Home, or the setup step it was left on. Sounds stay
 // off until your first click or key press (sound.ts lifts data-starting), so nothing chirps on its own at launch.
 {
   if (appState.onboarded) goStep(STEP.home);
@@ -92,7 +92,7 @@ async function boot(): Promise<void> {
     if (welcome.getClientRects().length) welcome.classList.add('ob-intro');
     if (step === STEP.name && !appState.onboarded) nameInput.focus({ preventScroll: true }); // goStep couldn't, the app was hidden
   };
-  // The welcome's logo parks exactly where the launch left the swirl (middle of the window, launch.css's size and glow);
+  // The welcome's logo parks exactly where the launch left the swirl (middle of the window, launch.css's size);
   // play() then morphs it into its place on the page. null when Home is up, or for reduced motion: there's nothing to morph.
   const parkLogo = (): Animation | null => {
     if (!welcome.getClientRects().length || matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
@@ -101,9 +101,8 @@ async function boot(): Promise<void> {
       {
         opacity: 1,
         transform: `translate(${innerWidth / 2 - r.left - r.width / 2}px, ${innerHeight / 2 - r.top - r.height / 2}px) scale(${150 / r.width})`,
-        filter: 'drop-shadow(0 0 22px rgba(255, 255, 255, .45)) drop-shadow(0 6px 24px rgba(10, 30, 120, .35))',
       },
-      { opacity: 1, transform: 'none', filter: 'none' },
+      { opacity: 1, transform: 'none' },
     ], { duration: 700, easing: OB_MOVE });
     morph.pause();
     welcome.classList.add('ob-morph');
@@ -118,16 +117,26 @@ async function boot(): Promise<void> {
     setTimeout(maybeStartTour, 2200); // after the greeting has typed in
   };
   if (window.breeze) {
-    // Desktop: the intro plays over the desktop in the splash window (main.js) while this window loads hidden. Once
-    // start-up has finished and the intro has played through (about 3.9s in), this window comes up still see-through,
-    // draws the welcome (or Home) until its frames come steadily, and only then fades in over the splash, so a slow
-    // machine doesn't stutter through the fade. A reload has no splash.
+    // Desktop, first start: the intro plays over the desktop in the splash window (main.ts) while this window loads
+    // hidden. Once start-up has finished and the intro has played through (about 3.2s in), this window comes up still
+    // see-through, draws the welcome until its frames come steadily, and only then fades in over the splash, so a slow
+    // machine doesn't stutter through the fade.
     launch.remove();
     void (async () => {
-      await Promise.race([starting.catch(() => undefined), wait(10000)]);
+      const started = Promise.race([starting.catch(() => undefined), wait(10000)]);
       await api.win.theme(theme).catch(() => undefined);
       const ran = await api.win.launchWait().catch(() => null);
-      if (ran === null) { reveal(); return; }
+      if (ran === null) {
+        // No splash: a later start, or a reload. The window shows as soon as the page is ready; when start-up takes
+        // longer than a moment, it shows first in its plain colour, so the click on the icon isn't left unanswered.
+        await Promise.race([Promise.all([started, document.fonts.ready]), wait(1200)]);
+        const opened = await api.win.launchShow().catch(() => false);
+        await started;
+        reveal();
+        if (opened) holdGreeting()(); // a reload just shows it
+        return;
+      }
+      await started;
       const since = performance.now();
       document.documentElement.removeAttribute('data-launching');
       await api.win.launchShow().catch(() => undefined);
@@ -151,10 +160,10 @@ async function boot(): Promise<void> {
       greet();
     })().finally(launched);
   } else {
-    // Browser: the whole intro plays in the page. It lifts 1.8s after the swirl has fully appeared; animations only
+    // Browser: the whole intro plays in the page. It lifts 1.15s after the swirl has fully appeared; animations only
     // advance while the page draws frames, so a clock-time cap makes sure it never stays up for good.
     const logoIn = $('.launch-logo', launch).getAnimations()[0]?.finished.catch(() => undefined) ?? Promise.resolve();
-    void Promise.race([logoIn.then(() => wait(1800)), wait(6000)]).then(() => {
+    void Promise.race([logoIn.then(() => wait(1150)), wait(6000)]).then(() => {
       const morph = parkLogo();
       reveal();
       holdGreeting()();
