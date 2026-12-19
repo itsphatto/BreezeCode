@@ -2379,6 +2379,7 @@ handle('sys:detect', async (_e, force) => {
       id, name: p.name, vendor: p.vendor, url: p.getUrl, api: true, found: !!llm?.model, path: llm?.url ?? null, version: llm?.model ?? null,
       models: llm?.models ?? [], install: llm ? null : agentInstallCmd(id, process.platform),
       ...(p.needsKey ? { keyUrl: p.keyUrl, sub: p.sub, billedBy: p.billedBy } : {}),
+      ...(id === 'local' ? { off: !!loadState().llmOff } : {}),
     });
   }
   // Gemini sits right after Antigravity, Google's other agent.

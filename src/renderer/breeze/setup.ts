@@ -259,7 +259,7 @@ function agentOptionsHtml(d: Detection): string {
 async function removeApiAgent(id: string): Promise<void> {
   const a = appState.detect?.agents.find(x => x.id === id);
   await api.llm.disconnect(id);
-  if (a) Object.assign(a, { found: false, path: null, version: null, models: [] });
+  if (a) Object.assign(a, { found: false, path: null, version: null, models: [], off: id === 'local' });
   fixSelectedAgent();
   renderAgentBar();
   toast(`${a?.name ?? id} removed`);

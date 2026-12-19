@@ -1064,6 +1064,8 @@ function settingsBody(tab: SettingsTab): string {
           const on = a.id === appState.agent;
           return a.found
             ? `<button class="set-agent" data-agent-pick="${a.id}" aria-pressed="${on}" title="${escAttr(a.name)}">${face}<span class="set-agent-model">${esc(model)}</span><span class="set-agent-check">${on ? svgIcon('check', 14) : ''}</span></button>`
+            : a.off
+            ? `<div class="set-agent missing" title="${escAttr(a.name)} is turned off">${face}<span class="set-agent-model">Turned off</span><button class="btn btn-sm btn-primary set-agent-install" data-llm-reconnect="${a.id}" aria-label="Reconnect ${escAttr(a.name)}">Reconnect</button></div>`
             // Not installed: the row stays, dimmed, with an Install button that runs the install command in a terminal.
             : `<div class="set-agent missing" title="${escAttr(a.name)} is not installed">${face}<button class="btn btn-sm btn-primary set-agent-install" data-agent-install="${a.id}">Install</button></div>`;
         }).join('')
@@ -1615,6 +1617,26 @@ function bindSettings(m: HTMLElement, slide = false): void {
     } catch (err) { toast(`Couldn't start the install: ${errMsg(err)}`); }
     finally { setTimeout(refreshSettings, 2500); }
   });
+  const connectApi = async (target: DetectedAgent, key: string) => {
+    const r = await api.llm.connect(target.id, '', key);
+    Object.assign(target, { found: true, path: r.url ?? null, version: r.model, models: r.models });
+    if (!selectedAgent()) appState.agent = target.id;
+    saveApp(); renderAgentBar();
+    toast(`${target.name} added · ${r.model}`);
+    refreshSettings();
+  };
+  $$<HTMLButtonElement>('[data-llm-reconnect]', pane).forEach(b => b.onclick = async () => {
+    const ag = appState.detect?.agents.find(a => a.id === b.dataset.llmReconnect);
+    if (!ag) return;
+    b.disabled = true;
+    swapText(b, 'Connecting');
+    try { await connectApi(ag, ''); }
+    catch (err) {
+      b.disabled = false;
+      swapText(b, 'Reconnect');
+      toast(`Couldn't reconnect ${ag.name}: ${errMsg(err)}`);
+    }
+  });
   // The key field lives here, not in a pop-up: keyProvider (setup.ts) picks the agent from the key, and it joins the API keys list below.
   const llmKey = $<HTMLInputElement>('#sLlmKey', pane), llmConnect = $<HTMLButtonElement>('#sLlmConnect', pane);
   if (llmKey && llmConnect) {
@@ -1625,12 +1647,7 @@ function bindSettings(m: HTMLElement, slide = false): void {
       llmKey.disabled = llmConnect.disabled = true;
       swapText(llmConnect, 'Connecting');
       try {
-        const r = await api.llm.connect(target.id, '', value);
-        Object.assign(target, { found: true, path: r.url ?? null, version: r.model, models: r.models });
-        if (!selectedAgent()) appState.agent = target.id;
-        saveApp(); renderAgentBar();
-        toast(`${target.name} added · ${r.model}`);
-        refreshSettings();
+        await connectApi(target, value);
       } catch (err) {
         llmKey.disabled = llmConnect.disabled = false;
         swapText(llmConnect, 'Add');
