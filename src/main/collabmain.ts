@@ -5,7 +5,7 @@ import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
 import { HostSession, GuestSession, type Role, type User } from './collabsession';
-import { RelayLink, clog } from './collabwire';
+import { RelayLink } from './collabwire';
 import { listShared, pathIn, sharedPath, type SharedEntry } from './collabshare';
 import { EditChannel, diffEdit, type TextEdit } from './collabdoc';
 
@@ -111,7 +111,6 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
   const channel = (rel: string) => { let c = channels.get(rel); if (!c) { c = new EditChannel(true); channels.set(rel, c); } return c; };
 
   const emit = (ev: Record<string, unknown>) => {
-    clog('to-page', ev.type, ev.rel ?? '', ev.type === 'cursors' ? (ev.list as unknown[]).length : ev.type === 'status' ? ev.status : '');
     deps.win()?.webContents.send('collab:event', ev);
   };
   // Someone else's edit, to the page, numbered on the file's channel.
@@ -309,7 +308,6 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
   // The page's edits, made after it had applied `seen` of this side's: shifted over the ones it hadn't seen yet.
   deps.handle('collab:edit', (_e, rel, edits, seen) => {
     const list = cleanEdits(edits);
-    clog('page-edit', rel, 'n', Array.isArray(edits) ? edits.length : typeof edits, 'clean', !!list, 'seen', seen, 'mode', host ? 'host' : guest ? 'guest' : 'none', 'sharedHas', host ? shared.has(String(rel)) : '-', 'docText', (host ? host.docText(String(rel)) : guest?.docText(String(rel)))?.length ?? null);
     if (!list || typeof rel !== 'string' || !Number.isInteger(seen)) return;
     if (host && !shared.has(rel)) return;
     const mine = channel(rel).receive(list, seen);
@@ -319,7 +317,6 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
   deps.handle('collab:cursor', (_e, rel, anchor, head) => {
     const r = typeof rel === 'string' ? rel : null;
     const a = Number.isInteger(anchor) ? anchor : 0, h = Number.isInteger(head) ? head : a;
-    clog('page-cursor', r, a, h);
     (host ?? guest)?.localCursor(r, a, h);
   });
 

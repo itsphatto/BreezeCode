@@ -7559,6 +7559,8 @@ const collab = registerCollab({
   },
 });
 collabFilesChanged = collab.filesChanged;
+// Versions up to 1.2.9 left a debug log of every session message in the temp folder, with no limit on its size.
+fs.rm(path.join(os.tmpdir(), 'breeze-collab.log'), { force: true }, () => {});
 // breeze:// links open Breeze (the installer registers the scheme too; this covers dev runs and portable copies).
 if (process.defaultApp) app.setAsDefaultProtocolClient('breeze', process.execPath, [path.resolve(process.argv[1] ?? '.')]);
 else app.setAsDefaultProtocolClient('breeze');
