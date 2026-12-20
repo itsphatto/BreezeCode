@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-const { inviteId, inviteFrom, relaySocketUrl, cleanEdits } = require('../src/main/collabmain.js');
+const { inviteId, inviteFrom, relaySocketUrl, cleanEdits, registerCollab } = require('../src/main/collabmain.js');
 
 const ID = '0123456789abcdef0123456789abcdef';
 
@@ -56,6 +56,28 @@ test('saves from guests: the page decides for open files; disk changes are not o
   assert.match(src, /if \(await askPage\('collab:saveRequest', \{ rel \}\) !== 'not-open'\) return;/);
   assert.match(src, /if \(await mtimeOf\(abs\) !== diskSeen\.get\(rel\)\)/);
   assert.match(read('src/renderer/breeze/collab.ts'), /void api\.collab\.reply\(id, 'not-open'\)/);
+});
+
+test('a session keeps to one folder: changing it ends or leaves the session', () => {
+  const handlers = {}, events = [];
+  const collab = registerCollab({
+    handle: (ch, fn) => { handlers[ch] = fn; },
+    win: () => ({ webContents: { send: (_ch, ev) => events.push(ev) } }),
+    root: () => 'C:/proj', relayUrl: () => 'http://127.0.0.1:9', ignoredDirs: new Set(),
+    signIn: async () => ({ provider: 'github', token: 't', user: { provider: 'github', login: 'a', name: 'A', avatar: '' } }),
+  });
+  collab.folderChanged();
+  assert.deepEqual(events, []); // no session: nothing to say
+  return handlers['collab:join'](null, ID).then(r => {
+    assert.equal(r.sessionId, ID);
+    collab.folderChanged();
+    assert.equal(handlers['collab:state']().mode, null);
+    assert.equal(events.at(-1).status, 'ended');
+    assert.match(events.at(-1).detail, /you left the session/);
+    const src = read('src/main/main.ts');
+    assert.match(src, /if \(folderRestored && \(!root \|\| !samePath\(root, dir\)\)\) collab\.folderChanged\(\);/);
+    assert.match(src, /handle\('fs:closeFolder', \(\) => \{\s+collab\.folderChanged\(\);/);
+  });
 });
 
 test('edits from the page are checked', () => {

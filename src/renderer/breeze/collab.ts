@@ -478,7 +478,7 @@ function collabOnStatus(status: CollabStatus, detail?: string): void {
     case 'host-back': toast('The host is back'); return;
     case 'denied': toast('The host didn\'t let you in'); break;
     case 'kicked': toast('The host removed you from the session'); break;
-    case 'ended': toast('The session ended'); break;
+    case 'ended': toast(detail || 'The session ended'); break;
     case 'failed': toast(`The session stopped: ${detail || 'connection lost'}`); break;
   }
   collabReset();

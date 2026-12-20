@@ -336,7 +336,8 @@ function confirmDiscard(): Promise<boolean> {
     openModal(`<h3>Save changes to ${plural(dirty.length, 'file')}?</h3><p class="sub">${dirty.map(b => esc(shownPath(b.path))).join('<br>')}</p>
       <div class="row end"><button class="btn" data-close>Cancel</button><button class="btn" id="dDiscard">Don't Save</button><button class="btn btn-primary" id="dSave">Save All</button></div>`, m => {
       $('#dDiscard', m).onclick = () => {
-        for (const b of dirty) { const before = b.text; b.text = b.saved; docSync(b, before, b.text); if (b.ta) b.ta.value = b.saved; }
+        // A session guest's shared files stay as they are: putting the saved text back would undo it for everyone.
+        for (const b of dirty.filter(d => collabRelOf(d.path) == null)) { const before = b.text; b.text = b.saved; docSync(b, before, b.text); if (b.ta) b.ta.value = b.saved; }
         // Huge files' edits live in the engine: drop them there (best effort) before the folder goes. Closed without
         // cancelling, as Save All does.
         modalOnClose = null; closeModal();

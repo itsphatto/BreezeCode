@@ -108,8 +108,8 @@ function flushSession(): void {
   clearTimeout(sessionTimer);
   const pos: Session['pos'] = {};
   // A hidden surface reads scrollTop 0; a restored offset still waiting to be applied is the real one.
-  // Untitled tabs have no file to reopen, so they stay out.
-  const onDisk = (p: string | null) => !!p && !isUntitled(p);
+  // Untitled tabs and a session's shared ones have no file here to reopen, so they stay out.
+  const onDisk = (p: string | null) => !!p && !isUntitled(p) && collabRelOf(p) == null;
   for (const b of buffers.values()) if (b.ta && onDisk(b.path)) pos[b.path] = [b.ta.selectionStart, pendingScroll.get(b) ?? b.ta.scrollTop];
   store.set(sessionKey(), { tabs: openTabs.filter(onDisk), active: onDisk(active) ? active : null, expanded: [...expanded], pos } as Session);
   // Hot exit: unsaved edits survive a reload or a crash.

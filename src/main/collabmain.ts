@@ -90,7 +90,7 @@ export async function insideRoot(root: string, abs: string): Promise<string | nu
 }
 const mtimeOf = async (abs: string) => { try { return (await fsp.stat(abs)).mtimeMs; } catch { return null; } };
 
-export function registerCollab(deps: CollabDeps): { invite: (id: string) => void; filesChanged: () => void } {
+export function registerCollab(deps: CollabDeps): { invite: (id: string) => void; filesChanged: () => void; folderChanged: () => void } {
   let host: HostSession | null = null;
   let hostRoot = '';
   let relistTimer: NodeJS.Timeout | undefined;
@@ -162,6 +162,7 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
     const url = relay();
     const s = await signIn();
     const list = await listShared(root, deps.ignoredDirs);
+    if (deps.root() !== root) throw new CollabError('no-folder', 'The folder changed before sharing started. Share again');
     const id = crypto.randomBytes(16).toString('hex');
     stopAll();
     shared = new Set(list.filter(e => !e.dir).map(e => e.path));
@@ -285,6 +286,18 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
 
   return {
     filesChanged: relist,
+    // A session belongs to the one folder it started in: opening another (or closing it) ends the host's session, and
+    // takes a guest out of theirs.
+    folderChanged() {
+      if (!host && !guest) return;
+      const detail = host ? 'You left the shared folder, so the session ended' : 'You changed folders, so you left the session';
+      host?.end();
+      guest?.leave();
+      host = null;
+      guest = null;
+      stopAll();
+      emit({ type: 'status', status: 'ended', detail });
+    },
     // The page takes the invite with collab:pendingInvite: at start-up when it's ready, or when told here.
     invite(id: string) {
       pendingInvite = id;

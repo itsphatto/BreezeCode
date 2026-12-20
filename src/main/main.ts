@@ -103,6 +103,7 @@ let win: BrowserWindow | null = null;
 let root: string | null = null;          // absolute path of the open project folder
 let solo = false;                        // root is only the folder of a file opened on its own (setRoot)
 let watcher: { close(): void } | null = null;
+let folderRestored = false; // start-up's own fs:restore is over, so opening a folder is the user's doing (setRoot)
 let collabFilesChanged: (() => void) | null = null; // set once collab sessions are registered (registerCollab)
 let liveServer: http.Server | null = null;
 let liveRoot: string | null = null;      // project root used by the local share server
@@ -755,6 +756,8 @@ async function setRoot(dir: string, alone = false) {
   const st = await fsp.stat(dir);
   if (!st.isDirectory()) throw new Error('Not a folder');
   if (root !== dir) { stopLiveServer(); stopTeams(); lsp.stopAll(); kernels.stopAll(); closeAllDocs(); stopDebug(); }
+  // Not at start-up: an invite link may have joined a session before the last folder is back.
+  if (folderRestored && (!root || !samePath(root, dir))) collab.folderChanged();
   root = dir;
   solo = alone;
   termCwd = dir;
@@ -1019,14 +1022,17 @@ handle('fs:newFile', async (_e, name, text) => {
 
 handle('fs:restore', async () => {
   const { lastRoot, lastSolo } = loadState();
-  try { const opened = await openLaunch(lastRoot, !!lastSolo); if (opened) return opened; } catch (e) { logError('open from Explorer')(e); }
-  if (!lastRoot) return null;
-  try { return await setRoot(lastRoot, !!lastSolo); } catch { saveState({ lastRoot: null }); return null; }
+  try {
+    try { const opened = await openLaunch(lastRoot, !!lastSolo); if (opened) return opened; } catch (e) { logError('open from Explorer')(e); }
+    if (!lastRoot) return null;
+    try { return await setRoot(lastRoot, !!lastSolo); } catch { saveState({ lastRoot: null }); return null; }
+  } finally { folderRestored = true; }
 });
 
 handle('fs:openLaunch', () => openLaunch(root, solo));
 
 handle('fs:closeFolder', () => {
+  collab.folderChanged();
   root = null; solo = false; termCwd = os.homedir(); stopWatching(); stopLiveServer(); stopTeams(); watchAwayBoards(); lsp.stopAll(); kernels.stopAll(); closeAllDocs(); stopDebug(); saveState({ lastRoot: null });
 });
 
