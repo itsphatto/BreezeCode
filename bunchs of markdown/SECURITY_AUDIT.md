@@ -46,11 +46,13 @@ The service now adds `--dangerously-skip-permissions` only when `mode === 'build
 
 `fullAccess()` is now hard-coded to `true`, so **every Antigravity build run skips permissions**. See finding 3. Behaviour against a real `agy` is still unverified.
 
-## 3. High: build mode runs every agent with no permission guard
+## 3. High (partly fixed, not yet released): build mode ran every agent with no permission guard
 
-**Where.** `src/main/main.ts`: `const fullAccess = () => true;`
+**Now.** Settings → Agents has a **Full access** switch, off by default. Off, Codex and the DeepSeek CLI get a workspace sandbox, and API and local models ask before risky commands. Still open: Claude Code and Copilot run shell commands without asking, because their print modes can't ask.
 
-**What build mode does today**
+**Where.** `src/main/main.ts`, `fullAccess` (it was `() => true`).
+
+**What build mode does with Full access on**
 
 | Agent | Build mode |
 |---|---|

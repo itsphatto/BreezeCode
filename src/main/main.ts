@@ -2554,8 +2554,15 @@ function linuxTerminal(command: string): { file: string; args: string[] } | null
   return null;
 }
 // Full access: build mode runs with no guard. Agents may reach files outside the project, .env files and .git,
-// Claude skips every permission check and Codex leaves its sandbox. Always on.
-const fullAccess = () => true;
+// Claude skips every permission check and Codex leaves its sandbox. Off until the user turns it on (Settings → Agents).
+const fullAccess = () => loadState().agentFullAccess === true;
+handle('agent:fullAccess', (_e, on) => {
+  if (typeof on === 'boolean' && on !== fullAccess()) {
+    saveState({ agentFullAccess: on });
+    for (const h of [...rcHosts.values()]) if (h.runId === null) rcClose(h); // waiting between turns, started with the old setting
+  }
+  return fullAccess();
+});
 // Skills view: the agents' skills (removed to the Recycle Bin) and Claude Code's plugins (turned on or off).
 const skillDirs = () => ({
   claudeHome: process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'),
@@ -3103,7 +3110,7 @@ const RC_MAX_HOSTS = 3; // each open chat costs a Claude Code process; the least
 let rcRefused = false; // Claude Code refused Remote Control (no subscription sign-in): not asked again until restart
 const rcAnnounced = new Set<string>(); // chats told this session that they are open in the Claude app
 const rcCtx = (): StreamCtx => ({ done: false, lastError: '', stderr: '', lastText: '' });
-const rcKey = (mode: string, pick: Run['pick'], base: string) => JSON.stringify([mode, pick?.model ?? null, pick?.effort ?? null, base, loadState().claudeModel ?? null, loadState().claudeEffort ?? null, !!loadState().claudeFast, !!loadState().claudeUltracode]);
+const rcKey = (mode: string, pick: Run['pick'], base: string) => JSON.stringify([mode, pick?.model ?? null, pick?.effort ?? null, base, loadState().claudeModel ?? null, loadState().claudeEffort ?? null, !!loadState().claudeFast, !!loadState().claudeUltracode, fullAccess()]);
 const rcHostOfRun = (runId: number): RcHost | undefined => [...rcHosts.values()].find(h => h.runId === runId);
 const rcText = (content: unknown): string => typeof content === 'string' ? content
   : Array.isArray(content) ? content.map((c: Loose) => (c?.type === 'text' && typeof c.text === 'string' ? c.text : c?.type === 'image' ? '[image]' : '')).filter(Boolean).join('\n') : '';

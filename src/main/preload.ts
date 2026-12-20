@@ -210,6 +210,8 @@ contextBridge.exposeInMainWorld('breeze', {
     onEvent: (cb: Listener) => listen('agent:event', cb),
     // Remote Control: on or off for every Claude Code chat; a turn started from the Claude app.
     remoteControl: (on: unknown) => invoke('agent:remoteControl', on),
+    // Full access: build mode runs without permission checks. No argument reads it.
+    fullAccess: (on?: unknown) => invoke('agent:fullAccess', on),
     // Device Control: Claude chats may see the screen and use the mouse and keyboard. No argument reads it.
     deviceControl: (on?: unknown) => invoke('agent:deviceControl', on),
     onRemote: (cb: Listener) => listen('agent:remote', cb),

@@ -672,6 +672,7 @@ function demoApi(): BreezeApi {
       onEvent(cb) { agentListeners.push(cb); return () => { }; },
       async live() { return []; },
       async remoteControl() { return true; },
+      async fullAccess(on?: boolean) { if (typeof on === 'boolean') store.set('breeze.demoFullAccess', on); return store.get<boolean>('breeze.demoFullAccess', false) === true; },
       async deviceControl(on?: boolean) { if (typeof on === 'boolean') store.set('breeze.demoDevice', on); return store.get<boolean>('breeze.demoDevice', false) === true; },
       onRemote() { return () => { }; },
     },

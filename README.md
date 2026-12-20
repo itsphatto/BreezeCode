@@ -63,7 +63,7 @@ Each prompt runs in one of three modes:
 - **Plan** writes a numbered plan first. You approve it in the chat or ask for changes, then it gets built.
 
 > [!WARNING]
-> **Build runs with full access and doesn't ask for permission.** An agent can run any command on your computer and read or change any file your account can, including files outside the project, `.env` and `.git`. Text an agent reads, such as a README, an issue or a web page, can try to steer it. Use Build only on projects and sources you trust.
+> **Build can run commands on your computer.** With **Full access** off (the default), Breeze's own agents stay in the project and ask before risky commands, and command-line agents keep their own limits; Claude Code and Copilot still run commands without asking. With it on (Settings → Agents), an agent can run any command and read or change any file your account can, including files outside the project, `.env` and `.git`. Text an agent reads, such as a README, an issue or a web page, can try to steer it. Use Build only on projects and sources you trust.
 
 While an agent works:
 

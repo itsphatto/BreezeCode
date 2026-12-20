@@ -50,6 +50,7 @@ function withAgentInstructions(prompt: string): string {
 }
 // The local agent's web search runs on the user's own Brave Search API key, kept in main's secrets.
 let braveKeySaved = false; // read each time Settings opens
+let fullAccessOn = false; // kept by main, like the next one
 let deviceControlOn = false; // kept by main, which checks it on every device tool call; read each time Settings opens
 const webSearchRowHtml = () => (braveKeySaved
   ? settingRow('Web search', 'Brave Search key saved. Local agents can search the web.', '<button class="btn btn-sm" id="sBraveRemove">Remove</button>')
@@ -1074,6 +1075,7 @@ function settingsBody(tab: SettingsTab): string {
         <div class="set-agents">${list}</div>
         ${settingRow('Add an API key', 'Gemini, OpenRouter, DeepSeek or a local LLM. Leave it empty to find Ollama or LM Studio.',
           '<div class="set-code"><input class="input" id="sLlmKey" type="password" aria-label="API key" placeholder="API key" autocomplete="off" spellcheck="false"><button class="btn btn-sm" id="sLlmConnect">Add</button></div>')}
+        ${settingRow('Full access', 'In Build mode, agents can change any file on this computer and run any command without asking. Off, each agent keeps its own limits, though Claude Code and Copilot can still run commands.', switchHtml('sFullAccess', fullAccessOn, 'Full access'))}
         <h5>Instructions</h5>
         <p class="set-sub">Sent to every agent with each message: Claude, Codex and the rest, in chats, teams and the Agent Board.</p>
         <div class="set-instructions-wrap"><textarea class="input set-instructions" id="sAgentInstructions" aria-label="Instructions for all agents" placeholder="e.g. Answer in English. Use TypeScript. Never commit without asking." spellcheck="false" rows="5" maxlength="${AGENT_INSTRUCTIONS_MAX}">${esc(agentInstructions)}</textarea></div>
@@ -1698,6 +1700,11 @@ function bindSettings(m: HTMLElement, slide = false): void {
     flip(el, appState.claudeRemote);
     background(api.agent.remoteControl(appState.claudeRemote));
   });
+  on('sFullAccess', el => {
+    fullAccessOn = !fullAccessOn;
+    flip(el, fullAccessOn);
+    background(api.agent.fullAccess(fullAccessOn));
+  });
   on('sDeviceControl', el => {
     deviceControlOn = !deviceControlOn;
     flip(el, deviceControlOn);
@@ -1881,6 +1888,7 @@ document.addEventListener('powerchange', refreshSettings);
 function openSettings(gear: HTMLElement, tab?: SettingsTab): void {
   if (settingsRoot()) { closeModal(); return; }
   background(api.web.searchKey().then(v => { if (v !== braveKeySaved) { braveKeySaved = v; refreshSettings(); } }));
+  background(api.agent.fullAccess().then(v => { if (v !== fullAccessOn) { fullAccessOn = v; refreshSettings(); } }));
   background(api.agent.deviceControl().then(v => { if (v !== deviceControlOn) { deviceControlOn = v; refreshSettings(); } }));
   closeMenu();
   if (tab) settingsTab = tab;
