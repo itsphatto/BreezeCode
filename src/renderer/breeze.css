@@ -5565,6 +5565,43 @@ body.resizing-h .term-body {
   gap: 10px;
 }
 
+/* "Jump to latest", over the chat's lower edge while someone has scrolled up. It takes no room of its own. */
+.chat-latest {
+  position: sticky;
+  bottom: 4px;
+  z-index: 2;
+  order: 1;
+  align-self: center;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin-top: -38px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-2);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .25);
+  color: var(--text);
+  font: 500 12px var(--font-ui);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition: opacity .15s ease, transform .35s cubic-bezier(.32, .72, 0, 1), background-color .15s ease;
+}
+
+.chat-latest.on {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.chat-latest:hover {
+  background: var(--bg-3);
+}
+
 .chat .empty img {
   width: 40px;
   height: 40px;

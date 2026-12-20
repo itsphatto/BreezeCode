@@ -194,7 +194,7 @@ function restoreChat(s: Surface = SURFACES.ide): void {
   activeTabId[s.name] = initial.id;
   initial.panel.classList.add('active');
   paintChatMore(s);
-  scrollChat(s);
+  scrollChat(s, true);
   restoreDraft(s.prompt); // the message this folder's box held when it was last open
   void reattachRuns(s);
 }
