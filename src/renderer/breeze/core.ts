@@ -229,7 +229,8 @@ type CollabEvent =
   | { type: 'role'; role: CollabRole }
   | { type: 'tree'; entries: CollabEntry[] }
   | { type: 'remote-edit'; rel: string; edits: TextEdit[]; ack: number }
-  | { type: 'file-gone'; rel: string }
+  | { type: 'file-gone'; rel: string; why: 'too-big' | 'moved' | 'deleted'; moved: string | null }
+  | { type: 'shared'; list: string[] }
   | { type: 'notice'; text: string }
   | { type: 'cursors'; rel: string; list: RemoteCaret[] }
   | { type: 'invite' };
@@ -317,6 +318,8 @@ interface BreezeApi {
     close(rel: string): Promise<void>;
     save(rel: string): Promise<void>;
     create(rel: string, dir: boolean): Promise<void>;
+    /** A guest's rename (moved: the new path) or delete (null). */
+    move(rel: string, moved: string | null): Promise<void>;
     edit(rel: string, edits: readonly TextEdit[], seen: number): Promise<void>;
     cursor(rel: string | null, anchor: number, head: number): Promise<void>;
     state(): Promise<{ mode: 'host' | 'guest' | null; participants: CollabParticipant[] | null; shared: string[] | null }>;
@@ -326,6 +329,7 @@ interface BreezeApi {
     on(cb: (ev: CollabEvent) => void): () => void;
     onBufferRequest(cb: (r: { id: number; rel: string }) => void): () => void;
     onSaveRequest(cb: (r: { id: number; rel: string }) => void): () => void;
+    onMoveRequest(cb: (r: { id: number; rel: string; moved: string | null; isDir: boolean; who: string }) => void): () => void;
   };
   doc: {
     open(rel: string): Promise<DocOpen>;

@@ -317,6 +317,7 @@ contextBridge.exposeInMainWorld('breeze', {
     close: (rel: unknown) => invoke('collab:close', rel),
     save: (rel: unknown) => invoke('collab:save', rel),
     create: (rel: unknown, dir: unknown) => invoke('collab:create', rel, dir),
+    move: (rel: unknown, moved: unknown) => invoke('collab:move', rel, moved),
     edit: (rel: unknown, edits: unknown, seen: unknown) => invoke('collab:edit', rel, edits, seen),
     cursor: (rel: unknown, anchor: unknown, head: unknown) => invoke('collab:cursor', rel, anchor, head),
     state: () => invoke('collab:state'),
@@ -326,6 +327,7 @@ contextBridge.exposeInMainWorld('breeze', {
     on: (cb: Listener) => listen('collab:event', cb),
     onBufferRequest: (cb: Listener) => listen('collab:bufferRequest', cb),
     onSaveRequest: (cb: Listener) => listen('collab:saveRequest', cb),
+    onMoveRequest: (cb: Listener) => listen('collab:moveRequest', cb),
   },
   auth: {
     user: () => invoke('auth:user'),

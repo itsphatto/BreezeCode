@@ -15,7 +15,7 @@ const until = async (ok, what) => { for (let i = 0; i < 300; i++) { if (await ok
 // The host's RelayLink runs on this WebSocket; the guest's link is joined to it directly.
 async function session(t, files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'collabdisk-'));
-  for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(root, f), text);
+  for (const [f, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), text); }
   const link = new EventEmitter();
   const joiner = new PartJoiner();
   let sock;
@@ -36,6 +36,9 @@ async function session(t, files) {
   const call = (ch, ...a) => handlers[ch](null, ...a);
   const page = { send(ch, m) {
     if (ch === 'collab:event') { events.push(m); return; }
+    if (ch === 'collab:moveRequest') { // what the host's page does: moveEntry, or to the bin
+      if (m.moved === null) fs.rmSync(path.join(root, m.rel), { recursive: true }); else fs.renameSync(path.join(root, m.rel), path.join(root, m.moved));
+    }
     setImmediate(() => call('collab:reply', m.id, ch === 'collab:bufferRequest' ? open.get(m.rel) ?? null : 'not-open'));
   } };
   const collab = registerCollab({
@@ -103,4 +106,56 @@ test('a 4 MB file reaches a guest, in frames the relay takes', async t => {
   const text = 'line of text\n'.repeat(330_000);
   const s = await session(t, { 'big.txt': text });
   assert.equal((await s.guest.open('big.txt')).length, text.length);
+});
+
+const has = (s, f) => fs.existsSync(path.join(s.root, f));
+const pause = () => new Promise(r => setTimeout(r, 120));
+
+test('an editing guest renames a file: unsaved edits go with it, and open tabs hear the new name', async t => {
+  const s = await session(t, { 'src/a.ts': 'one', 'src/b.ts': 'two' });
+  const gone = [];
+  let tree;
+  s.guest.on('file-gone', f => gone.push(f));
+  s.guest.on('tree', l => { tree = l.map(e => e.path); });
+  await s.guest.open('src/a.ts');
+  s.guest.localEdit('src/a.ts', [{ start: 3, end: 3, text: '!' }]);
+  s.guest.move('src/a.ts', 'src/c.ts');
+  await until(() => has(s, 'src/c.ts') && gone.length, 'renamed');
+  assert.equal(s.read('src/c.ts'), 'one!');
+  assert.deepEqual(gone, [{ rel: 'src/a.ts', why: 'moved', moved: 'src/c.ts' }]);
+  await until(() => tree?.includes('src/c.ts') && !tree.includes('src/a.ts'), 'list follows');
+  assert.deepEqual(s.events.filter(e => e.type === 'shared').at(-1).list.sort(), ['src/b.ts', 'src/c.ts']);
+});
+
+test('a guest deletes a folder; one with hidden files is left alone', async t => {
+  const s = await session(t, { 'old/a.ts': 'x', 'keep/a.ts': 'x', 'keep/.env': 'SECRET=1' });
+  s.guest.move('old', null);
+  await until(() => !has(s, 'old'), 'deleted');
+  s.guest.move('keep', null);
+  await until(() => s.events.some(e => e.type === 'notice'), 'host told');
+  assert.ok(has(s, 'keep/.env'));
+});
+
+test('a guest cannot move files out, over others, into hidden names, or while read-only', async t => {
+  const s = await session(t, { 'src/a.ts': 'a', 'src/b.ts': 'b', '.env': 'SECRET=1' });
+  for (const [rel, to] of [['src/a.ts', 'src/b.ts'], ['src/a.ts', '../a.ts'], ['src/a.ts', 'a.ts'], ['src/a.ts', 'src/.env'], ['.env', 'env.txt'], ['.env', null], ['', null], ['src/..', null], ['nope.ts', null]]) s.guest.move(rel, to);
+  await pause();
+  await s.call('collab:setRole', 'g', 'read');
+  await until(() => s.guest.currentRole === 'read', 'read-only');
+  s.guest.link.send({ t: 'move', rel: 'src/a.ts', moved: null }); // a guest that ignores its role
+  await pause();
+  assert.equal(s.read('src/a.ts'), 'a');
+  assert.equal(s.read('src/b.ts'), 'b');
+  assert.ok(has(s, '.env'));
+});
+
+test('a file the host deletes closes for guests', async t => {
+  const s = await session(t, { 'a.ts': 'x', 'b.ts': 'y' });
+  const gone = [];
+  s.guest.on('file-gone', f => gone.push(f));
+  await s.guest.open('a.ts');
+  fs.rmSync(path.join(s.root, 'a.ts'));
+  s.collab.filesChanged(['a.ts']);
+  await until(() => gone.length, 'told');
+  assert.deepEqual(gone, [{ rel: 'a.ts', why: 'deleted', moved: null }]);
 });

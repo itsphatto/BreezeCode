@@ -33,6 +33,7 @@ function page() {
       reply: async () => {},
       on: fn => { handlers.event = fn; return () => {}; },
       onBufferRequest: fn => { handlers.buffer = fn; return () => {}; },
+      onMoveRequest: fn => { handlers.move = fn; return () => {}; },
       onSaveRequest: fn => { handlers.save = fn; return () => {}; },
     },
   };
@@ -193,4 +194,14 @@ test('switching files tells the others where this side is', async () => {
   await hosting(p);
   p.run('active = "a.ts"; collabActiveHook(); active = "own.ts"; collabActiveHook()');
   assert.deepEqual(plain(p.calls.filter(c => c[0] === 'cursor')), [['cursor', 'a.ts', 0, 0], ['cursor', null, 0, 0]]);
+});
+
+test('a file made during the session syncs once the host has it open', async () => {
+  const p = page();
+  await hosting(p);
+  const b = p.buffer('new.ts', 'x');
+  p.handlers.event({ type: 'shared', list: ['a.ts', 'new.ts'] });
+  await tick();
+  p.type(b, { start: 1, end: 1, text: 'y' });
+  assert.equal(p.calls.filter(c => c[0] === 'edit').length, 1);
 });

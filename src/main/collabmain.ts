@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
 import { HostSession, GuestSession, type Role, type User } from './collabsession';
 import { RelayLink } from './collabwire';
-import { MAX_SHARED_FILES, listShared, pathIn, sharedPath, type SharedEntry } from './collabshare';
+import { MAX_SHARED_FILES, hidesSecrets, listShared, pathIn, sharedPath, type SharedEntry } from './collabshare';
 import { EditChannel, diffEdit, type TextEdit } from './collabdoc';
 
 export const INVITE_PREFIX = 'breeze://join/';
@@ -203,7 +203,21 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
     stopAll();
     shared = new Set(list.filter(e => !e.dir).map(e => e.path));
     const real = async (rel: string) => { const abs = sharedPath(root, rel, shared); return abs ? insideRoot(root, abs) : null; };
-    const h = new HostSession({
+    const save = async (rel: string, text: string) => {
+      const abs = await real(rel);
+      if (!abs) return;
+      // The page saves an open buffer itself (its undo, dirty mark and engine stay right) and may decline (the file
+      // changed on disk and the host chose not to overwrite). Only a file the page doesn't have open is written here.
+      if (await askPage('collab:saveRequest', { rel }) !== 'not-open') return;
+      if (await mtimeOf(abs) !== diskSeen.get(rel)) {
+        emit({ type: 'notice', text: `${path.basename(rel)} changed on disk, so a guest's save was skipped` });
+        return;
+      }
+      await writeKeepingStyle(abs, text);
+      diskSeen.set(rel, await mtimeOf(abs));
+      noteDisk(rel, text);
+    };
+    const h: HostSession = new HostSession({
       link: new RelayLink(relaySocketUrl(url, id, 'host'), { t: 'hello', provider: s.provider, token: s.token }),
       root, user: s.user, list,
       readText: async rel => {
@@ -215,20 +229,7 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
         const open = await askPage('collab:bufferRequest', { rel });
         return typeof open === 'string' ? open : disk;
       },
-      save: async (rel, text) => {
-        const abs = await real(rel);
-        if (!abs) return;
-        // The page saves an open buffer itself (its undo, dirty mark and engine stay right) and may decline (the file
-        // changed on disk and the host chose not to overwrite). Only a file the page doesn't have open is written here.
-        if (await askPage('collab:saveRequest', { rel }) !== 'not-open') return;
-        if (await mtimeOf(abs) !== diskSeen.get(rel)) {
-          emit({ type: 'notice', text: `${path.basename(rel)} changed on disk, so a guest's save was skipped` });
-          return;
-        }
-        await writeKeepingStyle(abs, text);
-        diskSeen.set(rel, await mtimeOf(abs));
-        noteDisk(rel, text);
-      },
+      save,
       create: async (rel, dir) => {
         const abs = pathIn(root, rel);
         if (!abs) return;
@@ -239,6 +240,29 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
         if (up !== top && !await insideRoot(root, up)) return;
         await fsp.mkdir(dir ? abs : path.dirname(abs), { recursive: true });
         if (!dir) await fsp.writeFile(abs, '', { flag: 'wx' }); // never over an existing file
+        relist();
+      },
+      // The page does it, as if the host had: its open tabs follow, and Ctrl+Z brings a deleted file back.
+      move: async (rel, moved, who) => {
+        const abs = pathIn(root, rel), dest = moved === null ? null : pathIn(root, moved);
+        const listed = h.listed(rel);
+        if (!abs || !listed || !await insideRoot(root, abs)) return;
+        // A rename keeps the folder, and never lands on something that is there (only its letter case may change).
+        if (moved !== null && (!dest || path.posix.dirname(moved) !== path.posix.dirname(rel) || (moved.toLowerCase() !== rel.toLowerCase() && await mtimeOf(dest) !== null))) return;
+        const isDir = listed === 'dir';
+        if (isDir && await hidesSecrets(abs, rel, deps.ignoredDirs)) {
+          emit({ type: 'notice', text: `${who} tried to ${moved === null ? 'delete' : 'rename'} ${rel}, which holds files guests can't see, so it was left alone` });
+          return;
+        }
+        // Unsaved edits go to the file first, so they move (or go to the bin) with it.
+        for (const r of h.openUnder(rel)) {
+          const text = h.docText(r)!, file = await real(r);
+          if (!file || await diskText(file) === text) continue;
+          await save(r, text);
+          if (await diskText(file) !== text) return; // the save was refused: the host is told, nothing moves
+        }
+        await askPage('collab:moveRequest', { rel, moved, isDir, who });
+        if (await mtimeOf(abs) === null || (dest && moved!.toLowerCase() === rel.toLowerCase())) h.gone(rel, moved);
         relist();
       },
     });
@@ -283,7 +307,7 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
     g.on('where', list => emit({ type: 'where', list }));
     g.on('remote-edit', remoteEdit);
     g.on('cursors', r => emit({ type: 'cursors', ...r }));
-    g.on('file-gone', rel => { channels.delete(rel); emit({ type: 'file-gone', rel }); });
+    g.on('file-gone', f => { channels.delete(f.rel); emit({ type: 'file-gone', ...f }); });
     return { sessionId: id };
   }));
   deps.handle('collab:leave', () => { guest?.leave(); guest = null; stopAll(); });
@@ -294,7 +318,21 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
   }));
   deps.handle('collab:close', (_e, rel) => { channels.delete(String(rel)); guest?.close(String(rel)); });
   deps.handle('collab:save', (_e, rel) => guest?.save(String(rel)));
+  deps.handle('collab:move', (_e, rel, moved) => guest?.move(String(rel), typeof moved === 'string' ? moved : null));
   deps.handle('collab:create', (_e, rel, dir) => guest?.create(String(rel), dir === true));
+  // The host's page syncs an open file only when it's in the shared list, so it hears about new ones. A file that is
+  // gone closes for guests, unless it has edits that were never saved.
+  function emitShared(was: ReadonlySet<string>): void {
+    if (was.size === shared.size && [...was].every(r => shared.has(r))) return;
+    emit({ type: 'shared', list: [...shared] });
+    for (const rel of was) {
+      const text = shared.has(rel) ? null : host?.docText(rel);
+      if (text == null || !isDiskText(rel, text)) continue;
+      const h = host;
+      // Looked at once more: a save that swaps the file in can hide it for a moment.
+      void mtimeOf(path.join(hostRoot, rel)).then(t => { if (t === null && host === h) h?.gone(rel, null); });
+    }
+  }
   // The host's folder changed on disk: a new file shows up for guests (and a deleted one goes) a moment later.
   function relist(): void {
     if (!host) return;
@@ -304,7 +342,9 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
       if (!h) return;
       const list = await listShared(root, deps.ignoredDirs);
       if (host !== h) return;
+      const was = shared;
       shared = new Set(list.filter(e => !e.dir).map(e => e.path));
+      emitShared(was);
       const key = treeKey(list);
       if (key !== lastTree) { lastTree = key; h.updateList(list); }
     }, 500);

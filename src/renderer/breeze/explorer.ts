@@ -266,6 +266,7 @@ $('#tree').addEventListener('keydown', e => {
     const k = e.key.toLowerCase();
     if (k === 'x' || k === 'c' || k === 'v') {
       const p = treeSel ?? active;
+      if (p && collabRelOf(p) != null) return; // the host's files can't be cut or pasted from here
       const row = p ? $(`#tree .tree-item[data-path="${escAttr(p)}"]`) : null;
       if (k !== 'v' && (!p || !row)) return;
       e.preventDefault();
@@ -366,6 +367,7 @@ $('#tree').addEventListener('contextmenu', e => {
   const t = (e.target as HTMLElement).closest<HTMLElement>('[data-path]');
   const p = t?.dataset.path ?? '';
   const isDir = !t || !!t.dataset.dir;
+  if (t?.dataset.collab != null) { collabTreeMenu(e.clientX, e.clientY, t.dataset.collab, isDir); return; }
   ctxPath = p || null; renderTree();
   const dir = isDir ? p : dirName(p);
   // The project root keeps the OS's own separators (backslashes on Windows), so the full path uses them too.
@@ -480,6 +482,7 @@ async function newEntry(dir: string, folder: boolean): Promise<void> {
   if (!folder) openFile(rel);
 }
 async function renameEntry(p: string): Promise<void> {
+  if (collabRelOf(p) != null) { await collabRename(collabRelOf(p)!); return; } // a session guest's shared file
   const name = await nameInTree({ dir: dirName(p), folder: false, rename: p }, 'Rename', baseName(p), 'Rename');
   if (!name || name === baseName(p)) return;
   if (/[\\/]/.test(name)) { toast('Names cannot contain slashes'); return; }
@@ -528,6 +531,7 @@ async function moveEntry(p: string, to: string): Promise<void> {
 const binName = () => (isDesktop && navigator.userAgent.includes('Windows') ? 'Recycle Bin' : 'Trash');
 // No confirm: it goes to the Recycle Bin, and Ctrl+Z puts it straight back (undoAppAction, 'tree-delete').
 function deleteEntry(p: string, isDir: boolean): void {
+  if (collabRelOf(p) != null) { collabDelete(collabRelOf(p)!); return; }
   background((async () => {
     const prev = treeOrder[dirName(p)];
     let stash: string | null;

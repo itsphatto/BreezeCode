@@ -311,7 +311,7 @@ test('a file too big for the relay closes for guests and cannot reopen', async (
   const g = await joined(s);
   await g.open('a.ts');
   const gone = [];
-  g.on('file-gone', rel => gone.push(rel));
+  g.on('file-gone', f => gone.push(f.rel));
   s.host.link.emit('oversize', '', 'bin', packPayload(KIND_SYNC, 'a.ts', new Uint8Array([2])));
   await settle();
   assert.deepEqual(gone, ['a.ts']);

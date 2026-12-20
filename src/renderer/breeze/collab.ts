@@ -99,7 +99,7 @@ function collabFollow(peer: string | null): void {
   collab.follow = peer;
   renderPeople();
   if (!peer) return;
-  if (!collab.where.get(peer)) toast(`${collab.people.find(p => p.peer === peer)?.name ?? 'They'} isn't in a shared file yet`);
+  if (!collab.where.get(peer)) toast(`${collab.people.find(p => p.peer === peer)?.name ?? 'That person'} isn't in a shared file yet`);
   void collabFollowStep();
 }
 let collabFollowing = false; // a step is opening a file; the one after it catches up
@@ -283,6 +283,7 @@ function collabReset(): void {
   document.getElementById('collabAsks')?.remove();
   Object.assign(collab, { mode: null, role: null, readOnly: false, people: [], shared: new Set(), entries: [], link: '', httpsLink: '', me: null, where: new Map(), follow: null });
   collabExpanded.clear();
+  collabOpenNext.clear();
   collabStatus();
   renderTree();
 }
@@ -292,19 +293,49 @@ const collabExpanded = new Set<string>();
 const collabKids = () => collabTree(collab.entries.filter(e => !e.dir).map(e => e.path), collab.entries.filter(e => e.dir).map(e => e.path));
 
 // An editing guest's New File / New Folder makes it in the host's folder; a new file opens once the host's list has it.
-let collabOpenNext: string | null = null;
-async function collabCreate(dir: boolean): Promise<void> {
+const collabOpenNext = new Set<string>();
+async function collabCreate(dir: boolean, into?: string): Promise<void> {
   if (collab.role !== 'edit') { toast('You can only read in this session'); return; }
   const here = active ? collabRelOf(active) : null;
-  const base = here && here.includes('/') ? here.slice(0, here.lastIndexOf('/') + 1) : '';
+  const base = into !== undefined ? into && `${into}/` : here && here.includes('/') ? here.slice(0, here.lastIndexOf('/') + 1) : '';
   const name = await askName(dir ? 'New folder' : 'New file', base, 'Create');
   const rel = name?.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
   if (!rel) return;
   if (collab.entries.some(e => e.path === rel || e.path.startsWith(rel + '/'))) { toast(`${rel} already exists`); return; }
   const parts = rel.split('/');
   for (let i = 1; i < parts.length + (dir ? 1 : 0); i++) collabExpanded.add(parts.slice(0, i).join('/'));
-  if (!dir) collabOpenNext = rel;
+  if (!dir) collabOpenNext.add(rel);
   await api.collab.create(rel, dir);
+}
+async function collabRename(rel: string): Promise<void> {
+  if (collab.role !== 'edit') { toast('You can only read in this session'); return; }
+  const name = (await askName('Rename', baseName(rel), 'Rename'))?.trim();
+  if (!name || name === baseName(rel)) return;
+  if (/[\\/]/.test(name)) { toast('Names cannot contain slashes'); return; }
+  const moved = joinPath(dirName(rel), name);
+  if (moved.toLowerCase() !== rel.toLowerCase() && collab.entries.some(e => e.path === moved || e.path.startsWith(moved + '/'))) { toast(`${moved} already exists`); return; }
+  await api.collab.move(rel, moved);
+}
+// Asked first, unlike in your own folder: only the host can bring it back.
+function collabDelete(rel: string): void {
+  if (collab.role !== 'edit') { toast('You can only read in this session'); return; }
+  openModal(`<h3>Delete ${esc(baseName(rel))}?</h3><p class="sub">It goes to the host's bin, for everyone in the session. Only the host can bring it back.</p>
+    <div class="row end"><button class="btn" data-close>Cancel</button><button class="btn btn-danger" id="collabDel">Delete</button></div>`, m => {
+    $('#collabDel', m).onclick = () => { closeModal(); void api.collab.move(rel, null); };
+  });
+}
+function collabTreeMenu(x: number, y: number, rel: string, isDir: boolean): void {
+  const edit = () => collab.role === 'edit';
+  const into = isDir ? rel : dirName(rel);
+  popupMenu(x, y, [
+    { label: 'New File', enabled: edit, run: () => background(collabCreate(false, into)) },
+    { label: 'New Folder', enabled: edit, run: () => background(collabCreate(true, into)) },
+    { sep: true },
+    { label: 'Rename', enabled: edit, run: () => background(collabRename(rel)) },
+    { label: 'Delete', enabled: edit, run: () => collabDelete(rel) },
+    { sep: true },
+    { label: 'Copy Relative Path', run: () => background(navigator.clipboard.writeText(rel).then(() => toast('Path copied'))) },
+  ]);
 }
 collabTreeHook = el => {
   if (collab.mode !== 'guest' || !collab.role || !collab.entries.length) return false;
@@ -491,11 +522,7 @@ function collabEvent(ev: CollabEvent): void {
       const first = !collab.entries.length;
       collab.entries = ev.entries;
       renderTree(); // later lists: a file the host made or deleted, shown live
-      if (collabOpenNext && ev.entries.some(e => e.path === collabOpenNext)) {
-        const rel = collabOpenNext;
-        collabOpenNext = null;
-        void collabOpen(rel).then(() => renderTree());
-      }
+      for (const e of ev.entries) if (collabOpenNext.delete(e.path)) void collabOpen(e.path).then(() => renderTree());
       if (!first) return;
       toast('You\'re in. Every file you open is the shared one');
       showView('files', true);
@@ -510,11 +537,16 @@ function collabEvent(ev: CollabEvent): void {
     }
     case 'file-gone': {
       const b = collabBufferFor(ev.rel);
-      toast(`${baseName(ev.rel)} grew too big to share, so it closed`);
+      toast(ev.why === 'too-big' ? `${baseName(ev.rel)} grew too big to share, so it closed` : ev.moved ? `${baseName(ev.rel)} is now ${baseName(ev.moved)}` : `${baseName(ev.rel)} was deleted`);
+      if (ev.moved && b) collabOpenNext.add(ev.moved); // opens again once the host's list has it
       if (b) { b.saved = b.text; closeTabs([b.path]); }
       collabChannels.delete(ev.rel);
       return;
     }
+    case 'shared':
+      collab.shared = new Set(ev.list);
+      for (const o of buffers.values()) if (!collabChannels.has(o.path)) void collabAdopt(o);
+      return;
     case 'notice': toast(ev.text); return;
     case 'cursors': {
       collabCarets.set(ev.rel, ev.list);
@@ -555,6 +587,14 @@ api.collab.onSaveRequest(({ id, rel }) => {
   const b = buffers.get(rel);
   if (b?.kind !== 'text') { void api.collab.reply(id, 'not-open'); return; }
   void saveFile(rel).then(ok => api.collab.reply(id, ok), () => api.collab.reply(id, false));
+});
+// A guest renamed or deleted something: done here as if the host had, so open tabs follow and Ctrl+Z works.
+api.collab.onMoveRequest(({ id, rel, moved, isDir, who }) => {
+  const done = moved === null ? trashEntry(rel).then(stash => {
+    pushAppAction({ type: 'tree-delete', path: rel, isDir, stash, prevOrder: undefined, name: baseName(rel) });
+    toast(`${who} deleted ${baseName(rel)} · Ctrl+Z to undo`);
+  }) : moveEntry(rel, moved).then(() => toast(`${who} renamed ${baseName(rel)} to ${baseName(moved)}`));
+  done.catch(e => toast(errMsg(e))).finally(() => void api.collab.reply(id, true));
 });
 // Started from a breeze://join/ link.
 void api.collab.pendingInvite().then(id => { if (id) void collabJoin(id); });

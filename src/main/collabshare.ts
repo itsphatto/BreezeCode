@@ -60,6 +60,16 @@ export async function listShared(root: string, ignoredDirs: ReadonlySet<string> 
   return out.filter(e => e.size >= 0).sort((a, b) => a.path.localeCompare(b.path));
 }
 
+/** True when folder `abs` (at `rel`) holds something guests aren't shown, so one must not move or delete it unseen. */
+export async function hidesSecrets(abs: string, rel: string, ignoredDirs: ReadonlySet<string>): Promise<boolean> {
+  for (const e of await fsp.readdir(abs, { withFileTypes: true })) {
+    const p = `${rel}/${e.name}`;
+    if (excluded(p)) return true;
+    if (e.isDirectory() && !ignoredDirs.has(e.name) && await hidesSecrets(path.join(abs, e.name), p, ignoredDirs)) return true;
+  }
+  return false;
+}
+
 /** The absolute path for a guest's `rel`, or null unless it is a listed, shared file inside `root`. */
 export function sharedPath(root: string, rel: unknown, list: ReadonlySet<string>): string | null {
   return typeof rel === 'string' && list.has(rel.replace(/\\/g, '/')) ? pathIn(root, rel) : null;

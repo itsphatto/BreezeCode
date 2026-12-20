@@ -126,6 +126,8 @@ export interface HostOptions {
   save: (rel: string, text: string) => Promise<void>;
   /** An editing guest's new file (empty) or folder. */
   create: (rel: string, dir: boolean) => Promise<void>;
+  /** An editing guest renamed a file or folder (moved: its new path) or deleted it (moved: null). */
+  move: (rel: string, moved: string | null, who: string) => Promise<void>;
 }
 
 /** Events: 'ready' (peer id), 'join-request' ({ peer, user }), 'join-gone' (peer: gave up before an answer), 'participants' (Participant[]),
@@ -209,6 +211,26 @@ export class HostSession extends Side {
     for (const peer of this.guests.keys()) this.sendTree(peer);
   }
 
+  /** What `rel` is in the list guests see: a file, a folder (one with listed files, or an empty one), or nothing. */
+  listed(rel: string): 'file' | 'dir' | null {
+    const e = this.entries.get(rel);
+    if (e) return e.dir ? 'dir' : 'file';
+    return rel && [...this.shared].some(p => p.startsWith(rel + '/')) ? 'dir' : null;
+  }
+
+  /** The session's files at `rel` or under it. */
+  openUnder(rel: string): string[] { return [...this.docs.keys()].filter(r => r === rel || r.startsWith(rel + '/')); }
+
+  /** `rel` (a file or a folder) is gone from the host's folder, or has moved: guests who have its files open are told. */
+  gone(rel: string, moved: string | null): void {
+    for (const r of this.openUnder(rel)) {
+      const d = this.docs.get(r)!;
+      for (const peer of d.subs) this.link.send({ t: 'gone', to: peer, rel: r, moved: moved === null ? null : moved + r.slice(rel.length) });
+      this.docs.delete(r);
+      d.shared.doc.destroy();
+    }
+  }
+
   private sendTree(peer: string): void {
     const list = this.opts.list;
     for (let i = 0; i < list.length || i === 0; i += TREE_PART) {
@@ -277,6 +299,8 @@ export class HostSession extends Side {
       if (d && d.subs.has(from)) this.opts.save(rel, d.shared.text).catch(() => { /* the host's save shows its own error */ });
     } else if (m.t === 'create' && guest.role === 'edit') {
       this.opts.create(rel, m.dir === true).catch(() => { /* already there, or not allowed: the list stays as it is */ });
+    } else if (m.t === 'move' && guest.role === 'edit' && (m.moved === null || typeof m.moved === 'string')) {
+      this.opts.move(rel, m.moved, guest.user.name).catch(() => { /* the list stays as it is */ });
     }
   }
 
@@ -387,7 +411,8 @@ export class HostSession extends Side {
 interface GuestDoc { shared: SharedText; ready: boolean; resolve: (t: string) => void; reject: (e: Error) => void; timer: NodeJS.Timeout | null }
 
 /** Events: 'status' (GuestStatus, detail?), 'role' (Role), 'tree' (SharedEntry[]), 'participants' (Participant[]),
- *  'remote-edit' ({ rel, edits }), 'cursors' ({ rel, list }). */
+ *  'remote-edit' ({ rel, edits }), 'cursors' ({ rel, list }), 'where' (as on the host),
+ *  'file-gone' ({ rel, why: 'too-big' | 'moved' | 'deleted', moved }): an open file closed by the host. */
 export class GuestSession extends Side {
   private host = '';
   private role: Role | null = null;
@@ -454,6 +479,8 @@ export class GuestSession extends Side {
   save(rel: string): void { if (this.role === 'edit') this.link.send({ t: 'save', rel }); }
   create(rel: string, dir: boolean): void { if (this.role === 'edit') this.link.send({ t: 'create', rel, dir }); }
 
+  move(rel: string, moved: string | null): void { if (this.role === 'edit') this.link.send({ t: 'move', rel, moved }); }
+
   leave(): void { if (!this.done) { this.done = true; this.cleanup(); } }
 
   protected textOf(rel: string): SharedText | undefined { const d = this.docs.get(rel); return d?.ready ? d.shared : undefined; }
@@ -509,7 +536,15 @@ export class GuestSession extends Side {
         const rel = String(m.rel);
         if (!this.docs.has(rel)) return;
         this.close(rel);
-        this.emit('file-gone', rel);
+        this.emit('file-gone', { rel, why: 'too-big', moved: null });
+        return;
+      }
+      case 'gone': {
+        const rel = String(m.rel);
+        if (!this.docs.has(rel)) return;
+        this.fail(rel, 'That file is gone');
+        this.close(rel);
+        this.emit('file-gone', { rel, why: typeof m.moved === 'string' ? 'moved' : 'deleted', moved: typeof m.moved === 'string' ? m.moved : null });
         return;
       }
       case 'participants':
