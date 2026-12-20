@@ -19,7 +19,7 @@ async function lspOpen(b: EditorBuffer): Promise<void> {
   const startup = launching; // tabs coming back with the app: nobody just opened this file, so no install hint
   const r = await api.lsp.open(b.path, b.text).catch(() => ({ available: false }) as LspOpen);
   if (!buffers.has(b.path)) { void api.lsp.close(b.path); return; } // closed while the server started
-  if (r.available) { lspOn.add(b.path); return; }
+  if (r.available) { lspOn.add(b.path); if (b.path === active) outlineSoon(0); return; }
   if (r.install && !startup && !lspHinted.has(r.install)) {
     lspHinted.add(r.install);
     toast(`For autocomplete and go to definition in .${extOf(b.path)} files, install a language server: ${r.install}. It's also in Settings → Help & About → Language servers.`);
@@ -30,6 +30,7 @@ function lspChanged(b: EditorBuffer): void {
   if (!lspOn.has(b.path)) return;
   clearTimeout(lspTimers.get(b.path));
   lspTimers.set(b.path, setTimeout(() => { lspTimers.delete(b.path); void lspSend(b).catch(() => undefined); }, 150));
+  if (b.path === active) outlineSoon();
 }
 // Before asking anything, the server must have what's on screen.
 async function lspFlush(b: EditorBuffer): Promise<void> {
@@ -203,27 +204,94 @@ async function applyFileEdits(fe: LspFileEdits, what: string): Promise<number> {
     const open = buffers.get(path);
     if (open?.kind === 'text' && open.ta) {
       const caret = open.ta.selectionStart;
-      replaceRange(open.ta, 0, open.text.length, applyLspEdits(open.text, list), caret);
+      replaceRange(open.ta, 0, open.text.length, applyPosEdits(open.text, list), caretAfterEdits(open.text, list, caret));
       count += list.length;
       continue;
     }
     try {
       const r = await api.fs.readFile(path);
       if (r.text == null) continue;
-      await api.fs.writeFile(path, applyLspEdits(r.text, list));
+      await api.fs.writeFile(path, applyPosEdits(r.text, list));
       count += list.length;
     } catch (e) { toast(`Couldn't ${what} in ${baseName(path)}: ${errMsg(e)}`); }
   }
   return count;
 }
-// Applies LSP edits (line/column ranges) to a text, last first so earlier offsets stay right.
-function applyLspEdits(text: string, edits: LspEdit[]): string {
-  const starts = lineStartsOf(text);
-  const at = (pos: { line: number; character: number }) => Math.min(text.length, (starts[pos.line] ?? text.length) + pos.character);
-  const sorted = edits.map(e => ({ s: at(e.start), e: at(e.end), t: e.text })).sort((a, c) => c.s - a.s);
-  let out = text;
-  for (const e of sorted) out = out.slice(0, e.s) + e.t + out.slice(e.e);
-  return out;
+/* ----- Format Document ----- */
+let formatOnSave = store.get<boolean>('breeze.formatOnSave', false) === true;
+// `quiet` (formatting on save): a file that can't be formatted, or a server that takes too long, is just saved as it is.
+async function formatDocument(b: EditorBuffer | undefined, quiet = false): Promise<void> {
+  const ta = b?.ta;
+  if (!b || !ta || !lspOn.has(b.path) || locks[b.path]) {
+    if (!quiet) toast(!ta || !b ? 'Open a file first' : locks[b.path] ? 'An agent is working on this file' : `No language server for .${extOf(b.path)} files`);
+    return;
+  }
+  await lspFlush(b);
+  const before = b.text, style = indentStyle(before, INDENT.length);
+  let edits: LspEdit[] | null;
+  try {
+    const asked = api.lsp.format(b.path, style.tabSize, style.insertSpaces);
+    edits = quiet ? await Promise.race([asked, new Promise<null>(res => setTimeout(res, 2000, null))]) : await asked;
+  } catch (e) { if (!quiet) toast(errMsg(e)); return; }
+  if (!edits || b.text !== before || b.ta !== ta) return; // typed on meanwhile: those edits are for older text
+  const out = applyPosEdits(before, edits);
+  if (out === before) { if (!quiet) toast('Already formatted'); return; }
+  const e = textEdit(before, out), top = ta.scrollTop, had = focused();
+  replaceRange(ta, e.start, e.end, e.text, caretAfterEdits(before, edits, ta.selectionStart), caretAfterEdits(before, edits, ta.selectionEnd));
+  ta.scrollTop = top;
+  if (had && had !== ta.input) had.focus(); // saved from the split view
+}
+
+/* ----- Outline (under the Explorer) and Go to Symbol ----- */
+const SYMBOL_KINDS = ['', 'file', 'module', 'namespace', 'package', 'class', 'method', 'property', 'field', 'constructor', 'enum', 'interface', 'function', 'variable', 'constant', 'string', 'number', 'boolean', 'array', 'object', 'key', 'null', 'enum member', 'struct', 'event', 'operator', 'type parameter'];
+let outlineOpen = store.get<boolean>('breeze.outline', false) === true;
+let outlineFor = '', outlineRows: LspSymbol[] = [], outlineTimer: TimeoutId | undefined;
+const outlineEl = $('#outlineBody');
+function outlineSoon(wait = 400): void {
+  clearTimeout(outlineTimer);
+  if (outlineOpen) outlineTimer = setTimeout(() => void renderOutline(), wait);
+}
+async function renderOutline(): Promise<void> {
+  const b = activeBuf();
+  const note = (t: string) => { outlineFor = ''; outlineRows = []; outlineEl.innerHTML = `<p class="side-note">${esc(t)}</p>`; };
+  if (b?.kind !== 'text') { note('Open a code file to see its outline.'); return; }
+  if (!lspOn.has(b.path)) { note(`No outline for ${baseName(b.path)}.`); return; }
+  await lspFlush(b);
+  const list = await api.lsp.symbols(b.path).catch(() => null);
+  if (activeBuf() !== b) return;
+  if (!list?.length) { note(list ? 'Nothing to list in this file yet.' : `No outline for ${baseName(b.path)}.`); return; }
+  outlineFor = b.path;
+  outlineRows = list;
+  // Redrawn only when it reads differently, so typing in a function doesn't rebuild the list.
+  const html = list.slice(0, 2000).map((s, i) => `<button class="outline-row" type="button" data-i="${i}" style="--depth:${Math.min(s.depth, 8)}"><span class="outline-name">${esc(s.name)}</span><span class="outline-kind">${SYMBOL_KINDS[s.kind] ?? ''}</span></button>`).join('');
+  if (outlineEl.dataset.html !== html || !outlineEl.querySelector('.outline-row')) { outlineEl.innerHTML = html; outlineEl.dataset.html = html; }
+}
+outlineEl.addEventListener('click', e => {
+  const s = outlineRows[Number((e.target as HTMLElement).closest<HTMLElement>('[data-i]')?.dataset.i)];
+  if (s) openFile(outlineFor, { line: s.line, col: s.col, len: s.len });
+});
+function showOutline(open: boolean): void {
+  outlineOpen = open;
+  store.set('breeze.outline', open);
+  $('#outline').classList.toggle('open', open);
+  $('#outlineHead').setAttribute('aria-expanded', String(open));
+  outlineSoon(0);
+}
+$('#outlineHead').onclick = () => showOutline(!outlineOpen);
+showOutline(outlineOpen);
+async function goToSymbol(): Promise<void> {
+  const t = lspTarget();
+  if (!t) return;
+  await lspFlush(t.b);
+  let list: LspSymbol[];
+  try { list = await api.lsp.symbols(t.b.path); } catch (e) { toast(errMsg(e)); return; }
+  if (!list.length) { toast('No symbols in this file'); return; }
+  const items: CmdPickItem[] = list.map(s => ({
+    label: s.name, detail: [SYMBOL_KINDS[s.kind], s.parent].filter(Boolean).join(' in '), icon: 'code',
+    run: () => openFile(t.b.path, { line: s.line, col: s.col, len: s.len }),
+  }));
+  if (cmdCenters().some(c => c.checkVisibility())) openCmdCenter('', { placeholder: `Go to a symbol in ${baseName(t.b.path)}`, items });
+  else popupMenu(innerWidth / 2 - 150, 80, items.slice(0, 40).map(i => ({ label: i.label, run: i.run })));
 }
 
 /* ----- Refactor (Ctrl+Shift+R) and Organize Imports (Shift+Alt+O) ----- */
@@ -284,3 +352,5 @@ commands['go.references'] = () => void findReferences();
 commands['go.rename'] = renameSymbol;
 commands['go.refactor'] = () => void refactorMenu();
 commands['go.organizeImports'] = () => void organizeImports();
+commands['go.format'] = () => formatDocument(activeBuf());
+commands['go.symbol'] = () => void goToSymbol();

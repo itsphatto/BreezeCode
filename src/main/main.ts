@@ -1986,6 +1986,8 @@ handle('lsp:codeActions', (_e, rel, sl, sc, el, ec, only) => {
   const kinds = (Array.isArray(only) ? only : []).map(String).filter(k => /^[\w.]+$/.test(k));
   return lsp.codeActions(rel, { start: lspPos(sl, sc), end: lspPos(el, ec) }, kinds);
 });
+handle('lsp:format', (_e, rel, tabSize, spaces) => { resolveIn(rel); return lsp.format(rel, Math.min(8, Math.max(1, Number(tabSize) | 0)), spaces !== false); });
+handle('lsp:symbols', (_e, rel) => { resolveIn(rel); return lsp.symbols(rel); });
 handle('lsp:applyCodeAction', (_e, id) => lsp.applyCodeAction(Number(id) | 0));
 app.on('will-quit', () => lsp.stopAll());
 

@@ -406,3 +406,22 @@ test('moveCaret steps over folded lines', () => {
   assert.equal(go(5, 'ArrowRight'), 14); // from the end of the first line to the closing one
   assert.equal(go(14, 'ArrowLeft'), 5);
 });
+
+test('a language server\'s edits: all against the old text, ties in order, and the caret stays beside its characters', () => {
+  const { applyPosEdits, caretAfterEdits } = vm.runInContext('({ applyPosEdits, caretAfterEdits })', ctx);
+  const at = (l, a, b, text) => ({ start: { line: l, character: a }, end: { line: l, character: b }, text });
+  const text = 'f(a,b)\nxx';
+  const edits = [at(1, 0, 0, '  '), at(0, 4, 4, ' '), at(0, 4, 4, '/*c*/'), at(0, 0, 1, 'long')];
+  assert.equal(applyPosEdits(text, edits), 'long(a, /*c*/b)\n  xx');
+  const out = applyPosEdits(text, edits);
+  for (const off of [2, 5, 6, 8, 9]) assert.equal(out.slice(caretAfterEdits(text, edits, off)), applyPosEdits(text, edits).slice(out.length - (text.length - off) - (off < 4 ? 8 : off < 7 ? 2 : 0)), `caret at ${off}`);
+  assert.equal(applyPosEdits(text, []), text);
+});
+
+test('indentStyle finds tabs, 2 and 4 spaces, and falls back when nothing is indented', () => {
+  const indentStyle = vm.runInContext('indentStyle', ctx);
+  assert.deepEqual(plain(indentStyle('a\n    b\n        c\n    d\n', 2)), { tabSize: 4, insertSpaces: true });
+  assert.deepEqual(plain(indentStyle('a\n  b\n    c\n  d\n', 4)), { tabSize: 2, insertSpaces: true });
+  assert.deepEqual(plain(indentStyle('a\n\tb\n\t\tc\n', 2)), { tabSize: 4, insertSpaces: false });
+  assert.deepEqual(plain(indentStyle('a\nb\n', 2)), { tabSize: 2, insertSpaces: true });
+});

@@ -47,7 +47,11 @@ const commands: Record<string, () => unknown> = {
   'file.openFile': chooseFile,
   'file.openFolder': openFolderCmd,
   'file.openRecent': openRecentPicker,
-  'file.save': () => saveFile(focused() === splitTa.input ? splitPath : active).then(ok => { if (ok) sfx.play('save'); }),
+  'file.save': async () => {
+    const path = focused() === splitTa.input ? splitPath : active;
+    if (formatOnSave && path) await formatDocument(buffers.get(path), true);
+    if (await saveFile(path)) sfx.play('save');
+  },
   'file.saveAll': saveAll,
   'file.closeEditor': () => { if (active) closeTab(active); },
   'file.closeFolder': closeFolderCmd,
@@ -440,6 +444,7 @@ const MENUS: Menu[] = [
       { label: 'Forward', act: 'go.forward', key: 'Alt+Right' },
       { sep: true },
       { label: 'Go to File', act: 'go.file', key: 'Ctrl+P' },
+      { label: 'Go to Symbol', act: 'go.symbol', key: 'Ctrl+Shift+O', enabled: hasFile },
       { label: 'Go to Line', act: 'go.line', key: 'Ctrl+G', enabled: hasFile },
       { label: 'Next Problem', act: 'go.nextProblem', key: 'F8', enabled: hasFile },
       { sep: true },
@@ -449,6 +454,7 @@ const MENUS: Menu[] = [
       { label: 'Rename Symbol', act: 'go.rename', key: 'F2', native: true, enabled: hasFile },
       { label: 'Refactor…', act: 'go.refactor', key: 'Ctrl+Shift+R', enabled: hasFile },
       { label: 'Organize Imports', act: 'go.organizeImports', key: 'Shift+Alt+O', enabled: hasFile },
+      { label: 'Format Document', act: 'go.format', key: 'Shift+Alt+F', enabled: hasFile },
       { sep: true },
       { label: 'Toggle Mark', act: 'mark.toggle', key: 'Ctrl+Alt+K', enabled: hasFile },
       { label: 'Next Mark', act: 'mark.next', key: 'Ctrl+Alt+L' },
@@ -594,7 +600,7 @@ function comboOf(e: KeyboardEvent): string {
 }
 // Commands that only make sense while typing in the code editor.
 const EDITOR_ONLY = new Set(['edit.comment', 'sel.line', 'sel.dup', 'sel.up', 'sel.down', 'sel.addNext', 'sel.allOccurrences', 'sel.cursorAbove',
-  'sel.cursorBelow', 'go.definition', 'go.references', 'go.rename', 'go.refactor', 'go.organizeImports', 'debug.toggleBreakpoint']);
+  'sel.cursorBelow', 'go.definition', 'go.references', 'go.rename', 'go.refactor', 'go.organizeImports', 'go.format', 'debug.toggleBreakpoint']);
 
 // The Keyboard shortcuts pop-up: every menu item that has a key, plus a few gestures, with a search box.
 // It lives here rather than with Settings because `commands` above holds it by name while this file loads.

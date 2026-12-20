@@ -39,6 +39,45 @@ function textEdit(a: string, b: string): TextEdit {
   while (s < most && a[a.length - 1 - s] === b[b.length - 1 - s]) s++;
   return { start: p, end: a.length - s, text: b.slice(p, b.length - s) };
 }
+// A language server's edits (line and column ranges) as offsets of `text`, first to last. Two at one spot keep their order.
+interface PosEdit { start: { line: number; character: number }; end: { line: number; character: number }; text: string }
+function posEdits(text: string, edits: PosEdit[]): TextEdit[] {
+  const starts = lineStartsOf(text);
+  const at = (p: { line: number; character: number }) => Math.min(text.length, (starts[p.line] ?? text.length) + p.character);
+  return edits.map(e => ({ start: at(e.start), end: at(e.end), text: e.text })).sort((a, c) => a.start - c.start);
+}
+// All of those made at once: every offset is the text's before any of them.
+function applyPosEdits(text: string, edits: PosEdit[]): string {
+  let out = '', from = 0;
+  for (const e of posEdits(text, edits)) { out += text.slice(from, e.start) + e.text; from = Math.max(from, e.end); }
+  return out + text.slice(from);
+}
+// Where a caret at `off` ends up after them: beside the same characters.
+function caretAfterEdits(text: string, edits: PosEdit[], off: number): number {
+  let moved = off;
+  for (const e of posEdits(text, edits)) {
+    if (e.start >= off) break;
+    moved += e.text.length - (Math.min(e.end, off) - e.start);
+  }
+  return moved;
+}
+// How a file is indented: tabs, or how many spaces a level is (the step seen most often). An unindented file gets `fallback`.
+function indentStyle(text: string, fallback: number): { tabSize: number; insertSpaces: boolean } {
+  const steps = new Map<number, number>();
+  let tabs = 0, spaces = 0, last = 0;
+  for (const line of text.slice(0, 200_000).split('\n')) {
+    const ws = /^[ \t]*/.exec(line)![0];
+    if (ws.length === line.length) continue;
+    if (ws.startsWith('\t')) { tabs++; continue; }
+    if (ws) spaces++;
+    const step = Math.abs(ws.length - last);
+    if (step >= 2 && step <= 8) steps.set(step, (steps.get(step) ?? 0) + 1);
+    last = ws.length;
+  }
+  if (tabs > spaces) return { tabSize: 4, insertSpaces: false };
+  const [best] = [...steps].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  return { tabSize: best?.[0] ?? fallback, insertSpaces: true };
+}
 const applyEdit = (t: string, e: TextEdit) => t.slice(0, e.start) + e.text + t.slice(e.end);
 
 // The line starts after replacing [start, end) with `text`, from the ones before, without rescanning the file.

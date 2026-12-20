@@ -139,6 +139,8 @@ interface LspOpen { available: boolean; install?: string | null; error?: string;
 interface LspCompletion { label: string; kind: number; detail: string; sort: string; filter: string; insert: string; from: { line: number; character: number } | null; }
 interface LspLocation { path: string | null; file: string; line: number; col: number; len: number; text?: string; }
 interface LspEdit { start: { line: number; character: number }; end: { line: number; character: number }; text: string; }
+// Something a file declares (a class, a function…), and how deep it sits in the others. Lines and columns from 0.
+interface LspSymbol { name: string; kind: number; line: number; col: number; len: number; depth: number; parent: string; }
 // A code action offered by the server; `disabled` says why it can't run here.
 interface LspAction { id: number; title: string; kind: string; disabled: string | null; preferred: boolean; }
 // What a code action changes: edits per file, files to create first, and changes left out (outside the folder).
@@ -370,6 +372,9 @@ interface BreezeApi {
     // The refactorings (or other code actions) of the kinds in `only` for a range; then what one of them changes.
     codeActions(rel: string, sl: number, sc: number, el: number, ec: number, only: string[]): Promise<LspAction[]>;
     applyCodeAction(id: number): Promise<LspFileEdits>;
+    // Both fail with a reason when the file's server can't.
+    format(rel: string, tabSize: number, insertSpaces: boolean): Promise<LspEdit[]>;
+    symbols(rel: string): Promise<LspSymbol[]>;
     // A file's errors and warnings from its server, for the text that had `lines` lines.
     onDiagnostics(cb: (rel: string, diags: Diag[], lines: number) => void): () => void;
   };

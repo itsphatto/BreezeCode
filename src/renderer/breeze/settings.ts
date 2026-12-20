@@ -1030,6 +1030,7 @@ function settingsBody(tab: SettingsTab): string {
       ${settingRow('Performance', powerNote(), segHtml('sPower', [['auto', 'Auto'], ['on', 'Always on'], ['off', 'Off']], powerInfo.mode))}
       <h5>Editor</h5>
       ${settingRow('Auto save', 'Off, a second after you stop typing, or when you switch tabs or windows.', segHtml('sAutoSave', [['off', 'Off'], ['delay', 'After delay'], ['focus', 'On focus change']], autoSave))}
+      ${settingRow('Format on save', `${keyOf('file.save') || 'Save'} tidies the file first, where its language server can. Auto save leaves it as typed.`, switchHtml('sFormatSave', formatOnSave, 'Format on save'))}
       <h5>Layout</h5>
       ${settingRow('Side bar', esc(keyOf('view.toggleSide')), switchHtml('sSide', layout.sideOpen, 'Side bar'))}
       ${settingRow('Agents panel', esc(keyOf('view.toggleAgents')), switchHtml('sAgents', layout.agentsOpen, 'Agents panel'))}
@@ -1539,6 +1540,7 @@ function bindSettings(m: HTMLElement, slide = false): void {
   layoutSwitch('sPreview', 'view.togglePreview');
   layoutSwitch('sResetLayout', 'view.resetLayout');
   // Appearance
+  on('sFormatSave', () => { formatOnSave = !formatOnSave; store.set('breeze.formatOnSave', formatOnSave); refreshSettings(); });
   on('sMinimap', () => { setMinimap(!minimapOn); refreshSettings(); });
   on('sGenerated', () => { toggleGenerated(); refreshSettings(); });
   on('sPathTips', () => { togglePathTips(); refreshSettings(); });

@@ -170,3 +170,27 @@ test('TypeScript server: problems for the open file, cleared once fixed', { skip
     m.stopAll();
   }
 });
+
+test('flatSymbols reads a tree, and nests an older flat list by range', () => {
+  const { flatSymbols } = require('../src/main/lsp');
+  const r = (a, b, c, d) => ({ start: { line: a, character: b }, end: { line: c, character: d } });
+  assert.deepEqual(flatSymbols([{ name: 'K', kind: 5, range: r(0, 0, 3, 1), selectionRange: r(0, 6, 0, 7), children: [{ name: 'm', kind: 6, range: r(1, 2, 2, 3), selectionRange: r(1, 2, 1, 3) }] }]), [
+    { name: 'K', kind: 5, line: 0, col: 6, len: 1, depth: 0, parent: '' }, { name: 'm', kind: 6, line: 1, col: 2, len: 1, depth: 1, parent: 'K' }]);
+  const flat = flatSymbols([{ name: 'm', kind: 6, location: { range: r(1, 2, 2, 3) } }, { name: 'K', kind: 5, location: { range: r(0, 0, 3, 1) } }, { name: 'z', kind: 13, location: { range: r(5, 0, 5, 4) } }]);
+  assert.deepEqual(flat.map(s => [s.name, s.depth, s.parent]), [['K', 0, ''], ['m', 1, 'K'], ['z', 0, '']]);
+  assert.deepEqual(flatSymbols(null), []);
+});
+
+test('TypeScript server: format and symbols', { skip: !fs.existsSync(TSC) && 'TypeScript 7 binary not installed', timeout: 60000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'breeze-lsp-'));
+  const text = 'class K{\nm(x:number){return x}\n}\n';
+  fs.writeFileSync(path.join(dir, 'a.ts'), text);
+  const m = new LspManager({ findServer: async () => ({ cmd: TSC, args: ['--lsp', '--stdio'] }), env: async () => process.env });
+  m.setRoot(dir);
+  try {
+    await m.open('a.ts', text);
+    assert.deepEqual((await m.symbols('a.ts')).map(s => [s.name, s.depth, s.line]), [['K', 0, 0], ['m', 1, 1]]);
+    const edits = await m.format('a.ts', 4, true);
+    assert.ok(edits.some(e => e.start.line === 1 && e.text === '    '), 'indents by the file\'s own width');
+  } finally { m.stopAll(); }
+});

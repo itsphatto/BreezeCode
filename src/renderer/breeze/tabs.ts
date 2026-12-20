@@ -47,6 +47,7 @@ function setActive(path: string | null): void {
   if (changed && path) sfx.play('tab');
   renderTabs(); renderEditor(); renderTree(); saveSession();
   if (changed) collabActiveHook?.();
+  if (changed) outlineSoon(0);
   if (changed) queueDiscord();
   if (changed) renderToolStatus();
   if (changed) fadeInEditor();

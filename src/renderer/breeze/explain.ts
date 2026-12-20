@@ -135,5 +135,6 @@ $('#editor .code').addEventListener('contextmenu', e => {
     { label: 'Rename Symbol', key: 'F2', enabled: lsp, run: renameSymbol },
     { label: 'Refactor…', key: keyOf('go.refactor'), enabled: lsp, run: () => void refactorMenu() },
     { label: 'Organize Imports', key: keyOf('go.organizeImports'), enabled: lsp, run: () => void organizeImports() },
+    { label: 'Format Document', key: keyOf('go.format'), enabled: lsp, run: () => void formatDocument(b) },
   ]);
 });

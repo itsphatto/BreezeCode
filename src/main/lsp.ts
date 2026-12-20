@@ -64,9 +64,10 @@ const SERVERS: Record<string, { bin: string; args: string[]; init?: unknown }[]>
   go: [{ bin: 'gopls', args: [] }],
   clangd: [{ bin: 'clangd', args: [] }],
   csharp: [{ bin: 'csharp-ls', args: [] }],
-  css: [{ bin: 'vscode-css-language-server', args: ['--stdio'] }],
-  html: [{ bin: 'vscode-html-language-server', args: ['--stdio'] }],
-  json: [{ bin: 'vscode-json-language-server', args: ['--stdio'] }],
+  // These three format only when told at the start that they may.
+  css: [{ bin: 'vscode-css-language-server', args: ['--stdio'], init: { provideFormatter: true } }],
+  html: [{ bin: 'vscode-html-language-server', args: ['--stdio'], init: { provideFormatter: true } }],
+  json: [{ bin: 'vscode-json-language-server', args: ['--stdio'], init: { provideFormatter: true } }],
   // Windows installs several of these as .cmd/.bat shims (npm, gem, the elixir-ls zip), which findServer runs through
   // cmd.exe; their arguments are all plain words. R is R.exe, so its -e expression never goes through a shell.
   java: [{ bin: 'jdtls', args: [] }],
@@ -149,7 +150,7 @@ class Client {
   onNotify: (method: string, params: any) => void;
   nextId = 1;
   pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
-  caps: { textDocumentSync?: number | { change?: number }; diagnosticProvider?: unknown; codeActionProvider?: boolean | { resolveProvider?: boolean } } = {};
+  caps: { textDocumentSync?: number | { change?: number }; diagnosticProvider?: unknown; documentFormattingProvider?: unknown; documentSymbolProvider?: unknown; codeActionProvider?: boolean | { resolveProvider?: boolean } } = {};
   // While a code action's command runs, the edits the server asks us to make go here (see answer).
   applyEdit: ((edit: LspWorkspaceEdit) => void) | null = null;
   dead = false;
@@ -185,6 +186,8 @@ class Client {
           hover: { contentFormat: ['plaintext', 'markdown'] },
           definition: { linkSupport: true },
           references: {},
+          formatting: {},
+          documentSymbol: { hierarchicalDocumentSymbolSupport: true },
           rename: { prepareSupport: false },
           codeAction: {
             codeActionLiteralSupport: { codeActionKind: { valueSet: ['refactor', 'refactor.extract', 'refactor.inline', 'refactor.move', 'refactor.rewrite', 'source', 'source.organizeImports'] } },
@@ -418,6 +421,21 @@ class LspManager {
     return ((r ?? []) as LspLocation[]).map(l => this.place(l)).filter(p => p.path)
       .map(p => ({ ...p, text: lineOf(path.join(this.root!, p.path!), p.line) }));
   }
+  // Whether the file's server offers `cap`, so the editor can say no instead of showing a server's error.
+  private async offers(rel: string, cap: 'documentFormattingProvider' | 'documentSymbolProvider'): Promise<boolean> {
+    const doc = this.docs.get(rel);
+    return !!(doc && (await this.client(doc.kind))?.caps[cap]);
+  }
+  async format(rel: string, tabSize: number, insertSpaces: boolean) {
+    if (!await this.offers(rel, 'documentFormattingProvider')) throw new Error(`The language server for ${path.extname(rel)} files can't format them`);
+    const r: LspTextEdit[] | null = await this.ask(rel, 'textDocument/formatting', { options: { tabSize, insertSpaces, trimTrailingWhitespace: true } });
+    return (r ?? []).map(e => ({ start: e.range.start, end: e.range.end, text: e.newText }));
+  }
+  // What a file declares, in file order, each with how deep it sits.
+  async symbols(rel: string): Promise<FileSymbol[]> {
+    if (!await this.offers(rel, 'documentSymbolProvider')) throw new Error(`The language server for ${path.extname(rel)} files can't list symbols`);
+    return flatSymbols(await this.ask(rel, 'textDocument/documentSymbol'));
+  }
   // The edits a rename makes, per file in the folder. Edits outside the folder are left out.
   async rename(rel: string, pos: Position, newName: string) {
     return this.fileEdits([await this.ask(rel, 'textDocument/rename', { newName }, pos)]).edits;
@@ -484,6 +502,32 @@ class LspManager {
   }
 }
 
+// A server answers with a tree (DocumentSymbol) or, the older way, a flat list with each one's whole range
+// (SymbolInformation); in that list a symbol sits inside the one whose range holds it.
+export interface FileSymbol { name: string; kind: number; line: number; col: number; len: number; depth: number; parent: string }
+interface LspSymbol { name?: string; kind?: number; range?: Range; selectionRange?: Range; location?: { range?: Range }; children?: LspSymbol[] }
+function flatSymbols(list: unknown): FileSymbol[] {
+  const out: FileSymbol[] = [];
+  const add = (s: LspSymbol, at: Range, depth: number, parent: string) => {
+    const one = at.start.line === at.end.line && s.selectionRange;
+    out.push({ name: String(s.name).split('\n')[0].slice(0, 200), kind: s.kind ?? 0, line: at.start.line, col: at.start.character, len: one ? at.end.character - at.start.character : 0, depth, parent });
+  };
+  const tree = (l: LspSymbol[], depth: number, parent: string) => {
+    const ready = l.filter(s => s?.name && (s.selectionRange ?? s.range)).sort((a, b) => before((a.selectionRange ?? a.range)!.start, (b.selectionRange ?? b.range)!.start));
+    for (const s of ready) { add(s, (s.selectionRange ?? s.range)!, depth, parent); tree(s.children ?? [], depth + 1, String(s.name)); }
+  };
+  const before = (a: Position, b: Position) => a.line - b.line || a.character - b.character;
+  const all = (Array.isArray(list) ? list : []) as LspSymbol[];
+  if (!all[0]?.location) { tree(all, 0, ''); return out; }
+  const open: { name: string; end: Position }[] = [];
+  for (const s of all.filter(x => x?.name && x.location?.range).sort((a, b) => before(a.location!.range!.start, b.location!.range!.start) || before(b.location!.range!.end, a.location!.range!.end))) {
+    const r = s.location!.range!;
+    while (open.length && before(open[open.length - 1].end, r.end) < 0) open.pop();
+    add(s, r, open.length, open[open.length - 1]?.name ?? '');
+    open.push({ name: String(s.name), end: r.end });
+  }
+  return out;
+}
 // Errors and warnings as the editor draws them: line, column, length on that line, message and severity (1 error,
 // 2 warning). Hints and info (unused names, style notes) are left out.
 export interface Diag { line: number; col: number; len: number; msg: string; sev: number }
@@ -531,4 +575,4 @@ function findOnPath(names: string[], pathValue: unknown, platform: string = proc
   return null;
 }
 
-export { LANGS, SERVERS, INSTALL, lspInstalls, langOf, frame, Reader, Client, LspManager, lspPos, plainSnippet, hoverText, findOnPath, toDiags };
+export { LANGS, SERVERS, INSTALL, lspInstalls, langOf, frame, Reader, Client, LspManager, lspPos, plainSnippet, hoverText, findOnPath, toDiags, flatSymbols };

@@ -2377,6 +2377,92 @@ body.resizing-h iframe {
   width: 100%;
 }
 
+/* The outline folds up from the bottom of the Explorer. */
+.outline {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  max-height: 45%;
+  border-top: 1px solid var(--line);
+}
+
+.outline-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font: 600 11px var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: color .15s ease;
+}
+
+.outline-head:hover {
+  color: var(--text);
+}
+
+.outline-head svg {
+  transition: transform .35s cubic-bezier(.32, .72, 0, 1);
+}
+
+.outline.open .outline-head svg {
+  transform: rotate(90deg);
+}
+
+.outline-body {
+  height: 0;
+  min-height: 0;
+  padding: 0 6px;
+  overflow: auto;
+  visibility: hidden;
+  transition: height .35s cubic-bezier(.32, .72, 0, 1), visibility .35s;
+}
+
+.outline.open .outline-body {
+  height: 240px;
+  visibility: visible;
+}
+
+.outline-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 8px 2px calc(8px + var(--depth) * 12px);
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-2);
+  font: 13px var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+
+.outline-row:hover {
+  background: var(--bg-3);
+  color: var(--text);
+}
+
+.outline-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outline-kind {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
 /* ----- Skills & Plugins view: one shared list of skills (click to read, bin to remove), plugins and MCP servers ----- */
 /* A shared skill shows each agent's mark, overlapped like a stack of avatars. */
 .skill-marks {
