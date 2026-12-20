@@ -573,7 +573,6 @@ const MORPH_MS = 510;
 const MORPH_EASE = 'cubic-bezier(.23, 1, .32, 1)'; // strong ease-out: a word arriving
 const MORPH_MOVE = 'cubic-bezier(.65, 0, .35, 1)'; // ease-in-out: dots moving from one place on screen to another
 const DOT_STYLES = ['jump', 'pulse', 'fade', 'bars', 'orbit', 'glide', 'atom', 'helix', 'flip', 'pop'];
-const stillMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* Text morph, for text that cycles (status words, headings, greetings, placeholders): letters the old and new text
    share (in order, a longest common subsequence) slide from where they stood to where they land; the others blur out

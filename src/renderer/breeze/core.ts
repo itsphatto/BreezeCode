@@ -676,6 +676,16 @@ function toastError(text: string): void {
   $$('.toast.error:not(.out)', root)[3]?.remove();
   sfx.play('ping');
 }
+// Windows' "Animation effects" is off. breeze.css cuts its own animations to 1ms; the ones made here go the same way, so
+// their onfinish still comes, and a loop plays once.
+const stillQuery = matchMedia('(prefers-reduced-motion: reduce)');
+const stillMotion = (): boolean => stillQuery.matches;
+const smoothScroll = (): ScrollBehavior => (stillMotion() ? 'instant' : 'smooth');
+const animateEl = Element.prototype.animate;
+Element.prototype.animate = function (frames, options) {
+  if (!stillMotion()) return animateEl.call(this, frames, options);
+  return animateEl.call(this, frames, { ...(typeof options === 'number' ? {} : options), duration: 1, delay: 0, endDelay: 0, iterations: 1 });
+};
 // Springs for el.animate(), which can't read a CSS variable: the same curves as --spring and --spring-bounce in
 // breeze.css (test/springs.test.js keeps them in step).
 const SPRING = 'linear(0, .024, .084, .169, .268, .372, .476, .575, .665, .746, .816, .875, .923, .962, .991, 1.013, 1.029, 1.039, 1.044, 1.046, 1.045, 1.043, 1.039, 1.035, 1.03, 1.025, 1.021, 1.016, 1.012, 1.009, 1.006, 1.004, 1.002, 1.001, 1, .999, .998, .998, .998, .998, 1)';

@@ -1426,7 +1426,7 @@ function showSettingsPart(m: HTMLElement, i: number): void {
   const main = $('.set-main', m);
   if (!h || !main) return;
   const top = h.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - 16;
-  main.scrollTo({ top, behavior: 'smooth' });
+  main.scrollTo({ top, behavior: smoothScroll() });
 }
 
 // slide: a section picked in the side tab, which slides the whole pane in (switchTab), so its rows don't stagger in too.
@@ -1974,7 +1974,7 @@ function openSettings(gear: HTMLElement, tab?: SettingsTab): void {
       if (h.sel === '.kb-row' && kb) { kb.value = h.title; kb.dispatchEvent(new Event('input')); }
       const el = h.sel === '.kb-row' ? pane.querySelector<HTMLElement>('.kb-row') : $$<HTMLElement>(h.sel, pane)[h.n];
       if (!el) return;
-      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.scrollIntoView({ block: 'center', behavior: smoothScroll() });
       el.classList.remove('set-found');
       void el.offsetWidth; // restart the glow
       el.classList.add('set-found');

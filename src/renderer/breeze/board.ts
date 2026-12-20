@@ -1251,7 +1251,7 @@ function reopenInBox(e: ChatEntry, into?: string, place?: { by: string; side: Dr
     return;
   }
   const open = [...boardBoxes.values()].find(b => b.tab.historyId === e.id);
-  if (open && (!alone || boardBoxes.size === 1)) { open.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); open.surface.prompt.focus(); return; }
+  if (open && (!alone || boardBoxes.size === 1)) { open.el.scrollIntoView({ block: 'nearest', behavior: smoothScroll() }); open.surface.prompt.focus(); return; }
   if ((e.log || e.old) && !e.html && !open) {
     background((e.old ? oldChatHtml(e.id) : logChatHtml(e)).then(html => { if (html) reopenInBox({ ...e, html }, into, place, alone); else toastError('That chat could not be read'); }));
     return;

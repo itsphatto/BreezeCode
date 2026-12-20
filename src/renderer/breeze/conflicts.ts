@@ -523,7 +523,7 @@ async function openConflictPage(pr: GhPull): Promise<void> {
       return failed ? '' : reply;
     };
     repaint();
-    view.querySelector('#cfDuel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    view.querySelector('#cfDuel')?.scrollIntoView({ block: 'nearest', behavior: smoothScroll() });
     const oursReply = await ask(d.ours, prompts.ours);
     if (oursReply === null) return;
     const theirsReply = await ask(d.theirs, prompts.theirs);
@@ -538,7 +538,7 @@ async function openConflictPage(pr: GhPull): Promise<void> {
       else d.merge = { code, was: b, state: 'pending' }; // waits for Accept: the result isn't touched yet
     }
     repaint();
-    if (d.merge && duel === d && alive()) view.querySelector('.cf-card.j')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (d.merge && duel === d && alive()) view.querySelector('.cf-card.j')?.scrollIntoView({ block: 'nearest', behavior: smoothScroll() });
   };
 
   // Puts the judge's merge where the conflict is, now that the user accepted it.

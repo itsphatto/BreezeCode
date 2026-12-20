@@ -320,7 +320,7 @@ function renderTermTabs(): void {
   updateTermTabsTight();
   const activeEl = tabsContainer.querySelector<HTMLElement>('.term-tab.active:not(.leaving)');
   if (many && activeEl && tabsContainer.scrollWidth > tabsContainer.clientWidth) {
-    requestAnimationFrame(() => activeEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }));
+    requestAnimationFrame(() => activeEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smoothScroll() }));
   }
 }
 
