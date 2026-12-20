@@ -8,7 +8,7 @@ import { Room, unframe, type Role, type User } from './room.ts';
 interface Env { SESSION: DurableObjectNamespace }
 interface Attachment { peer: string; role: Role; user: User; admitted: boolean }
 // A socket that hasn't signed in yet (its first message does that).
-interface Pending { pending: true; role: Role; since: number }
+interface Pending { pending: true; role: Role; since: number; checking?: true }
 
 const SESSION_ID = /^[0-9a-f]{32}$/;
 const MAX_PEERS = 8;
@@ -16,6 +16,8 @@ const RATE_PER_SEC = 200;
 const MAX_FRAME = 1 << 20;   // 1 MiB
 const HOST_GRACE_MS = 60_000;
 const SESSION_ENDED = 4000;
+const HELLO_MS = 10_000;     // a socket must send its sign-in within this
+const MAX_PENDING = 16;      // sockets of one session that haven't signed in yet
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -63,13 +65,14 @@ async function verify(provider: string | null, token: string | null): Promise<Us
     if (provider === 'github') {
       const r = await fetch('https://api.github.com/user', {
         headers: { Authorization: `Bearer ${token}`, 'User-Agent': 'breeze-relay', Accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(HELLO_MS),
       });
       if (!r.ok) return null;
       const u = await r.json() as { login: string; name?: string; avatar_url?: string };
       return { provider, login: u.login, name: u.name || u.login, avatar: u.avatar_url || '' };
     }
     if (provider === 'google') {
-      const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(HELLO_MS) });
       if (!r.ok) return null;
       const u = await r.json() as { email?: string; name?: string; picture?: string };
       if (!u.email) return null;
@@ -106,11 +109,13 @@ export class Session implements DurableObject {
   // token never appears in a URL (request logs).
   async fetch(req: Request): Promise<Response> {
     await this.ready;
+    if (this.pending().length >= MAX_PENDING) return new Response('Too many people are joining. Try again in a moment', { status: 503 });
     const role: Role = new URL(req.url).searchParams.get('role') === 'host' ? 'host' : 'guest';
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.state.acceptWebSocket(server);
     server.serializeAttachment({ pending: true, role, since: Date.now() } satisfies Pending);
+    await this.schedule();
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -120,7 +125,13 @@ export class Session implements DurableObject {
     if (!a) return;
     const size = typeof data === 'string' ? data.length : data.byteLength;
     if (size > MAX_FRAME) { ws.close(1009, 'message too big'); return; }
-    if ('pending' in a) { await this.hello(ws, a, data); return; }
+    if ('pending' in a) {
+      // One sign-in per socket: a second one while the first is being checked would join the room twice.
+      if (a.checking) { ws.close(4001, 'sign-in failed'); return; }
+      ws.serializeAttachment({ ...a, checking: true } satisfies Pending);
+      await this.hello(ws, a, data);
+      return;
+    }
     if (!this.room.allow(a.peer)) { ws.close(1008, 'too many messages'); return; }
     if (typeof data === 'string') {
       let msg: unknown;
@@ -140,11 +151,34 @@ export class Session implements DurableObject {
   async webSocketClose(ws: WebSocket): Promise<void> { await this.gone(ws); }
   async webSocketError(ws: WebSocket): Promise<void> { await this.gone(ws); }
 
-  // The host may come back within the grace period; after it, everyone still here is told the session ended.
+  // One alarm does two jobs: it drops sockets that never signed in, and ends the session when the host doesn't come
+  // back within the grace period (everyone still here is told).
   async alarm(): Promise<void> {
-    if (this.room.hasHost) return;
-    for (const ws of this.sockets.values()) ws.close(SESSION_ENDED, 'session ended');
-    await this.state.storage.deleteAll();
+    await this.ready;
+    const now = Date.now();
+    for (const p of this.pending()) if (now >= p.since + HELLO_MS) p.ws.close(4001, 'sign-in timed out');
+    const gone = await this.state.storage.get<number>('hostGone');
+    if (!this.room.hasHost && gone !== undefined && now >= gone + HOST_GRACE_MS) {
+      for (const ws of this.sockets.values()) ws.close(SESSION_ENDED, 'session ended');
+      await this.state.storage.deleteAll();
+    }
+    await this.schedule();
+  }
+
+  /** The open sockets that haven't signed in yet. */
+  private pending(): { ws: WebSocket; since: number }[] {
+    return this.state.getWebSockets().flatMap(ws => {
+      const a = ws.deserializeAttachment() as Attachment | Pending | null;
+      return a && 'pending' in a && ws.readyState === 1 ? [{ ws, since: a.since }] : [];
+    });
+  }
+
+  /** Sets the alarm for whichever comes first, or clears it. */
+  private async schedule(): Promise<void> {
+    const gone = await this.state.storage.get<number>('hostGone');
+    const at = this.pending().map(p => p.since + HELLO_MS);
+    if (gone !== undefined && !this.room.hasHost) at.push(gone + HOST_GRACE_MS);
+    if (at.length) await this.state.storage.setAlarm(Math.min(...at)); else await this.state.storage.deleteAlarm();
   }
 
   private async hello(ws: WebSocket, p: Pending, data: string | ArrayBuffer): Promise<void> {
@@ -152,6 +186,7 @@ export class Session implements DurableObject {
     try { if (typeof data === 'string') m = JSON.parse(data); } catch { /* not JSON */ }
     if (m.t !== 'hello') { ws.close(4001, 'sign-in failed'); return; }
     const user = await verify(typeof m.provider === 'string' ? m.provider : null, typeof m.token === 'string' ? m.token : null);
+    if (ws.readyState !== 1) return; // it left (or timed out) while its sign-in was checked: nobody joins
     if (!user) { ws.close(4001, 'sign-in failed'); return; }
     const peer = randomPeer();
     const res = this.room.join(peer, p.role, user);
@@ -164,9 +199,10 @@ export class Session implements DurableObject {
       // Guests who knocked while the host was away aren't forgotten.
       for (const w of this.room.waiting()) ws.send(JSON.stringify({ t: 'peer-joined', peer: w.peer, user: w.user }));
       await this.state.storage.put('hostKey', this.room.hostKey);
-      await this.state.storage.deleteAlarm();
+      await this.state.storage.delete('hostGone');
     }
     this.deliver(res.out);
+    await this.schedule();
   }
 
   private markAdmitted(peer: string): void {
@@ -180,7 +216,9 @@ export class Session implements DurableObject {
     if (!a || !('peer' in a) || this.sockets.get(a.peer) !== ws) return;
     this.sockets.delete(a.peer);
     this.deliver(this.room.leave(a.peer));
-    if (a.role === 'host') await this.state.storage.setAlarm(Date.now() + HOST_GRACE_MS);
+    if (a.role !== 'host' || this.room.hasHost) return;
+    await this.state.storage.put('hostGone', Date.now());
+    await this.schedule();
   }
 
   private deliver(out: { to: string; data: string | Uint8Array }[]): void {
