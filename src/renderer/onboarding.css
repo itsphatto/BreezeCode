@@ -286,11 +286,6 @@
   box-shadow: 0 0 0 2px rgba(31, 77, 255, .5);
 }
 
-.ob-setup[data-step="2"] .ob-acct {
-  justify-content: center;
-  text-align: start;
-}
-
 .ob-setup[data-step="2"] :is(.ob-choices .ob-btn, .ob-start) {
   border-radius: 999px;
 }
@@ -780,6 +775,11 @@
   align-items: center;
   gap: 13px;
   min-height: 53px;
+  text-align: start;
+  padding: 13px 20px;
+  border: 1px solid rgb(0 0 0 / .1);
+  border-radius: 20px;
+  background: rgb(255 255 255 / .75);
 }
 
 .ob-acct .avatar {
