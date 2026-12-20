@@ -326,3 +326,22 @@ test('an editing guest keeps editing while the host is away', async () => {
   g.localEdit('a.ts', [{ start: 0, end: 0, text: 'x' }]);
   assert.equal(g.docText('a.ts'), 'xhello world');
 });
+
+test('someone who gives up before an answer is no longer asked about', async () => {
+  const s = setup();
+  const gone = [];
+  s.host.on('join-gone', p => gone.push(p));
+  const g = s.guest('g');
+  await settle();
+  const { peer } = s.requests[0];
+  g.leave();
+  await settle();
+  assert.deepEqual(gone, [peer]);
+  s.guest('h2'); s.guest('h2'); // the same account on a newer connection: only the newest is asked about
+  await settle();
+  assert.equal(gone.length, 2);
+  const g3 = await joined(s, 'g3');
+  g3.leave();
+  await settle();
+  assert.equal(gone.length, 2); // already let in: nothing was being asked
+});

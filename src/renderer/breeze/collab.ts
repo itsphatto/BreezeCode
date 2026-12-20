@@ -185,6 +185,8 @@ function collabAsk(peer: string, user: CollabUser): void {
   sfx.play('approve');
 }
 
+const collabAskCards = () => [...document.querySelectorAll<HTMLElement>('#collabAsks .collab-ask')];
+
 /* ----- Guest ----- */
 async function collabJoin(link?: string): Promise<void> {
   if (collab.mode) { collabQuick(); return; }
@@ -420,10 +422,11 @@ function collabPanel(): void {
 function collabEvent(ev: CollabEvent): void {
   switch (ev.type) {
     case 'join-request': collabAsk(ev.peer, ev.user); return;
+    case 'join-gone': collabAskCards().find(c => c.dataset.peer === ev.peer)?.remove(); return;
     case 'participants':
       collab.people = ev.list;
       // Someone who left or was let in elsewhere no longer needs an answer.
-      document.querySelectorAll<HTMLElement>('#collabAsks .collab-ask').forEach(c => { if (ev.list.some(p => p.peer === c.dataset.peer)) c.remove(); });
+      collabAskCards().forEach(c => { if (ev.list.some(p => p.peer === c.dataset.peer)) c.remove(); });
       collabStatus();
       return;
     case 'role':

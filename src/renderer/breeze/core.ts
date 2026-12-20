@@ -222,6 +222,7 @@ interface CollabEntry { path: string; size: number; openable: boolean; dir?: tru
 type CollabStatus = 'waiting' | 'joined' | 'denied' | 'kicked' | 'host-gone' | 'host-back' | 'ended' | 'failed';
 type CollabEvent =
   | { type: 'join-request'; peer: string; user: CollabUser }
+  | { type: 'join-gone'; peer: string }
   | { type: 'participants'; list: CollabParticipant[] }
   | { type: 'status'; status: CollabStatus; detail?: string }
   | { type: 'role'; role: CollabRole }

@@ -246,6 +246,7 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
     hostRoot = root;
     lastTree = treeKey(list);
     h.on('join-request', r => emit({ type: 'join-request', ...r }));
+    h.on('join-gone', peer => emit({ type: 'join-gone', peer }));
     h.on('participants', l => emit({ type: 'participants', list: l }));
     h.on('remote-edit', remoteEdit);
     h.on('cursors', r => emit({ type: 'cursors', ...r }));

@@ -115,7 +115,7 @@ export interface HostOptions {
   create: (rel: string, dir: boolean) => Promise<void>;
 }
 
-/** Events: 'ready' (peer id), 'join-request' ({ peer, user }), 'participants' (Participant[]),
+/** Events: 'ready' (peer id), 'join-request' ({ peer, user }), 'join-gone' (peer: gave up before an answer), 'participants' (Participant[]),
  *  'remote-edit' ({ rel, edits }), 'cursors' ({ rel, list }), 'closed' ({ code, reason }). */
 export class HostSession extends Side {
   private readonly opts: HostOptions;
@@ -228,6 +228,8 @@ export class HostSession extends Side {
       case 'peer-joined': {
         if (typeof m.peer !== 'string' || !m.user || typeof m.user !== 'object') return;
         const peer = m.peer, user = m.user as User;
+        // The same account knocking again on a new connection: the relay dropped the old one without a word.
+        for (const [old, u] of this.pending) if (old !== peer && userKey(u) === userKey(user)) this.giveUp(old);
         this.pending.set(peer, user);
         if (this.asked.has(peer)) return;
         if (this.kicked.has(userKey(user))) { this.approve(peer, null); return; }
@@ -238,7 +240,7 @@ export class HostSession extends Side {
         return;
       }
       case 'peer-left':
-        if (typeof m.peer === 'string') { this.pending.delete(m.peer); this.asked.delete(m.peer); this.dropGuest(m.peer); }
+        if (typeof m.peer === 'string') { this.giveUp(m.peer); this.dropGuest(m.peer); }
         return;
     }
     const guest = this.guests.get(from);
@@ -329,6 +331,11 @@ export class HostSession extends Side {
     this.tooBig.add(rel);
     for (const peer of d.subs) this.link.send({ t: 'too-big', to: peer, rel });
     d.subs.clear();
+  }
+
+  private giveUp(peer: string): void {
+    this.pending.delete(peer);
+    if (this.asked.delete(peer)) this.emit('join-gone', peer);
   }
 
   private dropGuest(peer: string): void {
