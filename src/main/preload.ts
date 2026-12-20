@@ -60,6 +60,8 @@ contextBridge.exposeInMainWorld('breeze', {
     codeActions: (rel: unknown, sl: unknown, sc: unknown, el: unknown, ec: unknown, only: unknown) => invoke('lsp:codeActions', rel, sl, sc, el, ec, only),
     format: (rel: unknown, tabSize: unknown, spaces: unknown) => invoke('lsp:format', rel, tabSize, spaces),
     symbols: (rel: unknown) => invoke('lsp:symbols', rel),
+    signature: (rel: unknown, line: unknown, ch: unknown) => invoke('lsp:signature', rel, line, ch),
+    typeHints: (rel: unknown) => invoke('lsp:typeHints', rel),
     applyCodeAction: (id: unknown) => invoke('lsp:applyCodeAction', id),
     onDiagnostics: (cb: Listener) => listen('lsp:diagnostics', cb),
   },

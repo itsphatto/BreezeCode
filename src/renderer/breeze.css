@@ -3914,7 +3914,7 @@ body.preview-full #winControls {
 }
 
 /* While the suggestion list is open, the line being typed shows its completion, not its (half-typed) error. */
-#editor.suggesting .ln.cur-line .diag-msg {
+#editor.suggesting .ln.cur-line :is(.diag-msg, .type-hint) {
   visibility: hidden;
 }
 
@@ -11717,6 +11717,36 @@ h2 .gt-w {
   white-space: pre-wrap;
   pointer-events: none;
   animation: lspHoverIn .27s var(--spring);
+}
+
+/* The call being typed, with its current parameter picked out (lsp.ts). */
+.sig-help b {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sig-help small {
+  margin-left: 8px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.sig-help p {
+  margin: 6px 0 0;
+  font-family: var(--font-ui);
+  color: var(--text-3);
+}
+
+/* Inline types, after the code like a problem's message. */
+.type-hint {
+  margin-left: 24px;
+  color: var(--text-3);
+  font-style: normal;
+  opacity: .8;
+  pointer-events: none;
+  user-select: none;
 }
 
 /* Explain with Agents: the card at a right-click on selected code (explain.ts). */

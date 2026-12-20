@@ -1050,7 +1050,8 @@ function settingsBody(tab: SettingsTab): string {
       ${settingRow('Interface font', 'Menus, panels, chat and settings.', fontSelectHtml('sUiFont', UI_FONTS, uiFont, 'Interface font'))}
       ${settingRow('Font size', 'Code in the editor and the debugger.', `<div class="set-volume set-font-size"><input type="range" id="sCodeSize" min="${CODE_SIZE_MIN}" max="${CODE_SIZE_MAX}" step="1" value="${codeSize}" aria-label="Code font size"><span class="set-volume-val" id="sCodeSizeVal">${codeSize}px</span></div>`)}
       <h5>Editor</h5>
-      ${settingRow('Minimap', 'A zoomed-out view of the file beside the scrollbar. Click or drag it to scroll.', switchHtml('sMinimap', minimapOn, 'Minimap'))}`;
+      ${settingRow('Minimap', 'A zoomed-out view of the file beside the scrollbar. Click or drag it to scroll.', switchHtml('sMinimap', minimapOn, 'Minimap'))}
+      ${settingRow('Inline types', 'Types your code leaves out, shown at the end of their line where the language server knows them.', switchHtml('sTypeHints', typeHintsOn, 'Inline types'))}`;
     case 'controls': return `<h4>Controls</h4>
       <h5>Keybinds</h5>
       <p class="set-sub">Click a shortcut, then press the new keys. Backspace removes it, Escape cancels.</p>
@@ -1541,6 +1542,7 @@ function bindSettings(m: HTMLElement, slide = false): void {
   layoutSwitch('sResetLayout', 'view.resetLayout');
   // Appearance
   on('sFormatSave', () => { formatOnSave = !formatOnSave; store.set('breeze.formatOnSave', formatOnSave); refreshSettings(); });
+  on('sTypeHints', () => { setTypeHints(!typeHintsOn); refreshSettings(); });
   on('sMinimap', () => { setMinimap(!minimapOn); refreshSettings(); });
   on('sGenerated', () => { toggleGenerated(); refreshSettings(); });
   on('sPathTips', () => { togglePathTips(); refreshSettings(); });

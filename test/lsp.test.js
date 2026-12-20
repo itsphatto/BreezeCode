@@ -194,3 +194,31 @@ test('TypeScript server: format and symbols', { skip: !fs.existsSync(TSC) && 'Ty
     assert.ok(edits.some(e => e.start.line === 1 && e.text === '    '), 'indents by the file\'s own width');
   } finally { m.stopAll(); }
 });
+
+test('toSignature marks the parameter being typed, named by place or by text', () => {
+  const { toSignature } = require('../src/main/lsp');
+  const mark = r => { const s = toSignature(r); return s && [s.label.slice(s.start, s.end), s.more]; };
+  const label = 'f(a: a1, a: b2): x';
+  assert.deepEqual(mark({ signatures: [{ label, parameters: [{ label: 'a: a1' }, { label: 'a: b2' }] }, { label: 'f()' }], activeParameter: 1 }), ['a: b2', 1]);
+  assert.deepEqual(mark({ signatures: [{ label, parameters: [{ label: [2, 7] }] }] }), ['a: a1', 0]);
+  assert.deepEqual(mark({ signatures: [{ label: 'f()', parameters: [] }] }), ['', 0]);
+  assert.deepEqual(mark({ signatures: [{ label, parameters: [{ label: 'a: a1' }] }], activeParameter: 5 }), ['', 0]);
+  assert.equal(toSignature(null), null);
+  assert.equal(toSignature({ signatures: [] }), null);
+});
+
+test('TypeScript server: parameter hints and inline types', { skip: !fs.existsSync(TSC) && 'TypeScript 7 binary not installed', timeout: 60000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'breeze-lsp-'));
+  const text = 'function add(a: number, b: string) { return a + b; }\nconst total = add(1, "z");\nconst said: number = 1;\nadd(1, ';
+  fs.writeFileSync(path.join(dir, 'a.ts'), text);
+  const hints = { inlayHints: { variableTypes: { enabled: true }, parameterTypes: { enabled: true }, functionLikeReturnTypes: { enabled: true } } };
+  const m = new LspManager({ findServer: async () => ({ cmd: TSC, args: ['--lsp', '--stdio'], settings: { 'js/ts': hints, typescript: hints } }), env: async () => process.env });
+  m.setRoot(dir);
+  try {
+    await m.open('a.ts', text);
+    const s = await m.signature('a.ts', { line: 3, character: 7 });
+    assert.equal(s.label.slice(s.start, s.end), 'b: string');
+    assert.equal(await m.signature('a.ts', { line: 2, character: 3 }), null);
+    assert.deepEqual(await m.typeHints('a.ts'), [{ line: 0, text: 'returns string' }, { line: 1, text: 'total: string' }]);
+  } finally { m.stopAll(); }
+});

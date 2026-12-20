@@ -18,6 +18,7 @@ interface EditorBuffer {
   lintTimer?: TimeoutId;
   lint?: { diags: Diag[]; lines: number };    // the editor's own check, and the language server's (see setDiags)
   lspDiags?: { diags: Diag[]; lines: number };
+  typeHints?: { at: Map<number, string>; lines: number }; // inline types by line, for the text that had `lines` lines (lsp.ts)
   undo: Snapshot[];      // the editor keeps its own history (see "Undo & redo")
   redo: Snapshot[];
   lastEdit: { kind: string; at: number } | null;

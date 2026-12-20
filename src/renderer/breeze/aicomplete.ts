@@ -112,7 +112,7 @@ function aiInlineLineHtml(ta: CodeSurface, pos: number, end: number, ghost: stri
   if (!row) return null;
   const v = ta.value, ls = lineStart(v, pos), le = v.indexOf('\n', pos);
   const copy = row.cloneNode(true) as HTMLElement;
-  copy.querySelectorAll('.diag-msg, .fold-chip').forEach(e => e.remove());
+  copy.querySelectorAll('.diag-msg, .type-hint, .fold-chip').forEach(e => e.remove());
   if (copy.textContent !== v.slice(ls, le < 0 ? undefined : le)) return null;
   let left = pos - ls;
   const walk = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);

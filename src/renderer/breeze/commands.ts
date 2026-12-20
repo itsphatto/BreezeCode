@@ -431,6 +431,7 @@ const MENUS: Menu[] = [
       { label: 'Notebook View', act: 'nb.toggleView', checked: () => nbShown(activeBuf()), enabled: () => isNotebook(activeBuf()) },
       { label: 'Document View', act: 'df.toggleView', checked: () => dfShown(activeBuf()), enabled: () => isDocFile(activeBuf()) },
       { label: 'Minimap', act: 'view.toggleMinimap', checked: () => minimapOn },
+      { label: 'Inline Types', act: 'view.toggleTypes', checked: () => typeHintsOn },
       { label: 'Split Editor Right', act: 'view.splitEditor', key: 'Ctrl+\\', checked: () => !!splitPath },
       { label: 'Reset Layout', act: 'view.resetLayout' },
       { sep: true },
@@ -449,6 +450,7 @@ const MENUS: Menu[] = [
       { label: 'Next Problem', act: 'go.nextProblem', key: 'F8', enabled: hasFile },
       { sep: true },
       { label: 'Go to Definition', act: 'go.definition', key: 'F12', enabled: hasFile },
+      { label: 'Parameter Hints', act: 'go.signature', key: 'Ctrl+Shift+Space', enabled: hasFile },
       { label: 'Find References', act: 'go.references', key: 'Shift+F12', enabled: hasFile },
       // F2 renames the file in the explorer and the symbol in the editor (editorKeys).
       { label: 'Rename Symbol', act: 'go.rename', key: 'F2', native: true, enabled: hasFile },
@@ -600,7 +602,7 @@ function comboOf(e: KeyboardEvent): string {
 }
 // Commands that only make sense while typing in the code editor.
 const EDITOR_ONLY = new Set(['edit.comment', 'sel.line', 'sel.dup', 'sel.up', 'sel.down', 'sel.addNext', 'sel.allOccurrences', 'sel.cursorAbove',
-  'sel.cursorBelow', 'go.definition', 'go.references', 'go.rename', 'go.refactor', 'go.organizeImports', 'go.format', 'debug.toggleBreakpoint']);
+  'sel.cursorBelow', 'go.definition', 'go.references', 'go.rename', 'go.refactor', 'go.organizeImports', 'go.format', 'go.signature', 'debug.toggleBreakpoint']);
 
 // The Keyboard shortcuts pop-up: every menu item that has a key, plus a few gestures, with a search box.
 // It lives here rather than with Settings because `commands` above holds it by name while this file loads.

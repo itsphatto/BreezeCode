@@ -1931,7 +1931,11 @@ async function lspEnv() {
   return toolEnv(process.env, [...tools.binDirs, ...agentDirs()], process.platform, pathValue);
 }
 // Renaming an imported name renames it everywhere, rather than adding "as newName" to the import.
-const TS_PREFS = { preferences: { useAliasesForRenames: false } };
+// The hints are only worked out when the editor asks for them (typeHints).
+const TS_PREFS = {
+  preferences: { useAliasesForRenames: false },
+  inlayHints: { variableTypes: { enabled: true }, parameterTypes: { enabled: true }, functionLikeReturnTypes: { enabled: true } },
+};
 const TS_SETTINGS = { 'js/ts': TS_PREFS, typescript: TS_PREFS, javascript: TS_PREFS };
 // Pyright on its own checks types at "standard" and imports from whatever python is on the PATH. VS Code (Pylance)
 // starts with type checking off and imports from the project's virtual environment, so do the same: a folder with
@@ -1987,6 +1991,8 @@ handle('lsp:codeActions', (_e, rel, sl, sc, el, ec, only) => {
   return lsp.codeActions(rel, { start: lspPos(sl, sc), end: lspPos(el, ec) }, kinds);
 });
 handle('lsp:format', (_e, rel, tabSize, spaces) => { resolveIn(rel); return lsp.format(rel, Math.min(8, Math.max(1, Number(tabSize) | 0)), spaces !== false); });
+handle('lsp:signature', (_e, rel, line, ch) => { resolveIn(rel); return lsp.signature(rel, lspPos(line, ch)); });
+handle('lsp:typeHints', (_e, rel) => { resolveIn(rel); return lsp.typeHints(rel); });
 handle('lsp:symbols', (_e, rel) => { resolveIn(rel); return lsp.symbols(rel); });
 handle('lsp:applyCodeAction', (_e, id) => lsp.applyCodeAction(Number(id) | 0));
 app.on('will-quit', () => lsp.stopAll());

@@ -113,7 +113,7 @@ function lineMeasurer(lines: HTMLElement, first: () => number, text: () => strin
     const out: Text[] = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     let drawn = '';
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-      if (n.parentElement?.closest('.diag-msg')) continue;
+      if (n.parentElement?.closest('.diag-msg, .type-hint')) continue;
       out.push(n as Text); drawn += (n as Text).data;
     }
     return drawn === want ? out : null;
@@ -540,9 +540,9 @@ function guideBoxes(b: EditorBuffer, caret: number, cw: number, first = winFirst
   });
 }
 let tagKey = '';
-function lineHtml(h: string, i: number, add: Set<number> | undefined, d: Diag | undefined, del?: Set<number>, shut = false): string {
+function lineHtml(h: string, i: number, add: Set<number> | undefined, d: Diag | undefined, del?: Set<number>, shut = false, types?: string): string {
   const cls = ['ln', add?.has(i) ? 'added' : '', del?.has(i) ? 'removed' : '', d ? (d.sev === 2 ? 'warn' : 'err') : '', i === curLine ? 'cur-line' : ''].filter(Boolean).join(' ');
-  const msg = d ? `<span class="diag-msg">${esc(d.msg)}</span>` : '';
+  const msg = d ? `<span class="diag-msg">${esc(d.msg)}</span>` : types ? `<span class="type-hint">${esc(types)}</span>` : '';
   const chip = shut ? `<span class="fold-chip" data-unfold="${i}" title="Unfold"></span>` : '';
   return `<div class="${cls}">${h}${chip}${msg}</div>`;
 }
@@ -816,6 +816,7 @@ function renderCode(): void {
   curLine = lineOfOffset(doc.lines, b.ta.selectionStart);
   const cw = measureChar();
   const errAt = visibleDiags(b, count);
+  const types = b.typeHints?.lines === count ? b.typeHints.at : undefined; // a new or removed line: until they're asked for again
   const add = added[b.path], del = removed[b.path];
   const marks = changeMarks(b), marked = lineMarks.get(b.path);
   const [vf, vl] = visibleLines(b.ta, shown);
@@ -827,7 +828,7 @@ function renderCode(): void {
     const i = folds.line(row);
     const lt = doc.text.slice(doc.lines[i], lineEnd(doc.text, doc.lines[i]));
     const shut = isFolded(b, i);
-    rows.push(lineHtml(withSwatches(lineHtmlOf(doc, i, shownOf(b, i)), lt), i, add, errAt.get(i), del, shut));
+    rows.push(lineHtml(withSwatches(lineHtmlOf(doc, i, shownOf(b, i)), lt), i, add, errAt.get(i), del, shut, types?.get(i)));
     nums.push(gutterHtml(b.path, i, errAt.get(i), marks?.get(i), !!marked?.has(i), shut ? 'shut' : can.has(i) ? 'open' : undefined));
   }
   patchRows(hlLines, rows);

@@ -150,7 +150,7 @@ class Client {
   onNotify: (method: string, params: any) => void;
   nextId = 1;
   pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
-  caps: { textDocumentSync?: number | { change?: number }; diagnosticProvider?: unknown; documentFormattingProvider?: unknown; documentSymbolProvider?: unknown; codeActionProvider?: boolean | { resolveProvider?: boolean } } = {};
+  caps: { textDocumentSync?: number | { change?: number }; diagnosticProvider?: unknown; documentFormattingProvider?: unknown; documentSymbolProvider?: unknown; signatureHelpProvider?: unknown; inlayHintProvider?: unknown; codeActionProvider?: boolean | { resolveProvider?: boolean } } = {};
   // While a code action's command runs, the edits the server asks us to make go here (see answer).
   applyEdit: ((edit: LspWorkspaceEdit) => void) | null = null;
   dead = false;
@@ -187,6 +187,8 @@ class Client {
           definition: { linkSupport: true },
           references: {},
           formatting: {},
+          signatureHelp: { contextSupport: false, signatureInformation: { documentationFormat: ['plaintext', 'markdown'], parameterInformation: { labelOffsetSupport: true }, activeParameterSupport: true } },
+          inlayHint: {},
           documentSymbol: { hierarchicalDocumentSymbolSupport: true },
           rename: { prepareSupport: false },
           codeAction: {
@@ -422,7 +424,7 @@ class LspManager {
       .map(p => ({ ...p, text: lineOf(path.join(this.root!, p.path!), p.line) }));
   }
   // Whether the file's server offers `cap`, so the editor can say no instead of showing a server's error.
-  private async offers(rel: string, cap: 'documentFormattingProvider' | 'documentSymbolProvider'): Promise<boolean> {
+  private async offers(rel: string, cap: 'documentFormattingProvider' | 'documentSymbolProvider' | 'signatureHelpProvider' | 'inlayHintProvider'): Promise<boolean> {
     const doc = this.docs.get(rel);
     return !!(doc && (await this.client(doc.kind))?.caps[cap]);
   }
@@ -430,6 +432,18 @@ class LspManager {
     if (!await this.offers(rel, 'documentFormattingProvider')) throw new Error(`The language server for ${path.extname(rel)} files can't format them`);
     const r: LspTextEdit[] | null = await this.ask(rel, 'textDocument/formatting', { options: { tabSize, insertSpaces, trimTrailingWhitespace: true } });
     return (r ?? []).map(e => ({ start: e.range.start, end: e.range.end, text: e.newText }));
+  }
+  // The call the caret is in: its signature, and which part of it is the parameter being typed. Null outside a call.
+  async signature(rel: string, pos: Position): Promise<Signature | null> {
+    if (!await this.offers(rel, 'signatureHelpProvider')) return null;
+    return toSignature(await this.ask(rel, 'textDocument/signatureHelp', {}, pos));
+  }
+  // The types the server works out for names and functions that don't state one, per line of the file.
+  async typeHints(rel: string): Promise<{ line: number; text: string }[]> {
+    const doc = this.docs.get(rel);
+    if (!doc || !await this.offers(rel, 'inlayHintProvider')) return [];
+    const text = doc.text, range = { start: { line: 0, character: 0 }, end: lspPos(text, text.length) };
+    return toTypeHints(await this.ask(rel, 'textDocument/inlayHint', { range }), text);
   }
   // What a file declares, in file order, each with how deep it sits.
   async symbols(rel: string): Promise<FileSymbol[]> {
@@ -502,6 +516,40 @@ class LspManager {
   }
 }
 
+// `start` and `end`: the parameter being typed, inside `label` (equal when there is none). `more`: other overloads.
+export interface Signature { label: string; start: number; end: number; doc: string; more: number }
+function toSignature(r: any): Signature | null {
+  const list: any[] = Array.isArray(r?.signatures) ? r.signatures : [];
+  const sig = list[r?.activeSignature ?? 0] ?? list[0];
+  if (!sig?.label) return null;
+  const label = String(sig.label), params: any[] = sig.parameters ?? [];
+  const at = sig.activeParameter ?? r.activeParameter ?? 0;
+  // A parameter names its place in the label, or only its text, found after the ones before it.
+  let from = label.indexOf('(') + 1, start = 0, end = 0;
+  for (let i = 0; i <= at && i < params.length; i++) {
+    const p = params[i]?.label;
+    if (Array.isArray(p)) [start, end] = p;
+    else { const found = label.indexOf(String(p), from); start = found < 0 ? 0 : found; end = found < 0 ? 0 : found + String(p).length; }
+    from = Math.max(from, end);
+  }
+  if (at >= params.length) start = end = 0;
+  return { label, start, end, doc: (hoverText(params[at]?.documentation) ?? hoverText(sig.documentation) ?? '').slice(0, 600), more: list.length - 1 };
+}
+// The editor can't push code aside, so a line's types read together at its end: "total: number", "returns string".
+function toTypeHints(list: unknown, text: string): { line: number; text: string }[] {
+  const lines = text.split('\n'), out = new Map<number, string[]>();
+  const hints = ((Array.isArray(list) ? list : []) as { position?: Position; label?: string | { value?: string }[]; kind?: number }[]).filter(h => h?.position && h.kind === 1);
+  hints.sort((a, b) => a.position!.line - b.position!.line || a.position!.character - b.position!.character);
+  for (const h of hints) {
+    const type = (typeof h.label === 'string' ? h.label : (h.label ?? []).map(p => p.value ?? '').join('')).replace(/^\s*(?::|->)\s*/, '').replace(/\s+/g, ' ').trim();
+    const before = (lines[h.position!.line] ?? '').slice(0, h.position!.character).trimEnd();
+    const name = /[\p{L}\p{N}_$]+$/u.exec(before)?.[0];
+    if (!type || (!name && !before.endsWith(')'))) continue;
+    const said = name ? `${name}: ${type}` : `returns ${type}`;
+    out.set(h.position!.line, [...(out.get(h.position!.line) ?? []), said.length > 80 ? `${said.slice(0, 79)}…` : said]);
+  }
+  return [...out].map(([line, all]) => ({ line, text: all.join('   ') }));
+}
 // A server answers with a tree (DocumentSymbol) or, the older way, a flat list with each one's whole range
 // (SymbolInformation); in that list a symbol sits inside the one whose range holds it.
 export interface FileSymbol { name: string; kind: number; line: number; col: number; len: number; depth: number; parent: string }
@@ -575,4 +623,4 @@ function findOnPath(names: string[], pathValue: unknown, platform: string = proc
   return null;
 }
 
-export { LANGS, SERVERS, INSTALL, lspInstalls, langOf, frame, Reader, Client, LspManager, lspPos, plainSnippet, hoverText, findOnPath, toDiags, flatSymbols };
+export { LANGS, SERVERS, INSTALL, lspInstalls, langOf, frame, Reader, Client, LspManager, lspPos, plainSnippet, hoverText, findOnPath, toDiags, flatSymbols, toSignature, toTypeHints };

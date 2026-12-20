@@ -19,7 +19,7 @@ async function lspOpen(b: EditorBuffer): Promise<void> {
   const startup = launching; // tabs coming back with the app: nobody just opened this file, so no install hint
   const r = await api.lsp.open(b.path, b.text).catch(() => ({ available: false }) as LspOpen);
   if (!buffers.has(b.path)) { void api.lsp.close(b.path); return; } // closed while the server started
-  if (r.available) { lspOn.add(b.path); if (b.path === active) outlineSoon(0); return; }
+  if (r.available) { lspOn.add(b.path); if (b.path === active) outlineSoon(0); typeHintsSoon(b, 0); return; }
   if (r.install && !startup && !lspHinted.has(r.install)) {
     lspHinted.add(r.install);
     toast(`For autocomplete and go to definition in .${extOf(b.path)} files, install a language server: ${r.install}. It's also in Settings → Help & About → Language servers.`);
@@ -31,6 +31,8 @@ function lspChanged(b: EditorBuffer): void {
   clearTimeout(lspTimers.get(b.path));
   lspTimers.set(b.path, setTimeout(() => { lspTimers.delete(b.path); void lspSend(b).catch(() => undefined); }, 150));
   if (b.path === active) outlineSoon();
+  typeHintsSoon(b);
+  signatureTyped(b);
 }
 // Before asking anything, the server must have what's on screen.
 async function lspFlush(b: EditorBuffer): Promise<void> {
@@ -121,6 +123,83 @@ editorCode.addEventListener('click', e => {
   const b = activeText();
   if (b && lspOn.has(b.path)) void goToDefinition(b, b.ta.offsetAt(e.clientX, e.clientY));
 });
+
+/* ----- Parameter hints: the signature of the call being typed, above the caret ----- */
+const sigEl = document.createElement('div');
+sigEl.className = 'lsp-hover sig-help hidden';
+sigEl.setAttribute('role', 'tooltip');
+document.body.append(sigEl);
+let sigFor: EditorBuffer | null = null; // the buffer whose call is showing, or being asked about
+let sigAsk = 0;
+function hideSignature(): void {
+  sigAsk++;
+  sigFor = null;
+  sigEl.classList.add('hidden');
+}
+function placeSignature(): void {
+  const ta = sigFor?.ta;
+  if (!ta) return;
+  const r = ta.getBoundingClientRect(), pos = ta.selectionStart, ls = lineStart(ta.value, pos);
+  const x = r.left + 4 + visualCol(ta.value.slice(ls, pos), pos - ls) * measureChar() - ta.scrollLeft;
+  const y = r.top + 10 + ta.folds.row(lineAt(ta.value, pos)) * LINE_H - ta.scrollTop;
+  if (y < r.top - LINE_H || y > r.bottom) { hideSignature(); return; } // the call scrolled out of the editor
+  const h = sigEl.offsetHeight, w = sigEl.offsetWidth;
+  sigEl.style.left = `${Math.max(8, Math.min(x - 8, innerWidth - w - 8))}px`;
+  sigEl.style.top = `${y - h - 4 > 8 ? y - h - 4 : y + LINE_H + 4}px`;
+}
+async function showSignature(b: EditorBuffer): Promise<void> {
+  const ta = b.ta;
+  if (!ta || !lspOn.has(b.path)) return;
+  sigFor = b;
+  const id = ++sigAsk;
+  await lspFlush(b);
+  const p = lspPosOf(b.text, ta.selectionStart);
+  const s = await api.lsp.signature(b.path, p.line, p.ch).catch(() => null);
+  if (id !== sigAsk) return; // typed on, moved or closed meanwhile
+  if (!s || activeText() !== b || document.activeElement !== ta.input) { hideSignature(); return; }
+  sigEl.innerHTML = `${esc(s.label.slice(0, s.start))}<b>${esc(s.label.slice(s.start, s.end))}</b>${esc(s.label.slice(s.end))}${s.more ? `<small>+${plural(s.more, 'overload')}</small>` : ''}${s.doc ? `<p>${esc(s.doc)}</p>` : ''}`;
+  sigEl.classList.remove('hidden');
+  placeSignature();
+}
+// Typing "(" or "," opens it; once open it follows the typing until the server says the caret is outside the call.
+function signatureTyped(b: EditorBuffer): void {
+  const ta = b.ta;
+  if (!ta || ta.multi || b.lastEdit?.kind !== 'type') { if (sigFor === b) hideSignature(); return; }
+  if (sigFor === b || '(,'.includes(b.text[ta.selectionStart - 1] || ' ')) void showSignature(b);
+}
+editorCode.addEventListener('keydown', e => {
+  if (!sigFor) return;
+  if (e.key === 'Escape') hideSignature();
+  else if (/^(Arrow|Home|End|Page)/.test(e.key)) { const b = sigFor; setTimeout(() => { if (sigFor === b) void showSignature(b); }); } // the caret has moved by then
+}, true);
+editorCode.addEventListener('mousedown', hideSignature);
+editorCode.addEventListener('focusout', hideSignature);
+editorCode.addEventListener('scroll', placeSignature, true);
+
+/* ----- Inline types: what the server worked out for names without one, at the end of their line ----- */
+const TYPE_HINT_LINES = 10_000; // shortcut: no types in a longer file, until they are asked for by screenful
+let typeHintsOn = store.get<boolean>('breeze.typeHints', false) === true;
+const typeHintTimers = new WeakMap<EditorBuffer, TimeoutId>();
+function typeHintsSoon(b: EditorBuffer, wait = 600): void {
+  clearTimeout(typeHintTimers.get(b));
+  if (typeHintsOn) typeHintTimers.set(b, setTimeout(() => void loadTypeHints(b), wait));
+}
+async function loadTypeHints(b: EditorBuffer): Promise<void> {
+  if (!lspOn.has(b.path)) return;
+  await lspFlush(b);
+  const text = b.text, lines = lineStartsOf(text).length;
+  if (lines > TYPE_HINT_LINES) return;
+  const list = await api.lsp.typeHints(b.path).catch(() => []);
+  if (b.text !== text) return; // the edit that changed it asks again
+  b.typeHints = { at: new Map(list.map(h => [h.line, h.text])), lines };
+  if (activeText() === b) renderCode();
+}
+function setTypeHints(on: boolean): void {
+  typeHintsOn = on;
+  store.set('breeze.typeHints', on);
+  for (const b of buffers.values()) { b.typeHints = undefined; typeHintsSoon(b, 0); }
+  if (activeText()) renderCode();
+}
 
 /* ----- Go to definition, find references ----- */
 // The symbol at the caret of the focused editor, when its server is running (a toast says why not otherwise).
@@ -354,3 +433,5 @@ commands['go.refactor'] = () => void refactorMenu();
 commands['go.organizeImports'] = () => void organizeImports();
 commands['go.format'] = () => formatDocument(activeBuf());
 commands['go.symbol'] = () => void goToSymbol();
+commands['go.signature'] = () => { const t = lspTarget(); if (t) void showSignature(t.b); };
+commands['view.toggleTypes'] = () => setTypeHints(!typeHintsOn);
