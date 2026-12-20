@@ -1946,42 +1946,112 @@ function quickOpenModal(): void {
 }
 
 /* ================= Search across files ================= */
-let searchCase = false;
-$('#searchCase').onclick = () => { searchCase = !searchCase; $('#searchCase').classList.toggle('on', searchCase); void runSearch(); };
-$('#searchInput').addEventListener('keydown', e => { if (e.key === 'Enter') void runSearch(); });
+interface Search { q: string; matchCase: boolean; regex: boolean; filter: string; root: string }
+const searchOn = { matchCase: false, regex: false };
+for (const [id, key] of [['#searchCase', 'matchCase'], ['#searchRegex', 'regex']] as const) {
+  $(id).onclick = () => { searchOn[key] = !searchOn[key]; $(id).classList.toggle('on', searchOn[key]); $(id).setAttribute('aria-pressed', String(searchOn[key])); void runSearch(); };
+}
+// Searches as you type, a moment after the last key; Enter searches at once.
+let searchTyping: TimeoutId | undefined;
+for (const id of ['#searchInput', '#searchFilter']) {
+  $(id).addEventListener('input', () => { clearTimeout(searchTyping); searchTyping = setTimeout(() => void runSearch(), 250); });
+  $(id).addEventListener('keydown', e => { if (e.key === 'Enter') void runSearch(); });
+}
+$('#searchMore').onclick = () => {
+  const on = $('#searchReplaceRow').classList.toggle('hidden') === false;
+  $('#searchMore').setAttribute('aria-expanded', String(on));
+  if (on) $('#searchReplace').focus();
+};
+$('#searchReplace').addEventListener('keydown', e => { if (e.key === 'Enter') $('#searchReplaceAll').click(); });
+$('#searchReplaceAll').onclick = () => background(replaceInFiles());
 function hitLineHtml(h: SearchHit, i: number, qLen: number): string {
   const start = Math.max(0, h.col - 30);
   const pre = h.text.slice(start, h.col).trimStart(), hit = h.text.slice(h.col, h.col + qLen), post = h.text.slice(h.col + qLen, h.col + qLen + 80);
   return `<div class="result-line" data-p="${escAttr(h.path)}" data-i="${i}">${esc(pre)}<mark>${esc(hit)}</mark>${esc(post)}</div>`;
 }
 // The search the results show, so they can be run again when files change.
-let searched: { q: string; matchCase: boolean; root: string } | null = null;
+let searched: Search | null = null;
+let searchFiles: string[] = []; // the files with results, for Replace All
 let searchSeq = 0;
+function canReplace(files: string[], why = ''): void {
+  searchFiles = files;
+  const b = $<HTMLButtonElement>('#searchReplaceAll');
+  b.disabled = !files.length;
+  b.title = why || 'Replace every match in the files listed';
+}
 // `again` re-runs the shown search after a file change: no "Searching" flash, and the list keeps its scroll.
 async function runSearch(again = false): Promise<void> {
-  const q = again && searched ? searched.q : $<HTMLInputElement>('#searchInput').value;
-  const matchCase = again && searched ? searched.matchCase : searchCase;
+  clearTimeout(searchTyping);
+  const s: Search = again && searched ? searched : { q: $<HTMLInputElement>('#searchInput').value, ...searchOn, filter: $<HTMLInputElement>('#searchFilter').value.trim(), root: rootInfo?.root ?? '' };
+  const { q, matchCase, regex, filter } = s;
   const out = $('#searchResults');
-  searched = null;
-  if (!rootInfo) { out.innerHTML = '<p class="side-note">Open a folder to search it.</p>'; return; }
-  if (!q) { out.innerHTML = '<p class="side-note">Type and press Enter to search across files.</p>'; return; }
-  searched = { q, matchCase, root: rootInfo.root };
   const seq = ++searchSeq, scroll = out.scrollTop;
-  if (!again) out.innerHTML = '<p class="side-note">Searching</p>';
+  searched = null;
+  canReplace([]);
+  if (!rootInfo) { out.innerHTML = '<p class="side-note">Open a folder to search it.</p>'; return; }
+  if (!q) { out.innerHTML = '<p class="side-note">Type to search across files.</p>'; return; }
+  searched = s;
+  // The last results stay until the new ones come, unless that takes a while.
+  const slow = again ? undefined : setTimeout(() => { if (seq === searchSeq) out.innerHTML = '<p class="side-note">Searching</p>'; }, 400);
   let hits: SearchHit[];
-  try { hits = await api.fs.search(q, matchCase); } catch (e) { if (seq === searchSeq) out.innerHTML = `<p class="side-note">${esc(errMsg(e))}</p>`; return; }
+  try { hits = await api.fs.search(q, matchCase, regex, filter); } catch (e) { if (seq === searchSeq) out.innerHTML = `<p class="side-note">${esc(errMsg(e))}</p>`; return; } finally { clearTimeout(slow); }
   if (seq !== searchSeq) return; // a newer search started meanwhile
-  if (again) requestAnimationFrame(() => { out.scrollTop = scroll; });
+  if (again) requestAnimationFrame(() => { out.scrollTop = scroll; }); else out.scrollTop = 0;
   if (!hits.length) { out.innerHTML = '<p class="side-note">No results.</p>'; return; }
   const byFile = new Map<string, SearchHit[]>();
   for (const h of hits) byFile.set(h.path, [...(byFile.get(h.path) ?? []), h]);
   const more = hits.length >= 500 ? '+' : '';
-  const groups = [...byFile].map(([p, hs]) => `<div class="result-file">${fileIcon(p)} ${esc(baseName(p))} <small>${esc(dirName(p))}</small></div>` + hs.map((h, i) => hitLineHtml(h, i, q.length)).join(''));
+  const find = searchRegex(q, matchCase, regex);
+  const lenOf = (h: SearchHit): number => { find.lastIndex = h.col; const m = regex ? find.exec(h.text) : null; return m ? m[0].length : regex ? 0 : q.length; };
+  if (more) canReplace([], 'Too many results to replace at once. Narrow the search first');
+  else if (find.test('')) canReplace([], 'This pattern also matches empty text, so it can\'t be replaced');
+  else canReplace([...byFile.keys()]);
+  const groups = [...byFile].map(([p, hs]) => `<div class="result-file">${fileIcon(p)} ${esc(baseName(p))} <small>${esc(dirName(p))}</small></div>` + hs.map((h, i) => hitLineHtml(h, i, lenOf(h))).join(''));
   out.innerHTML = `<p class="side-note pt-0">${hits.length}${more} results in ${plural(byFile.size, 'file')}</p>` + groups.join('');
   $$('.result-line', out).forEach(el => el.onclick = () => {
     const h = (byFile.get(el.dataset.p as string) ?? [])[Number(el.dataset.i)];
-    if (h) openFile(h.path, { line: h.line, col: h.col, len: q.length });
+    if (h) openFile(h.path, { line: h.line, col: h.col, len: lenOf(h) });
   });
+}
+// Every match in the files listed. An open file changes in its editor, so Ctrl+Z there takes it back; the others
+// are written, and Ctrl+Z outside an editor puts them back (drop.ts, 'replace').
+async function replaceInFiles(): Promise<void> {
+  const s = searched, paths = searchFiles, rep = $<HTMLInputElement>('#searchReplace').value;
+  if (!s || !paths.length) return;
+  const sure = await new Promise<boolean>(done => {
+    openModal(`<h3>Replace in ${plural(paths.length, 'file')}?</h3><p class="sub">Every match of <b>${esc(s.q)}</b> becomes ${rep ? `<b>${esc(rep)}</b>` : 'nothing'}. Files open in the editor change there; the rest are saved right away.</p>
+      <div class="row end"><button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="replaceSure">Replace All</button></div>`, m => {
+      $('#replaceSure', m).onclick = () => { done(true); closeModal(); };
+    }, () => done(false));
+  });
+  if (!sure || rootInfo?.root !== s.root) return;
+  const find = searchRegex(s.q, s.matchCase, s.regex);
+  const written: { path: string; before: string; after: string }[] = [], skipped: string[] = [];
+  let count = 0, files = 0;
+  for (const path of paths) {
+    const open = buffers.get(path);
+    if (open?.kind === 'text' && open.ta) {
+      const r = replaceInText(open.text, find, rep, s.regex);
+      if (!r.count) continue;
+      replaceRange(open.ta, 0, open.text.length, r.text, Math.min(open.ta.selectionStart, r.text.length));
+      count += r.count; files++;
+      continue;
+    }
+    try {
+      const was = await api.fs.readFile(path);
+      // A huge file, an Office file, or one that isn't UTF-8 (writing it back would damage it) is left as it is.
+      if (open?.big || was.text == null || was.docFile || was.text.includes('\ufffd')) { skipped.push(baseName(path)); continue; }
+      const r = replaceInText(was.text, find, rep, s.regex);
+      if (!r.count) continue;
+      await api.fs.writeFile(path, r.text);
+      written.push({ path, before: was.text, after: r.text });
+      count += r.count; files++;
+    } catch { skipped.push(baseName(path)); }
+  }
+  if (written.length) pushAppAction({ type: 'replace', files: written });
+  if (skipped.length) toastError(`Not replaced in ${skipped.join(', ')}`);
+  toast(`Replaced ${count} ${count === 1 ? 'match' : 'matches'} in ${plural(files, 'file')}`);
+  void runSearch(true);
 }
 // Files saved, created, deleted or changed by an agent: the shown results follow, a moment after the changes stop.
 let searchAgain: TimeoutId | undefined;

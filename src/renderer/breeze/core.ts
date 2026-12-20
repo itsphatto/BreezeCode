@@ -270,7 +270,7 @@ interface BreezeApi {
     trash(rel: string, keep?: boolean): Promise<string | null>;
     untrash(id: string, rel: string): Promise<void>;
     listFiles(): Promise<string[]>;
-    search(query: string, matchCase: boolean): Promise<SearchHit[]>;
+    search(query: string, matchCase: boolean, regex?: boolean, filter?: string): Promise<SearchHit[]>;
     fileUrl(rel: string): Promise<string>;
     previewUrl(rel: string): Promise<string>;
     // An Office file's pictures, for its document view: part name → data URL.

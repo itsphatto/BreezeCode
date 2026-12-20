@@ -137,6 +137,12 @@ function pathFilter(pattern: unknown): (rel: string) => boolean {
   const re = new RegExp(`^${globToRegex(p)}$`, 'i');
   return p.includes('/') ? (rel: string) => re.test(rel) : (rel: string) => re.test(rel.slice(rel.lastIndexOf('/') + 1));
 }
+// The Search panel's file filter: path filters apart by commas (not those in {a,b}); one starting with ! leaves files out.
+function searchFilter(filter: unknown): (rel: string) => boolean {
+  const parts = String(filter ?? '').split(/,(?![^{]*\})/).map(s => s.trim()).filter(s => s && s !== '!');
+  const only = parts.filter(s => !s.startsWith('!')).map(pathFilter), not = parts.filter(s => s.startsWith('!')).map(s => pathFilter(s.slice(1)));
+  return rel => (!only.length || only.some(f => f(rel))) && !not.some(f => f(rel));
+}
 // What search_files looks for: a function from a line to the column of the first match, or -1.
 function lineMatcher(query: unknown, { regex = false, caseSensitive = false }: { regex?: boolean; caseSensitive?: boolean } = {}): (line: string) => number {
   const q = String(query ?? '');
@@ -473,4 +479,4 @@ function idleTools(mode: string, files: string[], hasMemories: boolean, canSearc
   ];
 }
 
-export { tokensOf, messageTokens, historyTokens, projectMap, readRange, stripLineNumbers, applyEdit, formatHits, pathFilter, lineMatcher, replyReader, partialString, callKey, slimArgs, settle, compactHistory, reasoningFor, instructionPaths, readInstructions, systemPrompt, idleTools, attachedPaths, wireMessages, hasPictures, htmlText, searchList, READ_LINES, READ_MAX_LINES };
+export { tokensOf, messageTokens, historyTokens, projectMap, readRange, stripLineNumbers, applyEdit, formatHits, pathFilter, searchFilter, lineMatcher, replyReader, partialString, callKey, slimArgs, settle, compactHistory, reasoningFor, instructionPaths, readInstructions, systemPrompt, idleTools, attachedPaths, wireMessages, hasPictures, htmlText, searchList, READ_LINES, READ_MAX_LINES };

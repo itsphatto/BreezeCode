@@ -579,3 +579,18 @@ function walkToCol(text: string, at: number, end: number, first: number): { at: 
   return col < first ? { at: at + first - col, col: first } : { at, col };
 }
 
+/* ----- Project search and replace ----- */
+const searchRegex = (query: string, matchCase: boolean, regex: boolean): RegExp =>
+  new RegExp(regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`), matchCase ? 'g' : 'gi');
+// Line by line, as the search finds them, so ^ and $ mean a line's ends and the line endings stay as they are. Plain text
+// goes in as typed; a regex's replacement may use $1 and $&.
+function replaceInText(text: string, find: RegExp, rep: string, regex: boolean): { text: string; count: number } {
+  let count = 0;
+  const out = text.split(/(\r?\n)/).map((line, i) => {
+    const n = i % 2 ? 0 : line.match(find)?.length ?? 0;
+    count += n;
+    if (!n) return line;
+    return regex ? line.replace(find, rep) : line.replace(find, () => rep);
+  });
+  return { text: out.join(''), count };
+}

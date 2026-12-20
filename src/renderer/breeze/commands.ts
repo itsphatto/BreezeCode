@@ -30,7 +30,7 @@ function searchSelection(): void {
   const i = $<HTMLInputElement>('#searchInput');
   const b = activeText();
   const s = b ? b.ta.value.slice(b.ta.selectionStart, b.ta.selectionEnd) : '';
-  if (s && !s.includes('\n')) i.value = s;
+  if (s && !s.includes('\n') && s !== i.value) { i.value = s; void runSearch(); }
   i.focus(); i.select();
 }
 function backToOnboarding(n: number): void {

@@ -1039,7 +1039,23 @@ interface TreeDeleteAction {
   name: string;
 }
 
-type AppUndoAction = LayoutAction | TreeOrderAction | TreeMoveAction | TreeImportAction | RemoveAttachmentAction | TreeDeleteAction;
+// Replace All in the Search panel: the files it wrote (those open in an editor undo there).
+interface ReplaceAction { type: 'replace'; files: { path: string; before: string; after: string }[] }
+// Puts each file back (or forward again), unless it has changed since.
+async function swapReplaced(files: ReplaceAction['files'], undo: boolean): Promise<void> {
+  const left: string[] = [];
+  for (const f of files) {
+    const [now, next] = undo ? [f.after, f.before] : [f.before, f.after];
+    try {
+      if (isDirty(buffers.get(f.path)) || (await api.fs.readFile(f.path)).text !== now) left.push(baseName(f.path));
+      else await api.fs.writeFile(f.path, next);
+    } catch { left.push(baseName(f.path)); }
+  }
+  if (left.length) toastError(`Changed since, so left as it is: ${left.join(', ')}`);
+  if (left.length < files.length) toast(`${undo ? 'Undid' : 'Redid'} replace in ${plural(files.length - left.length, 'file')}`);
+}
+
+type AppUndoAction = ReplaceAction | LayoutAction | TreeOrderAction | TreeMoveAction | TreeImportAction | RemoveAttachmentAction | TreeDeleteAction;
 
 const actionUndoStack: AppUndoAction[] = [];
 const actionRedoStack: AppUndoAction[] = [];
@@ -1066,6 +1082,7 @@ async function undoAppAction(): Promise<boolean> {
   const action = actionUndoStack.pop();
   if (!action) return false;
   actionRedoStack.push(action);
+  if (action.type === 'replace') { await swapReplaced(action.files, true); return true; }
 
   if (action.type === 'tree-order') {
     if (action.dir) expanded.add(action.dir);
@@ -1169,6 +1186,7 @@ async function redoAppAction(): Promise<boolean> {
   const action = actionRedoStack.pop();
   if (!action) return false;
   actionUndoStack.push(action);
+  if (action.type === 'replace') { await swapReplaced(action.files, false); return true; }
 
   if (action.type === 'tree-order') {
     if (action.dir) expanded.add(action.dir);

@@ -7362,8 +7362,18 @@ textarea:not(:placeholder-shown) + .ph-rot {
 /* ---------- search & quick open ---------- */
 .search-box {
   display: flex;
-  gap: 4px;
-  padding: 0 10px 8px;
+  gap: 2px;
+  padding: 0 10px 8px 4px;
+}
+
+.search-box .find-rows,
+.search-box .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.search-box .btn {
+  flex: none;
 }
 
 .search-box .input {

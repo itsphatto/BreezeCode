@@ -39,7 +39,7 @@ contextBridge.exposeInMainWorld('breeze', {
     trash: (rel: unknown, keep: unknown) => invoke('fs:trash', rel, keep),
     untrash: (id: unknown, rel: unknown) => invoke('fs:untrash', id, rel),
     listFiles: () => invoke('fs:listFiles'),
-    search: (query: unknown, matchCase: unknown) => invoke('fs:search', query, matchCase),
+    search: (query: unknown, matchCase: unknown, regex: unknown, filter: unknown) => invoke('fs:search', query, matchCase, regex, filter),
     fileUrl: (rel: unknown) => invoke('fs:fileUrl', rel),
     previewUrl: (rel: unknown) => invoke('fs:previewUrl', rel),
     docMedia: (rel: unknown) => invoke('fs:docMedia', rel),

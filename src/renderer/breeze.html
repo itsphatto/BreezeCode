@@ -498,12 +498,25 @@
           <div class="side-head"><span>Search</span><span class="head-actions"><button class="icon-btn"
                 data-act="view.toggleSide" title="Hide Side Bar"><svg data-i="chevronLeft" data-size="14"></svg></button></span></div>
           <div class="search-box">
-            <input class="input" id="searchInput" aria-label="Find in project" placeholder="Find in project"
-              spellcheck="false">
-            <button class="icon-btn toggle" id="searchCase" title="Match Case">Aa</button>
+            <button class="icon-btn find-toggle" id="searchMore" title="Toggle Replace" aria-expanded="false" aria-controls="searchReplaceRow"><svg data-i="chevronRight"></svg></button>
+            <div class="find-rows">
+              <div class="find-row">
+                <input class="input" id="searchInput" aria-label="Find in project" placeholder="Find in project"
+                  spellcheck="false">
+                <button class="icon-btn toggle" id="searchCase" title="Match Case" aria-pressed="false">Aa</button>
+                <button class="icon-btn toggle" id="searchRegex" title="Use Regular Expression" aria-pressed="false">.*</button>
+              </div>
+              <div class="find-row hidden" id="searchReplaceRow">
+                <input class="input" id="searchReplace" aria-label="Replace with" placeholder="Replace" spellcheck="false">
+                <button class="btn btn-sm" id="searchReplaceAll" disabled>Replace All</button>
+              </div>
+              <div class="find-row">
+                <input class="input" id="searchFilter" aria-label="Files to search" placeholder="Files: *.ts, src, !*.test.ts" spellcheck="false">
+              </div>
+            </div>
           </div>
           <div class="side-body" id="searchResults">
-            <p class="side-note">Type and press Enter to search across files.</p>
+            <p class="side-note">Type to search across files.</p>
           </div>
         </div>
         <!-- Git -->

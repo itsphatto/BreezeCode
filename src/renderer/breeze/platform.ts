@@ -427,13 +427,13 @@ function demoApi(): BreezeApi {
       },
       async untrash() { throw new Error('Undo delete needs the desktop app'); },
       listFiles() { return Promise.resolve([...files.keys()]); },
-      async search(query, matchCase) {
+      async search(query, matchCase, regex) {
         const out: SearchHit[] = [];
-        const needle = matchCase ? query : query.toLowerCase();
+        const find = searchRegex(query, matchCase, !!regex);
         for (const [path, text] of files) {
           if (binary.has(path)) continue;
           text.split('\n').forEach((line, i) => {
-            const col = (matchCase ? line : line.toLowerCase()).indexOf(needle);
+            const col = line.search(find);
             if (col !== -1) out.push({ path, line: i, col, text: line });
           });
         }
