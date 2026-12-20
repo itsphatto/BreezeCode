@@ -90,7 +90,7 @@ export async function insideRoot(root: string, abs: string): Promise<string | nu
 }
 const mtimeOf = async (abs: string) => { try { return (await fsp.stat(abs)).mtimeMs; } catch { return null; } };
 
-export function registerCollab(deps: CollabDeps): { invite: (id: string) => void; filesChanged: (rels: string[]) => void; folderChanged: () => void } {
+export function registerCollab(deps: CollabDeps): { invite: (id: string) => void; filesChanged: (rels: string[]) => void; folderChanged: () => void; guests: () => number } {
   let host: HostSession | null = null;
   let hostRoot = '';
   let relistTimer: NodeJS.Timeout | undefined;
@@ -321,6 +321,8 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
   });
 
   return {
+    /** How many people would be cut off if the host's session ended now. */
+    guests: () => host ? host.participants.length - 1 : 0,
     filesChanged(rels) {
       relist();
       for (const rel of rels) void refreshFromDisk(rel, 'ask');

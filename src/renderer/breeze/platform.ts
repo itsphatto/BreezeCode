@@ -370,7 +370,7 @@ function demoApi(): BreezeApi {
       // Explorer can't launch the browser preview.
       openLaunch() { return Promise.resolve(null); },
       onLaunchRequest() { return () => { }; },
-      closeFolder() { store.del('breeze.demoOpen'); return Promise.resolve(); },
+      closeFolder() { store.del('breeze.demoOpen'); return Promise.resolve(true); },
       async checkFolders() { return { moved: [], gone: [] }; },
       // Empty until a folder has been opened, so a first visit starts with no recent projects.
       recent() {

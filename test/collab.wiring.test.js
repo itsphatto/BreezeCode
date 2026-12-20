@@ -75,8 +75,10 @@ test('a session keeps to one folder: changing it ends or leaves the session', ()
     assert.equal(events.at(-1).status, 'ended');
     assert.match(events.at(-1).detail, /you left the session/);
     const src = read('src/main/main.ts');
+    // The host is asked before the folder changes (and so before the session ends).
+    assert.match(src, /if \(!asked && !\(await mayLeaveFolder\(dir\)\)\) throw new Error\(STAYED\);[^]*?collab\.folderChanged\(\);/);
     assert.match(src, /if \(folderRestored && \(!root \|\| !samePath\(root, dir\)\)\) collab\.folderChanged\(\);/);
-    assert.match(src, /handle\('fs:closeFolder', \(\) => \{\s+collab\.folderChanged\(\);/);
+    assert.match(src, /handle\('fs:closeFolder', async \(\) => \{\s+if \(!\(await mayLeaveFolder\(null\)\)\) return false;\s+collab\.folderChanged\(\);/);
   });
 });
 

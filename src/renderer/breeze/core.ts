@@ -244,7 +244,8 @@ interface BreezeApi {
     restore(): Promise<RootInfo | LaunchInfo | null>;
     openLaunch(): Promise<LaunchInfo | null>;
     onLaunchRequest(cb: (dir: string) => void): () => void;
-    closeFolder(): Promise<void>;
+    /** False: the user is hosting a session and chose to stay. */
+    closeFolder(): Promise<boolean>;
     // Which of these folders are gone, and which were renamed (and are now where): the board's side bar follows them.
     checkFolders(paths: string[]): Promise<{ moved: [string, string][]; gone: string[] }>;
     recent(): Promise<RecentFolder[]>;

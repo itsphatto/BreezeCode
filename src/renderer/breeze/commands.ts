@@ -301,8 +301,10 @@ function cycleTab(d: number): void {
 }
 async function openFolderCmd(): Promise<void> {
   if (!(await confirmDiscard())) return;
-  const r = await api.fs.openFolder();
-  if (r) await loadWorkspace(r);
+  try {
+    const r = await api.fs.openFolder();
+    if (r) await loadWorkspace(r);
+  } catch (e) { toast(errMsg(e)); }
 }
 async function openRecentFolder(dir: string): Promise<void> {
   if (!(await confirmDiscard())) return;
@@ -322,8 +324,8 @@ async function openRecentPicker(): Promise<void> {
 }
 async function closeFolderCmd(): Promise<void> {
   if (!rootInfo || !(await confirmDiscard())) return;
+  if (!(await api.fs.closeFolder())) return; // hosting a session, and chose to stay
   store.del(hotExitKey());
-  await api.fs.closeFolder();
   resetWorkspace();
   renderTree(); renderTabs(); renderEditor();
 }

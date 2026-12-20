@@ -753,10 +753,24 @@ function noFolderDir() {
 }
 const isNoFolder = (dir: string) => samePath(dir, noFolderPath());
 
+// While others are in the host's session, leaving the shared folder ends it for them, so it asks first. False: stay.
+async function mayLeaveFolder(dir: string | null): Promise<boolean> {
+  const n = collab.guests();
+  if (!n || !win || !root || (dir && samePath(root, dir))) return true;
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'warning', title: 'End the session?',
+    message: `${n === 1 ? 'Someone is' : `${n} people are`} in your session.`,
+    detail: `Leaving ${path.basename(root)} ends the session for everyone. Edits that aren't saved yet in files you don't have open are lost.`,
+    buttons: ['End session and leave', 'Stay'], defaultId: 1, cancelId: 1, noLink: true,
+  });
+  return response === 0;
+}
+const STAYED = 'You stayed in the shared folder';
 // alone: a file was opened on its own, so the page's tree shows only the open files, not this whole folder.
-async function setRoot(dir: string, alone = false) {
+async function setRoot(dir: string, alone = false, asked = false) {
   const st = await fsp.stat(dir);
   if (!st.isDirectory()) throw new Error('Not a folder');
+  if (!asked && !(await mayLeaveFolder(dir))) throw new Error(STAYED);
   if (root !== dir) { stopLiveServer(); stopTeams(); lsp.stopAll(); kernels.stopAll(); closeAllDocs(); stopDebug(); }
   // Not at start-up: an invite link may have joined a session before the last folder is back.
   if (folderRestored && (!root || !samePath(root, dir))) collab.folderChanged();
@@ -993,8 +1007,9 @@ handle('fs:createFolder', async () => {
     const inside = await fsp.readdir(r.filePath).catch(() => ['(a file)']);
     if (inside.length) throw new Error(`${path.basename(r.filePath)} already exists and isn't empty — pick another name`);
   }
+  if (!(await mayLeaveFolder(r.filePath))) return null;
   await fsp.mkdir(r.filePath, { recursive: true });
-  return setRoot(r.filePath);
+  return setRoot(r.filePath, false, true);
 });
 
 // Opens one file. Inside the open project it opens there; anywhere else its folder becomes the project, as when a
@@ -1015,11 +1030,12 @@ handle('fs:newFile', async (_e, name, text) => {
     properties: ['createDirectory', 'showOverwriteConfirmation'],
   });
   if (r.canceled || !r.filePath) return null;
+  const { dir, file, solo: alone } = placeLaunch({ abs: r.filePath, isDir: false }, root, solo);
+  if (!(await mayLeaveFolder(dir))) return null;
   const body = String(text ?? '');
   if (isDocFile(r.filePath)) await fsp.writeFile(r.filePath, body.trim() ? textToDocFile(r.filePath, body, null) : blankDocFile(r.filePath));
   else await fsp.writeFile(r.filePath, body, 'utf8');
-  const { dir, file, solo: alone } = placeLaunch({ abs: r.filePath, isDir: false }, root, solo);
-  return { ...(await setRoot(dir, alone)), open: file, launched: true };
+  return { ...(await setRoot(dir, alone, true)), open: file, launched: true };
 });
 
 handle('fs:restore', async () => {
@@ -1033,9 +1049,11 @@ handle('fs:restore', async () => {
 
 handle('fs:openLaunch', () => openLaunch(root, solo));
 
-handle('fs:closeFolder', () => {
+handle('fs:closeFolder', async () => {
+  if (!(await mayLeaveFolder(null))) return false;
   collab.folderChanged();
   root = null; solo = false; termCwd = os.homedir(); stopWatching(); stopLiveServer(); stopTeams(); watchAwayBoards(); lsp.stopAll(); kernels.stopAll(); closeAllDocs(); stopDebug(); saveState({ lastRoot: null });
+  return true;
 });
 
 // Opens "No Folder" (noFolderDir) as the project: Home's Agent Board button, with no project of the person's own.
