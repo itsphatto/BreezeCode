@@ -174,7 +174,7 @@ const commands: Record<string, () => unknown> = {
     layout.termOpen = !showing;
     sfx.play('whoosh');
     pushAppAction({ type: 'layout', prev, next: { ...layout } });
-    applyLayoutAnimated(); // below the editor it slides its height; beside it, its width (breeze.css)
+    applyLayoutAnimated();
     if (layout.termOpen) termInput.focus();
   },
   'term.focus': () => { if (termPopped()) termPopup?.focus(); terminalHere(); layout.termOpen = true; applyLayoutAnimated(); termInput.focus(); },

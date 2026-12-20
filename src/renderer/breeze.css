@@ -2090,7 +2090,6 @@ textarea:focus-visible {
   display: grid;
   grid-template-columns: 44px var(--side-w) minmax(0, 1fr) var(--agents-w);
   min-height: 0;
-  transition: grid-template-columns .33s var(--spring);
 }
 
 .main.no-side {
@@ -2101,17 +2100,21 @@ textarea:focus-visible {
   --agents-w: 0px;
 }
 
-body.resizing .main,
-body.resizing .work {
-  transition: none;
-}
-
 .main.no-side .sidebar,
 .main.no-agents .agents {
   visibility: hidden;
   overflow: hidden;
-  border-color: transparent;
-  transition: visibility 0s .22s;
+}
+
+/* A panel on its way open or shut (applyLayoutAnimated, layout.ts): it keeps its edge and its contents until it has gone. */
+.sliding {
+  visibility: visible !important;
+  border: 1px solid var(--line) !important;
+}
+
+.center:not(.term-side) > .terminal.shutting .term-body {
+  height: var(--term-h);
+  padding-block: 6px;
 }
 
 body.resizing,
@@ -3194,12 +3197,6 @@ svg.ico-svg:active {
   color: #1d1d1f;
 }
 
-/* The window itself resizing: the panels take their new widths at once (layout.ts). */
-.win-resizing :is(.main),
-.win-resizing :is(.work) {
-  transition: none;
-}
-
 .center {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
@@ -3212,7 +3209,6 @@ svg.ico-svg:active {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--preview-w);
   min-height: 0;
-  transition: grid-template-columns .33s var(--spring);
 }
 
 .work.no-preview {
@@ -3222,8 +3218,6 @@ svg.ico-svg:active {
 .work.no-preview .preview {
   visibility: hidden;
   overflow: hidden;
-  border-color: transparent;
-  transition: visibility 0s .22s;
 }
 
 .pane {
@@ -5108,7 +5102,7 @@ body.preview-full #winControls {
   display: none;
 }
 
-.terminal.show-ports.open .ports-pane {
+.terminal.show-ports:is(.open, .shutting) .ports-pane {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -5222,10 +5216,6 @@ body.term-popout > .terminal.show-ports .ports-pane {
   height: auto;
 }
 
-body.layout-animating .center.term-side > .terminal > .term-main {
-  min-width: calc(var(--term-w, 420px) - var(--gap, 6px) - 2px);
-}
-
 .term-out-pane {
   min-height: 0;
 }
@@ -5244,11 +5234,6 @@ body.layout-animating .center.term-side > .terminal > .term-main {
   color: var(--text-2);
   border-top: 1px solid var(--line);
   cursor: text;
-  transition: height .33s var(--spring), padding .33s var(--spring);
-}
-
-body.resizing-h .term-body {
-  transition: none;
 }
 
 /* ---------- Terminal ANSI Colors, Powerline Prompt & CLI Highlights ---------- */
@@ -13609,18 +13594,6 @@ body:is(.resizing, .resizing-h) .sash-line.on {
   transition: none;
 }
 
-/* Opening and closing beside the editor slides like it does below it, on the width instead of the height: the column
-   eases open or shut, and the panel's contents keep their full width meanwhile, so they're uncovered or cut off at the
-   edge rather than rewrapping. */
-body.layout-animating .center.term-side {
-  transition: grid-template-columns .42s var(--spring);
-}
-
-body.layout-animating .center.term-side > .terminal > :is(.term-head),
-body.layout-animating .center.term-side > .terminal > :is(.term-body) {
-  min-width: calc(var(--term-w, 420px) - var(--gap, 6px) - 2px);
-}
-
 /* Terminal → ... → New Window: the same terminal, moved into a window of its own (popOutTerminal, layout.ts). */
 body.term-popout {
   display: flex;
@@ -14417,18 +14390,6 @@ button.pill:active, .pill-btn:active {
   border-bottom-color: transparent !important;
   transition: opacity .22s ease, max-height .42s var(--spring), padding .42s var(--spring), margin .42s var(--spring), border-color .22s ease !important;
   overflow: hidden !important;
-}
-
-/* Layout undo animation */
-body.layout-animating,
-body.layout-animating .main,
-body.layout-animating .work,
-body.layout-animating .sidebar,
-body.layout-animating .agents,
-body.layout-animating .terminal,
-body.layout-animating .term-body,
-body.layout-animating #previewPane {
-  transition: all .42s var(--spring);
 }
 
 /* Explorer tree undo highlight */
@@ -19086,10 +19047,6 @@ html::view-transition-new(scm-side) {
   grid-template-columns: 44px 0px minmax(0, 1fr) var(--agents-w);
 }
 
-.main.scm-snap {
-  transition: none;
-}
-
 .main.scm-page .sidebar {
   visibility: hidden;
   overflow: hidden;
@@ -22821,15 +22778,6 @@ body > .board-preview.full {
 }
 /* Slides that re-lay out or re-filter a large part of the window every frame end at once (1ms, not none: the
    transitionend the layout code waits on still fires). Small hover fades stay as they are. */
-:root[data-power="saver"] body.layout-animating,
-:root[data-power="saver"] body.layout-animating .main,
-:root[data-power="saver"] body.layout-animating .sidebar,
-:root[data-power="saver"] body.layout-animating .agents,
-:root[data-power="saver"] body.layout-animating .terminal,
-:root[data-power="saver"] body.layout-animating #previewPane,
-:root[data-power="saver"] body.layout-animating .center.term-side,
-:root[data-power="saver"] .work,
-:root[data-power="saver"] .term-body,
 :root[data-power="saver"] .box-live,
 :root[data-power="saver"] .skill-group-body,
 :root[data-power="saver"] .plugin-skills,

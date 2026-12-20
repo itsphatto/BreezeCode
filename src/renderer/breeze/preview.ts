@@ -497,11 +497,11 @@ const idePreview = new PreviewView({
 }, {
   target: previewTarget,
   ask: text => {
-    if (!layout.agentsOpen) { layout.agentsOpen = true; applyLayout(); }
+    if (!layout.agentsOpen) { layout.agentsOpen = true; applyLayoutAnimated(); }
     insertAtPrompt(SURFACES.ide.prompt, text);
   },
   openSource: (path, at) => openFile(path, at),
-  started: () => { layout.previewOpen = true; applyLayout(); },
+  started: () => { layout.previewOpen = true; applyLayoutAnimated(); },
 });
 function renderPreview(): void { idePreview.render(); }
 function renderPreviewEmpty(): void { void idePreview.renderEmpty(); }

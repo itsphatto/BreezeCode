@@ -1103,9 +1103,7 @@ mmEl.addEventListener('pointerdown', e => {
   mmEl.addEventListener('pointercancel', up);
 });
 mmEl.addEventListener('wheel', e => { const ta = activeText()?.ta; if (ta) { e.preventDefault(); ta.scrollTop += e.deltaY; } }, { passive: false });
-// Not every frame of a panel sliding open or shut (layoutSliding, drop.ts): drawn once when it ends.
-new ResizeObserver(() => { if (!layoutSliding()) queueMinimap(); }).observe($('#editor'));
-addEventListener('layoutslideend', queueMinimap);
+new ResizeObserver(() => queueMinimap()).observe($('#editor'));
 
 
 

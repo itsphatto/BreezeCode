@@ -62,7 +62,7 @@ function showView(v: string, reveal = false, morph = false): void {
   layout.view = v;
   // The page doesn't use the side bar, so it leaves it as it was; closing the page then returns to exactly that.
   if (reveal && !layout.sideOpen && v !== 'git') layout.sideOpen = true;
-  applyLayout();
+  applyLayoutAnimated();
   $$('.act-btn[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   $$('[data-panel]').forEach(p => p.classList.toggle('hidden', p.dataset.panel !== v));
   if (was) morphSideHead(was, headOf(v));
@@ -73,7 +73,7 @@ function showView(v: string, reveal = false, morph = false): void {
 $$('.act-btn[data-view]').forEach(b => b.onclick = () => {
   const v = b.dataset.view as string;
   if (v === 'git' && scmPageOpen) scmFade(() => closeScmPage(true, true));
-  else if (v === layout.view && layout.sideOpen && v !== 'git') { layout.sideOpen = false; applyLayout(); }
+  else if (v === layout.view && layout.sideOpen && v !== 'git') { layout.sideOpen = false; applyLayoutAnimated(); }
   else if (v === 'git' || scmPageOpen) scmFade(() => showView(v, true, true)); // into or out of the page
   else showView(v, true, true);
 });

@@ -897,7 +897,7 @@ async function runFile(): Promise<void> {
     return;
   }
   if (isDirty(b) && !(await saveFile(active))) return;
-  layout.termOpen = true; applyLayout();
+  layout.termOpen = true; applyLayoutAnimated();
   clearRunDiags();
   term.runCwd = joinPath(rootInfo?.root ?? '', dirName(active)); term.refs = []; term.pending = null; rustHead = { error: true, msg: '' };
   const r = await api.run.file(active).catch((err: unknown) => ({ error: errMsg(err) }) as { id?: number; cwd?: string; error?: string });

@@ -6,17 +6,8 @@ let scmPageOpen = false;
 // The side-bar view to go back to when the page closes (never 'git': that is the page itself).
 let scmPrevView = 'files';
 
-// Swapping the page in or out snaps the columns instead of sliding them: applyLayout sizes the preview from the width
-// the work area has right then, which mid-slide is not the width it ends at, and the editor would come back squeezed.
-function snapMain(): void {
-  const main = $('#main');
-  main.classList.add('scm-snap');
-  setTimeout(() => main.classList.remove('scm-snap'), 80);
-}
-
 function openScmPage(): void {
   if (scmPageOpen) return;
-  snapMain();
   scmPrevView = layout.view === 'git' ? 'files' : layout.view;
   scmPageOpen = true;
   $('#main').classList.add('scm-page');
@@ -29,7 +20,6 @@ function openScmPage(): void {
 // `morph`: the header's icons morph into the side bar's (a click; see showView).
 function closeScmPage(restore = true, morph = false): void {
   if (!scmPageOpen) return;
-  snapMain();
   scmPageOpen = false;
   $('#main').classList.remove('scm-page', 'scm-detail-on');
   $('#scmDetail').innerHTML = '';

@@ -304,9 +304,8 @@ function followTabRunFold(): void {
 }
 // Resizing the window or a panel squeezes the tabs, so the line under the open one follows at once (no glide).
 const fitTabs = () => { fitTabRunBtn(); placeTabInk(true); markCutTabNames(); };
-new ResizeObserver(() => { if (!sashDragging() && !layoutSliding()) fitTabs(); }).observe($('#tabs'));
+new ResizeObserver(() => { if (!sashDragging()) fitTabs(); }).observe($('#tabs'));
 addEventListener('sashdragend', fitTabs);
-addEventListener('layoutslideend', fitTabs); // a panel slid open or shut beside the editor: fitted once, at the end
 // A squeezed tab name is clipped with a fade rather than an ellipsis: an ellipsis drops whole letters, leaving a gap
 // before the extension that jumps about as the strip is resized. Only names that don't fit get the fade.
 function markCutTabNames(): void {

@@ -30,6 +30,7 @@ function setVar(el: HTMLElement, name: string, value: string): void {
 }
 // save: false while a sash is being dragged, so the layout is written to storage once, when the drag ends.
 function applyLayout(save: unknown = true): void {
+  endCardSlide(); // a window resize or a sash drag mid-slide takes over from it
   const main = $('#main'), work = $('#work'), t = $('#terminal');
   if (!layout.previewOpen && document.fullscreenElement) void document.exitFullscreen(); // a closed preview can't stay fullscreen
   // On a narrow window the side bar and agents panel shrink together so the editor keeps 300px; the saved widths
@@ -63,6 +64,56 @@ function applyLayout(save: unknown = true): void {
   syncScroll();
   updateActIndicator();
   setTimeout(placeSashes); // after this script has set the sash layer up
+}
+/* ----- Panels opening and closing ----- */
+// The new layout is applied at once, then every card slides from where it was by a transform and a clip, at the larger
+// of its two sizes. So what's inside is laid out once or twice, not on each frame: easing the columns themselves laid the
+// editor, the chat and the terminal out again every time.
+type CardBox = [x: number, y: number, w: number, h: number];
+interface CardSlide { el: HTMLElement; from: CardBox; to: CardBox; anim: Animation }
+const CARD_SLIDE: KeyframeAnimationOptions = { duration: 420, easing: 'cubic-bezier(.32, .72, 0, 1)', fill: 'both' };
+let cardSlides: CardSlide[] = [];
+let cardSlideTimer: TimeoutId | undefined;
+const layoutSliding = (): boolean => cardSlides.length > 0;
+const cardBox = (el: HTMLElement): CardBox => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
+function endCardSlide(): void {
+  clearTimeout(cardSlideTimer);
+  if (!cardSlides.length) return;
+  for (const { el, anim } of cardSlides) {
+    anim.cancel();
+    el.classList.remove('sliding', 'shutting');
+    Object.assign(el.style, { width: '', height: '', marginBottom: '' });
+  }
+  cardSlides = [];
+  setTimeout(placeSashes);
+}
+function applyLayoutAnimated(): void {
+  // Where each card is seen now; one still sliding is part of the way there.
+  const was = new Map($$<HTMLElement>('#sidebar, #editorPane, #previewPane:not(.full), #agents, #terminal').map(el => {
+    const s = cardSlides.find(c => c.el === el), p = s?.anim.effect?.getComputedTiming().progress ?? 1;
+    return [el, s ? s.from.map((v, i) => v + (s.to[i] - v) * p) as CardBox : cardBox(el)];
+  }));
+  applyLayout();
+  if (powerSaver() || stillMotion()) return;
+  const moved = [...was].map(([el, from]) => ({ el, from, to: cardBox(el) }))
+    .filter(c => c.el.getClientRects().length && Math.max(c.from[2], c.to[2]) > 1 && c.from.some((v, i) => Math.abs(v - c.to[i]) > 1));
+  const size = moved.map(({ from, to }) => [Math.max(from[2], to[2]), Math.max(from[3], to[3])]);
+  moved.forEach(({ el, to }, i) => {
+    const [w, h] = size[i];
+    el.classList.add('sliding'); // shown while it closes (breeze.css)
+    if (h - to[3] > 1 || !to[2]) el.classList.add('shutting');
+    if (w - to[2] > 1) el.style.width = `${w}px`;
+    if (h - to[3] > 1) Object.assign(el.style, { height: `${h}px`, marginBottom: `${to[3] - h}px` }); // its row keeps its new height
+  });
+  const placed = moved.map(c => cardBox(c.el));
+  cardSlides = moved.map(({ el, from, to }, i) => {
+    const at = ([x, y, w, h]: CardBox): Keyframe => ({
+      transform: `translate(${x - placed[i][0]}px, ${y - placed[i][1]}px)`,
+      clipPath: `inset(0 ${Math.max(0, placed[i][2] - w)}px ${Math.max(0, placed[i][3] - h)}px 0 round var(--r))`,
+    });
+    return { el, from, to, anim: el.animate([at(from), at(to)], CARD_SLIDE) };
+  });
+  if (cardSlides.length) cardSlideTimer = setTimeout(endCardSlide, 430);
 }
 // Resizing the window (maximize, restore, dragging its edge) reflows everything at once: the panels and rewrapped text
 // take their new sizes straight away instead of each easing on its own while the screen grows (breeze.css, mentions.ts),
@@ -122,9 +173,8 @@ function placeSashes(): void {
     Object.assign(sash.style, { left: `${box[0]}px`, top: `${box[1]}px`, width: `${box[2]}px`, height: `${box[3]}px` });
   }
 }
-// Not every frame of a panel sliding open or shut (layoutSliding, drop.ts): placed once when it ends.
+// Not while a panel slides: the cards are still on their way, and endCardSlide places them.
 const sashWatch = new ResizeObserver(() => { if (!layoutSliding()) placeSashes(); });
-addEventListener('layoutslideend', placeSashes);
 new Set(sashCards.values()).forEach(c => sashWatch.observe(c));
 [document.body, $('#main'), $('#work')].forEach(el => sashWatch.observe(el));
 // Panels slide when they open, close or reset; settle the sashes once the slide ends.
