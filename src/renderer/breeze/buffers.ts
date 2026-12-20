@@ -86,6 +86,7 @@ async function swapWorkspace(info: RootInfo): Promise<void> {
 function resetWorkspace(): void {
   for (const b of buffers.values()) { b.ta?.remove(); b.big?.surface.remove(); }
   lspOn.clear(); // the main process stops the servers with the folder
+  closedTabs = []; // another folder's
   buffers.clear(); dirCache.clear(); expanded.clear(); loadingBuffers.clear();
   treeOrder = {};
   openTabs = []; active = null; rootInfo = null;
