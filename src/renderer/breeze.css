@@ -22956,18 +22956,6 @@ body > .board-preview.full {
   transform: rotate(-90deg);
 }
 
-/* Remove shows on hover, or when it has the keyboard focus. It keeps its place, so nothing jumps. */
-.ppl-kick {
-  margin: -4px 0;
-  opacity: 0;
-  transition: opacity .15s ease;
-}
-
-.ppl-row:hover .ppl-kick,
-.ppl-kick:focus-visible {
-  opacity: 1;
-}
-
 .ppl-link {
   display: flex;
   align-items: center;

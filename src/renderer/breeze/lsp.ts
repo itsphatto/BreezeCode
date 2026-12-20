@@ -342,8 +342,13 @@ async function renderOutline(): Promise<void> {
   outlineFor = b.path;
   outlineRows = list;
   // Redrawn only when it reads differently, so typing in a function doesn't rebuild the list.
-  const html = list.slice(0, 2000).map((s, i) => `<button class="outline-row" type="button" data-i="${i}" style="--depth:${Math.min(s.depth, 8)}"><span class="outline-name">${esc(s.name)}</span><span class="outline-kind">${SYMBOL_KINDS[s.kind] ?? ''}</span></button>`).join('');
-  if (outlineEl.dataset.html !== html || !outlineEl.querySelector('.outline-row')) { outlineEl.innerHTML = html; outlineEl.dataset.html = html; }
+  const html = list.slice(0, 2000).map((s, i) => `<button class="outline-row" type="button" data-i="${i}" data-depth="${Math.min(s.depth, 8)}"><span class="outline-name">${esc(s.name)}</span><span class="outline-kind">${SYMBOL_KINDS[s.kind] ?? ''}</span></button>`).join('');
+  if (outlineEl.dataset.html !== html || !outlineEl.querySelector('.outline-row')) {
+    outlineEl.innerHTML = html;
+    outlineEl.dataset.html = html;
+    // Set from here: the page's policy blocks style attributes in HTML.
+    outlineEl.querySelectorAll<HTMLElement>('[data-depth]').forEach(r => r.style.setProperty('--depth', r.dataset.depth!));
+  }
 }
 outlineEl.addEventListener('click', e => {
   const s = outlineRows[Number((e.target as HTMLElement).closest<HTMLElement>('[data-i]')?.dataset.i)];

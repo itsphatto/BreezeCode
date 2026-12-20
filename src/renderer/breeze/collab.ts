@@ -429,7 +429,6 @@ function renderPeople(): void {
   };
   const rows = collab.people.map(p => `<li class="ppl-row${collab.follow === p.peer ? ' on' : ''}" data-who="${escAttr(p.color)}">
       ${who(p)}
-      ${host && p.role !== 'host' ? `<button class="icon-btn ppl-kick" data-kick="${escAttr(p.peer)}" title="Remove ${escAttr(p.name || p.login)}" aria-label="Remove ${escAttr(p.name || p.login)}">${svgIcon('x', 14)}</button>` : ''}
       ${host && p.role !== 'host' ? `<button class="ppl-role ppl-role-btn" data-role-of="${escAttr(p.peer)}" aria-haspopup="menu" title="Change what ${escAttr(p.name || p.login)} may do">${PEOPLE_ROLE[p.role]}${CHEV}</button>` : `<span class="ppl-role">${PEOPLE_ROLE[p.role]}</span>`}
     </li>`).join('');
   const link = host && collab.httpsLink ? `<div class="ppl-label">Invite link</div>
@@ -447,14 +446,18 @@ function collabRoleMenu(btn: HTMLElement, peer: string): void {
   if (menuWasOpen(btn)) { closeMenu(); return; }
   const now = collab.people.find(p => p.peer === peer)?.role;
   const r = btn.getBoundingClientRect();
-  popupMenu(r.left, r.bottom + 4, (['edit', 'read'] as const).map(role => ({ label: PEOPLE_ROLE[role], checked: () => now === role, run: () => { void api.collab.setRole(peer, role); } })), undefined, btn);
+  popupMenu(r.left, r.bottom + 4, [
+    ...(['edit', 'read'] as const).map(role => ({ label: PEOPLE_ROLE[role], checked: () => now === role, run: () => { void api.collab.setRole(peer, role); } })),
+    { sep: true },
+    { label: 'Remove from session', run: () => { void api.collab.kick(peer); } },
+  ], undefined, btn);
 }
 document.getElementById('peopleBody')?.addEventListener('click', e => {
-  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-kick], [data-people], [data-role-of], [data-follow]');
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-people], [data-role-of], [data-follow]');
   if (!b) return;
   if (b.dataset.follow) { collabFollow(collab.follow === b.dataset.follow ? null : b.dataset.follow); return; }
   if (b.dataset.roleOf) { collabRoleMenu(b, b.dataset.roleOf); return; }
-  if (b.dataset.kick) { void api.collab.kick(b.dataset.kick); b.disabled = true; } else collabCopyLink();
+  collabCopyLink();
 });
 renderPeople();
 
