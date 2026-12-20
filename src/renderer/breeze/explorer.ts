@@ -687,8 +687,20 @@ async function pasteEntry(dir: string): Promise<void> {
   toast(`${clip.cut ? 'Moved' : 'Pasted'} ${baseName(to)}`);
 }
 
-const diffBody = (lines: string[]): string =>
-  lines.map(l => `<div class="dl ${diffLineClass(l)}">${esc(l) || ' '}</div>`).join('') || '<div class="dl">No textual changes.</div>';
+const diffRows = (lines: string[]): string[] =>
+  lines.length ? lines.map(l => `<div class="dl ${diffLineClass(l)}">${esc(l) || ' '}</div>`) : ['<div class="dl">No textual changes.</div>'];
+// A long diff is drawn in parts: the first lines now, more as its end scrolls near.
+function fillDiff(el: HTMLElement, rows: string[]): void {
+  let n = 500;
+  el.innerHTML = rows.slice(0, n).join('');
+  el.onscroll = rows.length <= n ? null : () => {
+    if (el.scrollHeight - el.scrollTop - el.clientHeight > 3000) return;
+    const more = Math.min(n, 4000); // bigger parts further in, so the end of a huge one isn't far
+    el.insertAdjacentHTML('beforeend', rows.slice(n, n + more).join(''));
+    n += more;
+    if (n >= rows.length) el.onscroll = null;
+  };
+}
 
 async function addToGitignore(p: string, isDir: boolean): Promise<void> {
   const entry = `/${p}${isDir ? '/' : ''}`;
@@ -750,8 +762,9 @@ async function showFileHistory(p: string): Promise<void> {
         let text: string;
         try { text = await api.git.fileShow(hash, p); } catch (e) { toastError(errMsg(e)); return; }
         const lines = text.split('\n').filter(l => !/^(?:diff --git|index |--- |\+\+\+ |new file mode|deleted file mode|similarity index|rename (?:from|to) )/.test(l));
-        diffEl.innerHTML = diffBody(lines);
+        fillDiff(diffEl, diffRows(lines));
         listEl.hidden = true; diffEl.hidden = false; back.hidden = false;
+        diffEl.scrollTop = 0;
         pill.textContent = hash.slice(0, 7);
       })());
     };

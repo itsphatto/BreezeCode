@@ -698,10 +698,10 @@ async function diffLinesOf(f: GitFile, staged: boolean): Promise<string[]> {
   return (await api.git.diff(f.path, staged)).split('\n').filter(l => !/^(?:diff --git|index |--- |\+\+\+ )/.test(l));
 }
 async function showDiff(f: GitFile, staged: boolean): Promise<void> {
-  let body: string;
-  try { body = diffBody(await diffLinesOf(f, staged)); } catch (e) { toastError(errMsg(e)); return; }
+  let rows: string[];
+  try { rows = diffRows(await diffLinesOf(f, staged)); } catch (e) { toastError(errMsg(e)); return; }
   const html = `<div class="diff-head"><span class="ico">${fileIcon(f.path)}</span><b>${esc(f.path)}</b><span class="pill">${staged ? 'Staged' : statusOf(f).title}</span></div>
-    <div class="diff">${body}</div>
+    <div class="diff"></div>
     <div class="row end mt-12"><button class="btn" id="diffOpen">Open File</button><button class="btn btn-primary" id="diffStage">${staged ? 'Unstage' : 'Stage'}</button></div>`;
   const toggleStage = () => void gitOp(() => (staged ? api.git.unstage([f.path], !!gitState.hasCommits) : api.git.stage([f.path])));
   // On the Source Control page the diff sits beside the changes; anywhere else it's a modal.
@@ -710,6 +710,7 @@ async function showDiff(f: GitFile, staged: boolean): Promise<void> {
     const before = document.querySelector<HTMLElement>('#scmDetail .scm-diff-view');
     const was = before && diffParts(before).map(g => g.map(e => e.outerHTML));
     showScmDetail(`<div class="scm-diff-view${was ? ' diff-swap' : ''}">${html}</div>`, el => {
+      fillDiff($('.diff', el), rows);
       if (was) fadeChangedParts(diffParts(el), was);
       $('#diffOpen', el).onclick = () => openFile(f.path); // beside the changes, which stay open
       // The file moves to the other list once staged or unstaged, so what's shown no longer matches it.
@@ -718,6 +719,7 @@ async function showDiff(f: GitFile, staged: boolean): Promise<void> {
     return;
   }
   openModal(html, m => {
+    fillDiff($('.diff', m), rows);
     $('#diffOpen', m).onclick = () => { closeModal(); openFile(f.path); };
     $('#diffStage', m).onclick = () => { closeModal(); toggleStage(); };
   }, undefined, 'top');

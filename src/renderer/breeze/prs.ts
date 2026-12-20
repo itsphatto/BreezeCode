@@ -205,13 +205,14 @@ const prFileSets = new WeakMap<Element, { files: GhFile[]; url: string }>();
 
 // One file's diff: a gutter of old and new line numbers, then the line. A file GitHub sent no patch for (too big, binary)
 // says so and links to it there.
-function patchHtml(patch: string | null, url: string): string {
-  if (patch === null) return `<div class="pr-nopatch">This file's diff isn't available here<button class="btn btn-sm" data-ext="${escAttr(url)}">Open on GitHub</button></div>`;
-  const rows = parsePatch(patch);
-  if (!rows.length) return '<div class="pr-nopatch">No textual changes</div>';
+function drawPatch(el: HTMLElement, patch: string | null, url: string): void {
+  const rows = patch === null ? [] : parsePatch(patch);
+  if (patch === null) el.innerHTML = `<div class="pr-nopatch">This file's diff isn't available here<button class="btn btn-sm" data-ext="${escAttr(url)}">Open on GitHub</button></div>`;
+  else if (!rows.length) el.innerHTML = '<div class="pr-nopatch">No textual changes</div>';
+  if (!rows.length) return;
   const sign = { add: '+', del: '-', ctx: ' ', hunk: '', note: '' };
-  const body = rows.map(r => `<div class="dl ${r.kind === 'ctx' ? '' : r.kind}"><span class="ln ln-old">${r.old ?? ''}</span><span class="ln ln-new">${r.new ?? ''}</span><span class="tx">${esc(sign[r.kind] + r.text) || ' '}</span></div>`).join('');
-  return `<div class="diff pr-diff">${body}</div>`;
+  el.innerHTML = '<div class="diff pr-diff"></div>';
+  fillDiff(el.firstElementChild as HTMLElement, rows.map(r => `<div class="dl ${r.kind === 'ctx' ? '' : r.kind}"><span class="ln ln-old">${r.old ?? ''}</span><span class="ln ln-new">${r.new ?? ''}</span><span class="tx">${esc(sign[r.kind] + r.text) || ' '}</span></div>`));
 }
 
 function prFilesHtml(files: GhFile[]): string {
@@ -233,7 +234,7 @@ function mountPrFiles(box: HTMLElement, files: GhFile[], url: string): void {
 function fillPrFile(box: Element, blk: HTMLElement): void {
   const set = prFileSets.get(box);
   const body = blk.querySelector<HTMLElement>('.pr-file-body');
-  if (set && body && !body.firstChild) body.innerHTML = patchHtml(set.files[Number(blk.dataset.i)].patch, set.url);
+  if (set && body && !body.firstChild) drawPatch(body, set.files[Number(blk.dataset.i)].patch, set.url);
 }
 
 /* ----- Pull requests: merging on GitHub ----- */

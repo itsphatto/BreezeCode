@@ -51,11 +51,11 @@ async function openReview(from: HTMLElement): Promise<void> {
     };
     const drawDiff = async () => {
       const f = files[at];
-      let html: string;
-      if (!f?.git) html = `<div class="dl">${f?.state === 'outside' ? 'This file is outside the open folder, so git has nothing to compare it with.' : 'Nothing differs from your last commit.'}</div>`;
-      else try { html = diffBody(await diffLinesOf(f.git, f.state === 'staged')); } catch (e) { html = `<div class="dl">${esc(errMsg(e))}</div>`; }
+      let rows: string[];
+      if (!f?.git) rows = [`<div class="dl">${f?.state === 'outside' ? 'This file is outside the open folder, so git has nothing to compare it with.' : 'Nothing differs from your last commit.'}</div>`];
+      else try { rows = diffRows(await diffLinesOf(f.git, f.state === 'staged')); } catch (e) { rows = [`<div class="dl">${esc(errMsg(e))}</div>`]; }
       if (files[at] !== f) return; // another file was picked meanwhile
-      diff.innerHTML = html;
+      fillDiff(diff, rows);
       diff.scrollTop = 0;
     };
     const drawActs = (sure = false) => {
