@@ -8,9 +8,10 @@ import * as path from 'node:path';
 // `dir`: an empty folder, listed so a folder a guest just made shows up before it has a file.
 export interface SharedEntry { path: string; size: number; openable: boolean; dir?: true }
 
-// A file's whole text must fit in one relay message (1 MiB), with room to grow while it's edited.
-export const MAX_SHARED_BYTES = 512 * 1024;
-export const MAX_SHARED_FILES = 10000;
+// A file's whole text and its edits must fit in what a session sends at once (collabwire.ts MAX_PAYLOAD), with room to grow.
+export const MAX_SHARED_BYTES = 5 * 1024 * 1024;
+// Every guest holds the whole list, and gets it again when a file is made or deleted. The host is told when it is cut.
+export const MAX_SHARED_FILES = 30000;
 // Files the text editor doesn't open, told by name (a binary file with a text name is refused when it's opened).
 const MEDIA = /\.(png|jpe?g|gif|webp|bmp|ico|icns|avif|svgz|mp4|webm|mov|mkv|avi|mp3|wav|ogg|flac|pdf|zip|gz|tgz|7z|rar|exe|dll|so|dylib|bin|wasm|class|jar|pyc|docx?|pptx?|xlsx?|woff2?|ttf|otf)$/i;
 
@@ -44,16 +45,19 @@ export async function listShared(root: string, ignoredDirs: ReadonlySet<string> 
   const out: SharedEntry[] = empty.filter(d => !excluded(d)).map(d => ({ path: d, size: 0, openable: false, dir: true as const }));
   for (const rel of files) {
     if (out.length >= MAX_SHARED_FILES) break;
-    if (excluded(rel)) continue;
-    let size: number;
-    try {
-      const st = await fsp.stat(path.join(root, rel));
-      if (!st.isFile()) continue;
-      size = st.size;
-    } catch { continue; }
-    out.push({ path: rel, size, openable: size <= MAX_SHARED_BYTES && !MEDIA.test(rel) });
+    if (!excluded(rel)) out.push({ path: rel, size: -1, openable: false });
   }
-  return out.sort((a, b) => a.path.localeCompare(b.path));
+  // A batch at a time: one by one is slow for a big project.
+  for (let i = 0; i < out.length; i += 64) {
+    await Promise.all(out.slice(i, i + 64).map(async e => {
+      if (e.dir) return;
+      try {
+        const st = await fsp.stat(path.join(root, e.path));
+        if (st.isFile()) Object.assign(e, { size: st.size, openable: st.size <= MAX_SHARED_BYTES && !MEDIA.test(e.path) });
+      } catch { /* gone meanwhile: left out below */ }
+    }));
+  }
+  return out.filter(e => e.size >= 0).sort((a, b) => a.path.localeCompare(b.path));
 }
 
 /** The absolute path for a guest's `rel`, or null unless it is a listed, shared file inside `root`. */

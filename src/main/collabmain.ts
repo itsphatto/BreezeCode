@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
 import { HostSession, GuestSession, type Role, type User } from './collabsession';
 import { RelayLink } from './collabwire';
-import { listShared, pathIn, sharedPath, type SharedEntry } from './collabshare';
+import { MAX_SHARED_FILES, listShared, pathIn, sharedPath, type SharedEntry } from './collabshare';
 import { EditChannel, diffEdit, type TextEdit } from './collabdoc';
 
 export const INVITE_PREFIX = 'breeze://join/';
@@ -255,7 +255,7 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
       stopAll();
       emit({ type: 'status', status: 'failed', detail: reason || `closed (${code})` });
     });
-    return { sessionId: id, link: INVITE_PREFIX + id, httpsLink: `${url.replace(/\/+$/, '')}/j/${id}`, shared: [...shared] };
+    return { sessionId: id, link: INVITE_PREFIX + id, httpsLink: `${url.replace(/\/+$/, '')}/j/${id}`, shared: [...shared], ...(list.length >= MAX_SHARED_FILES ? { cutAt: MAX_SHARED_FILES } : {}) };
   }));
   deps.handle('collab:approve', (_e, peer, role) => host?.approve(String(peer), role === 'edit' || role === 'read' ? role as Role : null));
   deps.handle('collab:kick', (_e, peer) => host?.kick(String(peer)));

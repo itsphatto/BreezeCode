@@ -57,3 +57,12 @@ test('lists an empty folder as a dir entry', async () => {
   const dirs = (await listShared(root)).filter(e => e.dir).map(e => e.path);
   assert.deepEqual(dirs, ['empty/inner']);
 });
+
+test('a file of up to 5 MB can be opened, a bigger one is only listed', async () => {
+  const { root } = project();
+  fs.writeFileSync(path.join(root, 'ok.txt'), Buffer.alloc(5 * 1024 * 1024, 97));
+  fs.writeFileSync(path.join(root, 'over.txt'), Buffer.alloc(5 * 1024 * 1024 + 1, 97));
+  const list = await listShared(root);
+  assert.equal(list.find(e => e.path === 'ok.txt').openable, true);
+  assert.equal(list.find(e => e.path === 'over.txt').openable, false);
+});

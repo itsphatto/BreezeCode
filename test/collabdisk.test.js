@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { GuestSession } = require('../src/main/collabsession.js');
-const { unpackFrame, packFrame } = require('../src/main/collabwire.js');
+const { unpackFrame, packFrame, splitPayload, PartJoiner } = require('../src/main/collabwire.js');
 const { registerCollab } = require('../src/main/collabmain.js');
 
 const user = login => ({ provider: 'github', login, name: login, avatar: '' });
@@ -17,6 +17,7 @@ async function session(t, files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'collabdisk-'));
   for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(root, f), text);
   const link = new EventEmitter();
+  const joiner = new PartJoiner();
   let sock;
   const real = globalThis.WebSocket;
   globalThis.WebSocket = class {
@@ -25,7 +26,9 @@ async function session(t, files) {
     send(d) {
       if (typeof d === 'string') { const m = JSON.parse(d); if (m.t !== 'hello' && m.t !== 'admit') setImmediate(() => link.emit('text', { ...m, from: 'h' })); return; }
       const f = unpackFrame(d);
-      setImmediate(() => link.emit('bin', 'h', f.payload));
+      assert.ok(d.length <= 1 << 20); // the relay's cap
+      const whole = joiner.add('h', f.payload);
+      if (whole) setImmediate(() => link.emit('bin', 'h', whole));
     }
     close() {}
   };
@@ -42,7 +45,7 @@ async function session(t, files) {
   const shared = await call('collab:share');
   assert.equal(shared.error, undefined);
   link.send = m => setImmediate(() => sock.onmessage({ data: JSON.stringify({ ...m, from: 'g' }) }));
-  link.sendBin = (_to, p) => setImmediate(() => sock.onmessage({ data: packFrame('g', p).buffer }));
+  link.sendBin = (_to, p) => { for (const part of splitPayload(p)) setImmediate(() => sock.onmessage({ data: packFrame('g', part).buffer })); };
   link.close = () => {};
   const guest = new GuestSession({ link });
   t.after(() => { guest.leave(); call('collab:end'); globalThis.WebSocket = real; fs.rmSync(root, { recursive: true, force: true }); });
@@ -94,4 +97,10 @@ test('a file the host has open is left to its page', async t => {
   s.write('a.ts', 'new');
   await new Promise(r => setTimeout(r, 100));
   assert.equal(s.guest.docText('a.ts'), 'old'); // the page's reload brings the edit, once
+});
+
+test('a 4 MB file reaches a guest, in frames the relay takes', async t => {
+  const text = 'line of text\n'.repeat(330_000);
+  const s = await session(t, { 'big.txt': text });
+  assert.equal((await s.guest.open('big.txt')).length, text.length);
 });

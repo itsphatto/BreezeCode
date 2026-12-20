@@ -303,7 +303,7 @@ interface BreezeApi {
   };
   // Collaborative sessions (collab.ts, main collabmain.ts). Failures come back as { error, code }.
   collab: {
-    share(): Promise<CollabFail | { sessionId: string; link: string; httpsLink: string; shared: string[] }>;
+    share(): Promise<CollabFail | { sessionId: string; link: string; httpsLink: string; shared: string[]; cutAt?: number }>;
     approve(peer: string, role: CollabRole | null): Promise<void>;
     kick(peer: string): Promise<void>;
     end(): Promise<void>;

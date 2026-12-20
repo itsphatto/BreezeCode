@@ -135,7 +135,7 @@ async function collabShare(): Promise<void> {
   collab.httpsLink = r.httpsLink;
   for (const b of buffers.values()) void collabAdopt(b);
   collabStatus();
-  collabCopyLink('Session started. Invite link copied');
+  collabCopyLink(r.cutAt ? `Invite link copied. This folder is big: guests see the first ${r.cutAt.toLocaleString()} files` : 'Session started. Invite link copied');
 }
 
 // The invite link to the clipboard, with a toast saying so (no dialog in the way).
