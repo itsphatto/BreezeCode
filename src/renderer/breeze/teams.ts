@@ -261,7 +261,7 @@ function teamSummary(tab: AgentTabState, team: AgentTeamState, ev: AgentEvent): 
     const files = [...r.files].filter(p => !crossed.has(crossingKey(r.agent, p))); // a crossing was put back
     let what: string;
     if (team.failed?.has(r.agent)) what = '<span class="ts-unfinished">not finished</span>';
-    else if (files.length) what = files.map(p => `<code>${esc(p)}</code>`).join('');
+    else if (files.length) what = files.map(p => `<code data-review-file="${escAttr(p)}">${esc(p)}</code>`).join('');
     else what = '<span class="ts-none">No files changed</span>';
     return `<div class="ts-member">${agentBadge(r.agent)}<div class="ts-files">${what}</div></div>`;
   }).join('');
@@ -277,7 +277,7 @@ function teamSummary(tab: AgentTabState, team: AgentTeamState, ev: AgentEvent): 
   let title = 'Team finished';
   if (team.stopped) title = 'Team stopped';
   else if (trouble) title = 'Team finished, with problems';
-  const el = addMsg(`<div class="card team-summary${trouble ? ' trouble' : ''}"><h5>${svgIcon(trouble ? 'alert' : 'check', 14)} ${title}</h5><div class="ts-members">${memberRows}</div>${crossings}${notesHtml}${changedHtml}${skipped}${error}</div>`, tab);
+  const el = addMsg(`<div class="card team-summary${trouble ? ' trouble' : ''}"><h5>${svgIcon(trouble ? 'alert' : 'check', 14)} ${title}</h5><div class="ts-members">${memberRows}</div>${crossings}${notesHtml}${changedHtml}${skipped}${error}${memberRows.includes('data-review-file') ? '<div class="row"><button class="btn btn-sm" type="button" data-review>Review changes</button></div>' : ''}</div>`, tab);
   $$<HTMLElement>('.ts-changed', el).forEach(row => {
     const path = row.dataset.path ?? '';
     const undo = row.querySelector<HTMLButtonElement>('[data-ts="undo"]');
@@ -1052,7 +1052,8 @@ function editsHtml(files: string[], commands: number): string {
       <span class="nm">${esc(f)}</span><span class="re-n" data-n></span></button>`).join('');
   return `<div class="run-edits"><div class="re-head"><span class="re-what">${esc(editsText(files, commands))}</span>
     <span class="re-n" data-total></span><span class="re-dot">·</span>
-    <button class="re-view" type="button" aria-expanded="false">View changes${svgIcon('chevronRight', 12)}</button></div>
+    <button class="re-view" type="button" aria-expanded="false">View changes${svgIcon('chevronRight', 12)}</button><span class="re-dot">·</span>
+    <button class="re-view" type="button" data-review>Review</button></div>
     <div class="re-files">${rows}</div></div>`;
 }
 const countHtml = (c: { added: number; removed: number }) => `<span class="re-add">+${c.added}</span><span class="re-del">−${c.removed}</span>`;
@@ -1101,7 +1102,7 @@ document.addEventListener('click', e => {
     tests.title = open ? 'Hide the failures' : 'Show the failures';
     return;
   }
-  const view = t.closest<HTMLElement>('.run-edits .re-view');
+  const view = t.closest<HTMLElement>('.run-edits .re-view:not([data-review])');
   if (view) {
     const open = view.closest('.run-edits')!.classList.toggle('open');
     view.setAttribute('aria-expanded', String(open));

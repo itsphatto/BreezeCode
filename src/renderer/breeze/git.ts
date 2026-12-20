@@ -685,16 +685,17 @@ function fadeChangedParts(now: HTMLElement[][], was: string[][]): void {
   const targets = lines.length > 300 ? [...changed.filter(e => !e.matches('.dl')), lines[0].parentElement!] : changed;
   for (const e of targets) e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
 }
+// A changed file's diff, line by line; a new file is all added lines.
+async function diffLinesOf(f: GitFile, staged: boolean): Promise<string[]> {
+  if (f.x === '?') {
+    const r = await api.fs.readFile(f.path);
+    return (r.text ?? '(binary file)').split('\n').map(l => '+' + l);
+  }
+  return (await api.git.diff(f.path, staged)).split('\n').filter(l => !/^(?:diff --git|index |--- |\+\+\+ )/.test(l));
+}
 async function showDiff(f: GitFile, staged: boolean): Promise<void> {
-  let text = '';
-  try {
-    if (f.x === '?') {
-      const r = await api.fs.readFile(f.path);
-      text = (r.text ?? '(binary file)').split('\n').map(l => '+' + l).join('\n');
-    } else text = await api.git.diff(f.path, staged);
-  } catch (e) { toast(errMsg(e)); return; }
-  const lines = text.split('\n').filter(l => !/^(?:diff --git|index |--- |\+\+\+ )/.test(l));
-  const body = lines.map(l => `<div class="dl ${diffLineClass(l)}">${esc(l) || ' '}</div>`).join('') || '<div class="dl">No textual changes.</div>';
+  let body: string;
+  try { body = diffBody(await diffLinesOf(f, staged)); } catch (e) { toast(errMsg(e)); return; }
   const html = `<div class="diff-head"><span class="ico">${fileIcon(f.path)}</span><b>${esc(f.path)}</b><span class="pill">${staged ? 'Staged' : statusOf(f).title}</span></div>
     <div class="diff">${body}</div>
     <div class="row end mt-12"><button class="btn" id="diffOpen">Open File</button><button class="btn btn-primary" id="diffStage">${staged ? 'Unstage' : 'Stage'}</button></div>`;
