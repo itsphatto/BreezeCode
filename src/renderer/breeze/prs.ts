@@ -315,7 +315,7 @@ async function mergePr(pr: GhPull, method: PrMergeMethod): Promise<void> {
   // The branch the pull request went into now has new commits on GitHub: bring them in when that's the branch checked out.
   if (rootInfo?.root === root && gitState.branch === pr.base) {
     // Only with the repository trusted: a pull runs its hooks and filters (ensureGitTrust, git.ts).
-    if (await ensureGitTrust()) try { await api.git.sync('pull'); } catch (e) { toast(`Merged #${n}, but pulling ${pr.base} failed: ${errMsg(e)}`); }
+    if (await ensureGitTrust()) try { await api.git.sync('pull'); } catch (e) { toastError(`Merged #${n}, but pulling ${pr.base} failed: ${errMsg(e)}`); }
     await refreshGit();
   }
 }
@@ -560,7 +560,7 @@ async function openPr(n: number): Promise<void> {
     syncComposer('');
     const r = await ghSafe(api.gh.comment(n, text));
     sending = false;
-    if (!shown()) { if (!r.ok) toast('Couldn\'t post your comment'); return; }
+    if (!shown()) { if (!r.ok) toastError('Couldn\'t post your comment'); return; }
     if (!r.ok) {
       const btn = view.querySelector<HTMLButtonElement>('#prCommentSend'); // the tab may have been redrawn meanwhile
       if (btn) btn.textContent = 'Comment';

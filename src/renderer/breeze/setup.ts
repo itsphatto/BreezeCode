@@ -86,7 +86,7 @@ async function toggleFeed(id: string): Promise<void> {
   }
   // A feed only counts as connected once the site really has a sign-in; closing the window unsigned adds nothing.
   signedIn[id] = await connectFeed(site);
-  if (!signedIn[id]) { toast(`Couldn't confirm a ${site.name} sign-in, so it isn't connected. Try Connect again and sign in first.`); return; }
+  if (!signedIn[id]) { toastError(`Couldn't confirm a ${site.name} sign-in, so it isn't connected. Try Connect again and sign in first.`); return; }
   appState.vibeSites = [...appState.vibeSites, id];
   appState.vibeSite = id;
   saveApp();
@@ -362,7 +362,7 @@ function bindToolButtons(root: HTMLElement): void {
         if (await api.sys.runCommand(cmd)) { installStarted = Date.now(); toast(`Launched terminal command: ${cmd}`); }
         else toast(`Breeze can't run that command. Run it yourself: ${cmd}`);
       } catch (err) {
-        toast(`Failed to run command: ${errMsg(err)}`);
+        toastError(`Failed to run command: ${errMsg(err)}`);
       } finally {
         setTimeout(() => {
           b.classList.remove('busy');
@@ -1406,7 +1406,7 @@ async function openFromHome(dir: string, row: HTMLElement): Promise<void> {
   if (rootInfo?.root !== dir) {
     if (!(await confirmDiscard())) return;
     row.classList.add('busy');
-    try { await loadWorkspace(await api.fs.openRecent(dir)); } catch (e) { row.classList.remove('busy'); toast(errMsg(e)); renderHome(); return; }
+    try { await loadWorkspace(await api.fs.openRecent(dir)); } catch (e) { row.classList.remove('busy'); toastError(errMsg(e)); renderHome(); return; }
   }
   leaveHome();
 }

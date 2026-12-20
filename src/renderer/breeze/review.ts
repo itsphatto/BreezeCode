@@ -33,7 +33,7 @@ async function openReview(from: HTMLElement): Promise<void> {
   const paths = $$<HTMLElement>('[data-edit-file], [data-review-file]', from).map(e => (e.dataset.editFile ?? e.dataset.reviewFile) as string);
   const tests = reviewTests(from);
   let st: GitStatus;
-  try { st = await api.git.status(); } catch (e) { toast(errMsg(e)); return; }
+  try { st = await api.git.status(); } catch (e) { toastError(errMsg(e)); return; }
   if (!st.repo) { toast('Reviewing needs a git repository. Start one from Source Control'); return; }
   let files = reviewFiles(paths, st.files ?? []), at = Math.max(0, files.findIndex(f => f.state === 'changed' || f.state === 'new'));
   openModal(`<h3>Review changes</h3>

@@ -475,7 +475,7 @@ async function newEntry(dir: string, folder: boolean): Promise<void> {
   const rel = joinPath(dir, name.replaceAll('\\', '/').replace(/^\/+/, ''));
   try {
     if (folder) await api.fs.createDir(rel); else await api.fs.createFile(rel);
-  } catch (e) { toast(errMsg(e)); return; }
+  } catch (e) { toastError(errMsg(e)); return; }
   for (let d = dirName(rel); d; d = dirName(d)) expanded.add(d);
   if (folder) expanded.add(rel);
   await refreshTree(); saveSession();
@@ -497,7 +497,7 @@ async function renameEntry(p: string): Promise<void> {
 }
 async function moveEntry(p: string, to: string): Promise<void> {
   if (p === to || bigMoveRefused(p)) return;
-  try { await api.fs.rename(p, to); } catch (e) { toast(errMsg(e)); return; }
+  try { await api.fs.rename(p, to); } catch (e) { toastError(errMsg(e)); return; }
   const move = (x: string) => {
     if (x === p) return to;
     return x.startsWith(p + '/') ? to + x.slice(p.length) : x;
@@ -535,7 +535,7 @@ function deleteEntry(p: string, isDir: boolean): void {
   background((async () => {
     const prev = treeOrder[dirName(p)];
     let stash: string | null;
-    try { stash = await trashEntry(p); } catch (e) { toast(errMsg(e)); return; }
+    try { stash = await trashEntry(p); } catch (e) { toastError(errMsg(e)); return; }
     pushAppAction({ type: 'tree-delete', path: p, isDir, stash, prevOrder: prev && [...prev], name: baseName(p) });
     toast(`Moved ${baseName(p)} to the ${binName()} · Ctrl+Z to undo`);
   })());
@@ -580,14 +580,14 @@ async function pasteEntry(dir: string): Promise<void> {
   if (dir === src || dir.startsWith(src + '/')) { toast("A folder can't be pasted inside itself"); return; }
   if (clip.cut && dirName(src) === dir) { treeClip = null; renderTree(); return; } // cut and pasted back where it was
   let taken: Set<string>;
-  try { taken = new Set((await api.fs.readDir(dir)).map(x => x.name.toLowerCase())); } catch (e) { toast(errMsg(e)); return; }
+  try { taken = new Set((await api.fs.readDir(dir)).map(x => x.name.toLowerCase())); } catch (e) { toastError(errMsg(e)); return; }
   const to = joinPath(dir, freeName(baseName(src), taken));
   if (clip.cut) {
     if (bigMoveRefused(src)) return;
     treeClip = null;
     await moveEntry(src, to);
   } else {
-    try { await api.fs.copy(src, to); } catch (e) { toast(errMsg(e)); return; }
+    try { await api.fs.copy(src, to); } catch (e) { toastError(errMsg(e)); return; }
     for (let d = dir; d; d = dirName(d)) expanded.add(d);
     await refreshTree(); saveSession();
   }
@@ -606,7 +606,7 @@ async function addToGitignore(p: string, isDir: boolean): Promise<void> {
   if (!listed) {
     const nl = text.includes('\r\n') ? '\r\n' : '\n';
     const next = text + (text && !text.endsWith('\n') ? nl : '') + entry + nl;
-    try { await api.fs.writeFile('.gitignore', next); } catch (e) { toast(errMsg(e)); return; }
+    try { await api.fs.writeFile('.gitignore', next); } catch (e) { toastError(errMsg(e)); return; }
     const open = buffers.get('.gitignore');
     if (open?.kind === 'text' && !isDirty(open)) await reloadText(open);
     if (!dirCache.has('') || !(dirCache.get('') ?? []).some(x => x.name === '.gitignore')) await refreshTree();
@@ -629,7 +629,7 @@ async function removeFromGitignore(p: string): Promise<void> {
   const lines = text.split(/\r?\n/);
   const kept = lines.filter(l => !names.has(l.trim()));
   if (kept.length === lines.length) { toast(`${p} is ignored by a pattern, not a line of its own. Edit .gitignore to change it`); return; }
-  try { await api.fs.writeFile('.gitignore', kept.join(nl)); } catch (e) { toast(errMsg(e)); return; }
+  try { await api.fs.writeFile('.gitignore', kept.join(nl)); } catch (e) { toastError(errMsg(e)); return; }
   const open = buffers.get('.gitignore');
   if (open?.kind === 'text' && !isDirty(open)) await reloadText(open);
   queueGitRefresh();
@@ -638,7 +638,7 @@ async function removeFromGitignore(p: string): Promise<void> {
 
 async function showFileHistory(p: string): Promise<void> {
   let commits: { hash: string; author: string; when: string; subject: string }[];
-  try { commits = await api.git.fileLog(p); } catch (e) { toast(/not a git repository/i.test(errMsg(e)) ? 'This folder is not a git repository' : errMsg(e)); return; }
+  try { commits = await api.git.fileLog(p); } catch (e) { toastError(/not a git repository/i.test(errMsg(e)) ? 'This folder is not a git repository' : errMsg(e)); return; }
   if (!commits.length) { toast(`${baseName(p)} has no commits yet`); return; }
   const list = commits.map(c => `<button class="fh-row" type="button" data-hash="${escAttr(c.hash)}"><span class="fh-hash">${esc(c.hash.slice(0, 7))}</span><span class="fh-subj">${esc(c.subject)}</span><span class="fh-meta">${esc(c.author)} · ${esc(c.when)}</span></button>`).join('');
   openModal(`<div class="diff-head"><span class="ico">${fileIcon(p)}</span><b>${esc(p)}</b><span class="pill" id="fhPill">${plural(commits.length, 'commit')}</span></div>
@@ -655,7 +655,7 @@ async function showFileHistory(p: string): Promise<void> {
       const hash = row.dataset.hash as string;
       background((async () => {
         let text: string;
-        try { text = await api.git.fileShow(hash, p); } catch (e) { toast(errMsg(e)); return; }
+        try { text = await api.git.fileShow(hash, p); } catch (e) { toastError(errMsg(e)); return; }
         const lines = text.split('\n').filter(l => !/^(?:diff --git|index |--- |\+\+\+ |new file mode|deleted file mode|similarity index|rename (?:from|to) )/.test(l));
         diffEl.innerHTML = diffBody(lines);
         listEl.hidden = true; diffEl.hidden = false; back.hidden = false;

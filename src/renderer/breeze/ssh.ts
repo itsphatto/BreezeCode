@@ -69,11 +69,11 @@ function openKeySetup(hostId: string): void {
       $$<HTMLElement>('#sshKind button', m).forEach(x => x.classList.toggle('on', x === b));
     });
     $('#sshCopyKey', m).onclick = () => background(api.ssh.keyInfo(true).then(r => {
-      if (!r.publicKey) { toast(r.error ?? 'Breeze could not make its key'); return; }
-      return navigator.clipboard.writeText(r.publicKey).then(() => toast('Public key copied'), () => toast('Couldn’t copy to the clipboard'));
+      if (!r.publicKey) { toastError(r.error ?? 'Breeze could not make its key'); return; }
+      return navigator.clipboard.writeText(r.publicKey).then(() => toast('Public key copied'), () => toastError('Couldn’t copy to the clipboard'));
     }));
     $('#sshUseKey', m).onclick = () => background(api.ssh.useKey(h.id).then(r => {
-      if (!r.hosts) { toast(r.error ?? 'Could not set the key'); return; }
+      if (!r.hosts) { toastError(r.error ?? 'Could not set the key'); return; }
       sshHosts = r.hosts; closeModal(); refreshSshHosts(); renderPortsPane();
       toast(`${h.name} now signs in with Breeze's key`);
     }));
@@ -87,7 +87,7 @@ async function runKeySetup(hostId: string, kind: 'posix' | 'windows'): Promise<v
   sshKeyBusy.delete(hostId);
   if (r.hosts) sshHosts = r.hosts;
   sshKeyNote.set(hostId, r.ok ? { ok: true, text: 'Key sign-in is ready' } : { ok: false, text: r.error ?? 'Key sign-in did not work' });
-  toast(r.ok ? `Key sign-in is ready for ${name}` : (r.error ?? 'Key sign-in did not work'));
+  (r.ok ? toast : toastError)(r.ok ? `Key sign-in is ready for ${name}` : (r.error ?? 'Key sign-in did not work'));
   refreshSshHosts(); renderPortsPane();
 }
 
@@ -107,7 +107,7 @@ api.ssh.onLocalState(s => { sshLocal = s; sshLocalAt = Date.now(); renderSshPc()
 api.ssh.onLocalDone(r => {
   sshLocalError = r.ok || r.cancelled ? '' : (r.error ?? 'That did not work');
   if (r.cancelled) toast(r.message ?? 'Cancelled. Nothing changed.');
-  else if (!r.ok) toast(r.error ?? 'That did not work');
+  else if (!r.ok) toastError(r.error ?? 'That did not work');
   else if (r.action === 'off') toast('The SSH server on this PC is off');
   else if (r.verified === false) { sshLocalError = `The SSH server is on, but key sign-in did not work yet${r.note ? `: ${r.note}` : '.'}`; toast(sshLocalError); }
   else toast('This PC is ready. Choose Connect to open a terminal on it.');
@@ -166,12 +166,12 @@ function bindSshPc(box: HTMLElement): void {
   const go = $<HTMLButtonElement>('#sshPcGo', box);
   if (go) go.onclick = () => {
     go.disabled = true; sshLocalError = '';
-    background(api.ssh.localSetup().then(r => { if (r.error) { toast(r.error); go.disabled = false; } }));
+    background(api.ssh.localSetup().then(r => { if (r.error) { toastError(r.error); go.disabled = false; } }));
   };
   const off = $<HTMLButtonElement>('#sshPcOff', box);
   if (off) off.onclick = () => {
     off.disabled = true; sshLocalError = '';
-    background(api.ssh.localOff().then(r => { if (r.error) { toast(r.error); off.disabled = false; } }));
+    background(api.ssh.localOff().then(r => { if (r.error) { toastError(r.error); off.disabled = false; } }));
   };
   const check = $('#sshPcCheck', box);
   if (check) check.onclick = () => loadSshLocal(true);
@@ -288,11 +288,11 @@ function bindSshSettings(pane: HTMLElement): void {
     if (sshEditing) host.id = sshEditing;
     background(api.ssh.saveHost(host).then(r => {
       save.disabled = false;
-      if (r.error || !r.hosts) { toast(r.error ?? 'Could not save the host'); return; }
+      if (r.error || !r.hosts) { toastError(r.error ?? 'Could not save the host'); return; }
       sshHosts = r.hosts; sshEditing = null; renderPortsPane();
       toast('Host saved');
       refreshSettings();
-    }, err => { save.disabled = false; toast(errMsg(err)); }));
+    }, err => { save.disabled = false; toastError(errMsg(err)); }));
   };
   $$<HTMLInputElement>('#sshForm input', pane).forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save?.click(); } }));
   const ports = $('#sshPorts', pane);
@@ -496,12 +496,12 @@ function renderPortsPane(): void {
     fwd.disabled = true;
     background(api.ssh.forward(val('portHost'), local, remote).then(r => {
       fwd.disabled = false;
-      if (r.error) { toast(r.error); return; }
+      if (r.error) { toastError(r.error); return; }
       if (r.tunnel && !sshTunnels.some(t => t.id === r.tunnel!.id)) sshTunnels = [...sshTunnels, r.tunnel];
       for (const id of ['portRemote', 'portLocal']) { const el = $<HTMLInputElement>(`#${id}`, pane); if (el) el.value = ''; }
       renderPortsList();
       renderRemoteButton();
-    }, err => { fwd.disabled = false; toast(errMsg(err)); }));
+    }, err => { fwd.disabled = false; toastError(errMsg(err)); }));
   };
   $$<HTMLInputElement>('.ports-add input', pane).forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); fwd.click(); } }));
 }

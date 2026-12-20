@@ -651,9 +651,30 @@ const byDirThenName = (a: DirEntry, b: DirEntry): number => {
 function toast(text: string): void {
   const t = document.createElement('div');
   t.className = 'toast'; t.textContent = text;
-  $('#toastRoot').replaceChildren(t);
+  $('#toastRoot .toast:not(.error)')?.remove();
+  $('#toastRoot').append(t);
   sfx.play('ping');
-  setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 200); }, 2600);
+  setTimeout(() => closeToast(t), 2600);
+}
+function closeToast(t: HTMLElement): void { t.classList.add('out'); setTimeout(() => t.remove(), 200); }
+// Something went wrong: it stays until closed, and can be copied. The same one again isn't shown twice; the oldest goes
+// once there are more than three.
+function toastError(text: string): void {
+  const root = $('#toastRoot');
+  $$('.toast.error:not(.out)', root).find(x => x.dataset.text === text)?.remove();
+  const t = document.createElement('div');
+  t.className = 'toast error';
+  t.setAttribute('role', 'alert');
+  t.dataset.text = text;
+  t.innerHTML = `${svgIcon('alert', 14)}<span class="toast-text">${esc(text)}</span><button class="icon-btn" type="button" data-t="copy" title="Copy" aria-label="Copy the message">${svgIcon('copy', 14)}</button><button class="icon-btn" type="button" data-t="close" title="Close" aria-label="Close the message">${svgIcon('x', 14)}</button>`;
+  t.onclick = e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-t]');
+    if (b?.dataset.t === 'close') closeToast(t);
+    else if (b) void navigator.clipboard.writeText(text).then(() => setIcon(b, 'check'), () => { /* it can still be selected */ });
+  };
+  root.prepend(t);
+  $$('.toast.error:not(.out)', root)[3]?.remove();
+  sfx.play('ping');
 }
 // Springs for el.animate(), which can't read a CSS variable: the same curves as --spring and --spring-bounce in
 // breeze.css (test/springs.test.js keeps them in step).
@@ -705,9 +726,9 @@ function rollCount(el: HTMLElement, text: string): void {
   const to = el.getBoundingClientRect().width;
   if (Math.abs(from - to) >= 1 && getComputedStyle(el).display !== 'inline') el.animate([{ width: `${from}px` }, { width: `${to}px` }], { duration: 320, easing: SPRING });
 }
-// Starts async work without waiting for it; a failure shows as a toast.
+// Starts async work without waiting for it; a failure shows until it is closed.
 function background(work: Promise<unknown>): void {
-  work.catch(e => toast(errMsg(e)));
+  work.catch(e => toastError(errMsg(e)));
 }
 // document.startViewTransition for the page's morphs. Its `ready` rejects whenever the transition is skipped, which is
 // expected: another one started, the page was hidden, or two pages carried the same view-transition-name for a moment

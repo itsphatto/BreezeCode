@@ -218,7 +218,7 @@ async function goToDefinition(b: EditorBuffer, off: number): Promise<void> {
   await lspFlush(b);
   const p = lspPosOf(b.text, off);
   let defs: LspLocation[];
-  try { defs = await api.lsp.definition(b.path, p.line, p.ch); } catch (e) { toast(errMsg(e)); return; }
+  try { defs = await api.lsp.definition(b.path, p.line, p.ch); } catch (e) { toastError(errMsg(e)); return; }
   if (!defs.length) { toast('No definition found'); return; }
   openLocation(defs[0]);
 }
@@ -228,7 +228,7 @@ async function findReferences(): Promise<void> {
   await lspFlush(t.b);
   const p = lspPosOf(t.b.text, t.off);
   let refs: LspLocation[];
-  try { refs = await api.lsp.references(t.b.path, p.line, p.ch); } catch (e) { toast(errMsg(e)); return; }
+  try { refs = await api.lsp.references(t.b.path, p.line, p.ch); } catch (e) { toastError(errMsg(e)); return; }
   if (!refs.length) { toast('No references found'); return; }
   const rows = refs.map((r, i) => `<div class="qo-item" data-i="${i}"><span>${fileIcon(r.path ?? '')}&nbsp; ${esc(baseName(r.path ?? ''))}<small>:${r.line + 1}</small></span><small class="ref-text">${esc((r.text ?? '').trim())}</small></div>`);
   openModal(`<h3>${plural(refs.length, 'reference')}</h3><div class="qo-list">${rows.join('')}</div>`, m => {
@@ -265,7 +265,7 @@ async function doRename(b: EditorBuffer, off: number, name: string): Promise<voi
   await lspFlush(b);
   const p = lspPosOf(b.text, off);
   let edits: Record<string, LspEdit[]>;
-  try { edits = await api.lsp.rename(b.path, p.line, p.ch, name); } catch (e) { toast(errMsg(e)); return; }
+  try { edits = await api.lsp.rename(b.path, p.line, p.ch, name); } catch (e) { toastError(errMsg(e)); return; }
   const files = Object.keys(edits);
   if (!files.length) { toast("That can't be renamed"); return; }
   const count = await applyFileEdits({ edits, create: [], skipped: 0 }, 'rename');
@@ -292,7 +292,7 @@ async function applyFileEdits(fe: LspFileEdits, what: string): Promise<number> {
       if (r.text == null) continue;
       await api.fs.writeFile(path, applyPosEdits(r.text, list));
       count += list.length;
-    } catch (e) { toast(`Couldn't ${what} in ${baseName(path)}: ${errMsg(e)}`); }
+    } catch (e) { toastError(`Couldn't ${what} in ${baseName(path)}: ${errMsg(e)}`); }
   }
   return count;
 }
@@ -311,7 +311,7 @@ async function formatDocument(b: EditorBuffer | undefined, quiet = false): Promi
   try {
     const asked = api.lsp.format(b.path, style.tabSize, style.insertSpaces);
     edits = quiet ? await Promise.race([asked, new Promise<null>(res => setTimeout(res, 2000, null))]) : await asked;
-  } catch (e) { if (!quiet) toast(errMsg(e)); return; }
+  } catch (e) { if (!quiet) toastError(errMsg(e)); return; }
   if (!edits || b.text !== before || b.ta !== ta) return; // typed on meanwhile: those edits are for older text
   const out = applyPosEdits(before, edits);
   if (out === before) { if (!quiet) toast('Already formatted'); return; }
@@ -368,7 +368,7 @@ async function goToSymbol(): Promise<void> {
   if (!t) return;
   await lspFlush(t.b);
   let list: LspSymbol[];
-  try { list = await api.lsp.symbols(t.b.path); } catch (e) { toast(errMsg(e)); return; }
+  try { list = await api.lsp.symbols(t.b.path); } catch (e) { toastError(errMsg(e)); return; }
   if (!list.length) { toast('No symbols in this file'); return; }
   const items: CmdPickItem[] = list.map(s => ({
     label: s.name, detail: [SYMBOL_KINDS[s.kind], s.parent].filter(Boolean).join(' in '), icon: 'code',
@@ -383,11 +383,11 @@ async function goToSymbol(): Promise<void> {
 async function lspActions(b: EditorBuffer & { ta: CodeSurface }, only: string[]): Promise<LspAction[] | null> {
   await lspFlush(b);
   const s = lspPosOf(b.text, b.ta.selectionStart), e = lspPosOf(b.text, b.ta.selectionEnd);
-  try { return await api.lsp.codeActions(b.path, s.line, s.ch, e.line, e.ch, only); } catch (err) { toast(errMsg(err)); return null; }
+  try { return await api.lsp.codeActions(b.path, s.line, s.ch, e.line, e.ch, only); } catch (err) { toastError(errMsg(err)); return null; }
 }
 async function runLspAction(b: EditorBuffer & { ta: CodeSurface }, a: LspAction, done: (count: number) => string): Promise<void> {
   let fe: LspFileEdits;
-  try { fe = await api.lsp.applyCodeAction(a.id); } catch (e) { toast(errMsg(e)); return; }
+  try { fe = await api.lsp.applyCodeAction(a.id); } catch (e) { toastError(errMsg(e)); return; }
   if (!Object.keys(fe.edits).length && !fe.create.length) { toast(`${a.title}: nothing to change`); return; }
   const count = await applyFileEdits(fe, a.title.toLowerCase());
   b.ta.focus();

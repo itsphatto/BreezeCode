@@ -54,7 +54,7 @@ function harness({ editDelay = 0, eol = '\n' } = {}) {
   const buffers = new Map();
   const ctx = vm.createContext({
     api, buffers,
-    toast: m => toasts.push(m),
+    toast: m => toasts.push(m), toastError: m => toasts.push(m),
     errMsg: e => (e && e.message) || String(e),
     baseName: p => p.split('/').pop(),
   });

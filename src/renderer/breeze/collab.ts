@@ -163,7 +163,7 @@ async function collabShare(): Promise<void> {
   if (collab.mode) { collabQuick(); return; }
   if (!rootInfo) { toast('Open a folder to share it'); return; }
   const r = await api.collab.share();
-  if ('error' in r) { toast(r.error); return; }
+  if ('error' in r) { toastError(r.error); return; }
   collab.mode = 'host';
   collab.role = 'host';
   collab.readOnly = false;
@@ -178,7 +178,7 @@ async function collabShare(): Promise<void> {
 // The invite link to the clipboard, with a toast saying so (no dialog in the way).
 function collabCopyLink(msg = 'Invite link copied'): void {
   if (!collab.httpsLink) return;
-  void navigator.clipboard.writeText(collab.httpsLink).then(() => toast(msg), () => toast('Couldn\'t copy the invite link'));
+  void navigator.clipboard.writeText(collab.httpsLink).then(() => toast(msg), () => toastError('Couldn\'t copy the invite link'));
 }
 
 // The status bar button during a session: the host copies the link again, a guest goes to the shared files.
@@ -233,7 +233,7 @@ async function collabJoin(link?: string): Promise<void> {
   const l = link ?? await askName('Join a session', '', 'Join');
   if (!l) return;
   const r = await api.collab.join(l.trim());
-  if ('error' in r) { toast(r.error); return; }
+  if ('error' in r) { toastError(r.error); return; }
   collab.mode = 'guest';
   collab.role = null;
   collab.readOnly = true;
@@ -252,7 +252,7 @@ async function collabOpen(rel: string): Promise<void> {
   const path = collabBufferPath(rel);
   if (!buffers.has(path)) {
     const r = await api.collab.open(rel);
-    if ('error' in r) { toast(r.error); return; }
+    if ('error' in r) { toastError(r.error); return; }
     if (!buffers.has(path)) {
       const b: EditorBuffer = { path, size: r.text.length, kind: 'text', eol: '\n', text: r.text, saved: r.text, ta: null, undo: [], redo: [], lastEdit: null, docSkip: true };
       b.ta = createSurface(b);
@@ -577,7 +577,7 @@ function collabOnStatus(status: CollabStatus, detail?: string): void {
     case 'denied': toast('The host didn\'t let you in'); break;
     case 'kicked': toast('The host removed you from the session'); break;
     case 'ended': toast(detail || 'The session ended'); break;
-    case 'failed': toast(`The session stopped: ${detail || 'connection lost'}`); break;
+    case 'failed': toastError(`The session stopped: ${detail || 'connection lost'}`); break;
   }
   collabReset();
 }
@@ -600,7 +600,7 @@ api.collab.onMoveRequest(({ id, rel, moved, isDir, who }) => {
     pushAppAction({ type: 'tree-delete', path: rel, isDir, stash, prevOrder: undefined, name: baseName(rel) });
     toast(`${who} deleted ${baseName(rel)} · Ctrl+Z to undo`);
   }) : moveEntry(rel, moved).then(() => toast(`${who} renamed ${baseName(rel)} to ${baseName(moved)}`));
-  done.catch(e => toast(errMsg(e))).finally(() => void api.collab.reply(id, true));
+  done.catch(e => toastError(errMsg(e))).finally(() => void api.collab.reply(id, true));
 });
 // Started from a breeze://join/ link.
 void api.collab.pendingInvite().then(id => { if (id) void collabJoin(id); });

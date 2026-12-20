@@ -520,7 +520,7 @@ async function improvePrompt(s: Surface, btn: HTMLButtonElement): Promise<void> 
   btn.classList.add('busy');
   let reply = '';
   try { reply = tidyImproved(String(await api.agent.ask({ agent: agent.id, prompt: improvePromptText(text), model: chosenModelFor(agent) }) ?? '')); }
-  catch (err) { toast(`Couldn’t improve the prompt: ${errMsg(err) || 'the agent didn’t answer'}`); }
+  catch (err) { toastError(`Couldn’t improve the prompt: ${errMsg(err) || 'the agent didn’t answer'}`); }
   finally { btn.disabled = false; btn.classList.remove('busy'); }
   if (!reply) return;
   if (getActiveTab(s) !== tab || ta.value !== before) { toast('The prompt changed while it was being improved, so your edits were kept'); return; }

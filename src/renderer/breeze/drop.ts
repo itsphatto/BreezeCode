@@ -1149,7 +1149,7 @@ async function undoAppAction(): Promise<boolean> {
       await api.fs.untrash(action.stash, action.path);
     } catch (e) {
       actionRedoStack.pop(); // nothing came back, so there's nothing to redo
-      toast(`Couldn't restore ${action.name}: ${errMsg(e)}`);
+      toastError(`Couldn't restore ${action.name}: ${errMsg(e)}`);
       return false;
     }
     const dir = dirName(action.path);
@@ -1230,7 +1230,7 @@ async function redoAppAction(): Promise<boolean> {
   }
 
   if (action.type === 'tree-delete') {
-    try { action.stash = await trashEntry(action.path); } catch (e) { actionUndoStack.pop(); toast(errMsg(e)); return false; }
+    try { action.stash = await trashEntry(action.path); } catch (e) { actionUndoStack.pop(); toastError(errMsg(e)); return false; }
     toast(`Moved ${action.name} to the ${binName()}`);
     return true;
   }

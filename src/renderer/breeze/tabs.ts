@@ -639,7 +639,7 @@ async function saveFile(path: string | null = active): Promise<boolean> {
     // Through the engine, or the old way without a document; either way the text the file now holds, which is what
     // counts as saved (typing during the save may have moved b.text on from when it began).
     text = await docSave(b);
-  } catch (e) { toast(`Couldn't save ${baseName(b.path)}: ${errMsg(e)}`); return false; }
+  } catch (e) { toastError(`Couldn't save ${baseName(b.path)}: ${errMsg(e)}`); return false; }
   b.saved = text;
   b.disk = undefined;
   renderTabs(); renderTree(); flushSession();
@@ -654,7 +654,7 @@ async function saveUntitled(b: EditorBuffer): Promise<boolean> {
   toast(`Choose where to save ${name}`);
   const text = b.eol === '\r\n' ? b.text.replaceAll('\n', '\r\n') : b.text;
   let r: LaunchInfo | null;
-  try { r = await api.fs.newFile(name, text); } catch (e) { toast(`Couldn't save ${name}: ${errMsg(e)}`); return false; }
+  try { r = await api.fs.newFile(name, text); } catch (e) { toastError(`Couldn't save ${name}: ${errMsg(e)}`); return false; }
   if (!r?.open) return false;
   const at = openTabs.indexOf(b.path);
   const caret = b.ta ? [b.ta.selectionStart, b.ta.selectionEnd] : [0, 0];

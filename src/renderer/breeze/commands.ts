@@ -156,14 +156,14 @@ const commands: Record<string, () => unknown> = {
       const live = await api.live.start();
       await refreshLiveShare();
       toast(`Live Share opened at ${live.url}`);
-    } catch (e) { toast(errMsg(e)); }
+    } catch (e) { toastError(errMsg(e)); }
   })()),
   'live.stop': () => background((async () => {
     try {
       await api.live.stop();
       await refreshLiveShare();
       toast('Live Share turned off');
-    } catch (e) { toast(errMsg(e)); }
+    } catch (e) { toastError(errMsg(e)); }
   })()),
   'term.toggle': () => {
     if (termPopped()) { termPopup?.focus(); termInput.focus(); return; } // it lives in its own window: bring that up
@@ -231,7 +231,7 @@ async function showMemory(): Promise<void> {
 }
 function run(act: string): void {
   const fn = commands[act];
-  if (fn) Promise.resolve(fn()).catch((e: unknown) => toast(errMsg(e)));
+  if (fn) Promise.resolve(fn()).catch((e: unknown) => toastError(errMsg(e)));
 }
 // Undo and redo in the code editor use its own history; everything else goes to the focused field.
 function editRole(role: string): void {
@@ -309,11 +309,11 @@ async function openFolderCmd(): Promise<void> {
   try {
     const r = await api.fs.openFolder();
     if (r) await loadWorkspace(r);
-  } catch (e) { toast(errMsg(e)); }
+  } catch (e) { toastError(errMsg(e)); }
 }
 async function openRecentFolder(dir: string): Promise<void> {
   if (!(await confirmDiscard())) return;
-  try { await loadWorkspace(await api.fs.openRecent(dir)); } catch (e) { toast(errMsg(e)); }
+  try { await loadWorkspace(await api.fs.openRecent(dir)); } catch (e) { toastError(errMsg(e)); }
 }
 async function openRecentPicker(): Promise<void> {
   const recent = await api.fs.recent();

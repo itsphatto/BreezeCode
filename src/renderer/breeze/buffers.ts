@@ -124,7 +124,7 @@ function loadBuffer(path: string): Promise<EditorBuffer | null> {
 }
 async function readBuffer(path: string): Promise<EditorBuffer | null> {
   let r: FileRead;
-  try { r = await api.fs.readFile(path); } catch (e) { toast(`Couldn't open ${baseName(path)}: ${errMsg(e)}`); return null; }
+  try { r = await api.fs.readFile(path); } catch (e) { toastError(`Couldn't open ${baseName(path)}: ${errMsg(e)}`); return null; }
   const kind = kindOf(r), read = r.text ?? '';
   // The engine keeps a leading byte order mark out of its text (and writes it back), so line 1 matches the page's.
   const raw = kind === 'text' ? stripBom(read) : read;

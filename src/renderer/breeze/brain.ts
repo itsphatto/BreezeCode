@@ -407,7 +407,7 @@ async function brainSummarize(btn: HTMLButtonElement): Promise<void> {
     const r = await api.brain.summarize(folder, chats);
     toast(r.added ? `Added ${r.added} ${r.added === 1 ? 'memory' : 'memories'} to the second brain` : 'Nothing new worth remembering');
   } catch (err) {
-    toast(`Couldn't summarize: ${(err as Error)?.message ?? err}`);
+    toastError(`Couldn't summarize: ${(err as Error)?.message ?? err}`);
   } finally {
     off?.();
     btn.disabled = false;

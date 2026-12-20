@@ -238,7 +238,7 @@ let popupLookWatch: MutationObserver | null = null;
 async function popOutTerminal(): Promise<void> {
   if (termPopped()) { termPopup?.focus(); return; }
   const w = window.open('about:blank', 'breeze-terminal');
-  if (!w) { toast('Couldn\'t open a window for the terminal'); return; }
+  if (!w) { toastError('Couldn\'t open a window for the terminal'); return; }
   termPopup = w;
   const d = w.document;
   // A standards-mode page (about:blank has no doctype), so the IDE's styles lay it out as they do the IDE.

@@ -58,7 +58,7 @@ async function openBig(b: EditorBuffer): Promise<void> {
     bigWarned.add(b);
     toast('This file isn\'t valid UTF-8, so it can\'t be edited here');
   });
-  s.addEventListener('error', e => toast(errMsg((e as CustomEvent<string>).detail)));
+  s.addEventListener('error', e => toastError(errMsg((e as CustomEvent<string>).detail)));
   b.eol = r.eol;
   b.bigError = undefined;
   b.big = big;
@@ -93,7 +93,7 @@ async function saveBig(b: EditorBuffer): Promise<boolean> {
     if (choice !== 'overwrite') return false;
   }
   let r: DocState & { bytes: number };
-  try { r = await api.doc.save(big.doc); } catch (e) { toast(`Couldn't save ${baseName(b.path)}: ${errMsg(e)}`); return false; }
+  try { r = await api.doc.save(big.doc); } catch (e) { toastError(`Couldn't save ${baseName(b.path)}: ${errMsg(e)}`); return false; }
   if (b.big !== big) return false; // the engine went down meanwhile and the reopen failed
   bigState(b, big, r); // an edit made during a long save keeps the unsaved dot
   big.changedOnDisk = false;
@@ -106,7 +106,7 @@ async function saveBig(b: EditorBuffer): Promise<boolean> {
 // Takes the file as it is on disk, dropping the unsaved edits.
 async function reloadBig(b: EditorBuffer, big: BigDoc): Promise<void> {
   let r: DocOpen;
-  try { r = await api.doc.reload(big.doc); } catch (e) { toast(`Couldn't reload ${baseName(b.path)}: ${errMsg(e)}`); return; }
+  try { r = await api.doc.reload(big.doc); } catch (e) { toastError(`Couldn't reload ${baseName(b.path)}: ${errMsg(e)}`); return; }
   if (b.big !== big) return;
   big.changedOnDisk = false;
   b.size = r.bytes;
@@ -139,7 +139,7 @@ async function bigFindStep(b: EditorBuffer, dir: 1 | -1): Promise<void> {
   const { anchor, head } = big.surface.selection;
   const from = bigFindFrom(anchor, head, dir, q, matchCase, bigFindMemos.get(big) ?? null);
   let r: DocState & { hit: (DocPos & { len: number }) | null };
-  try { r = await api.doc.find(big.doc, q, matchCase, from, dir === -1); } catch (e) { toast(errMsg(e)); return; }
+  try { r = await api.doc.find(big.doc, q, matchCase, from, dir === -1); } catch (e) { toastError(errMsg(e)); return; }
   if (b.big !== big || findInput.value !== q) return; // typed on meanwhile: that search counts, not this one
   if (!r.hit) { bigFindMemos.delete(big); $('#findCount').textContent = 'No results'; return; }
   const hit = { line: r.hit.line, col: r.hit.col, len: r.hit.len }, start = { line: hit.line, col: hit.col };
@@ -191,7 +191,7 @@ async function bigCountNow(b: EditorBuffer, seq: number): Promise<void> {
   let r: DocState & { count: number; capped: boolean };
   try { r = await api.doc.count(id, q, findCase); } catch (e) {
     // Closed or reopened under the count (tab closed, discard, engine restart): not worth an error.
-    if (seq === bigCountSeq && b.big === big && big.doc === id && !bigClosed.has(big)) toast(errMsg(e));
+    if (seq === bigCountSeq && b.big === big && big.doc === id && !bigClosed.has(big)) toastError(errMsg(e));
     return;
   }
   if (seq !== bigCountSeq) return; // a newer query (or file) is being counted
@@ -257,7 +257,7 @@ async function reopenBig(b: EditorBuffer, big: BigDoc): Promise<void> {
   big.doc = r.doc;
   bigState(b, big, r);
   // Unsaved before the engine went down, clean now and nothing replayed: the journal didn't bring the edits back.
-  if (wasDirty && !r.dirty && !r.recovered) toast(`Unsaved edits to ${baseName(b.path)} could not be restored`);
+  if (wasDirty && !r.dirty && !r.recovered) toastError(`Unsaved edits to ${baseName(b.path)} could not be restored`);
   await s.reset(r);
   if (bigOpens.get(b) !== seq || b.big !== big) return;
   s.topLine = top;

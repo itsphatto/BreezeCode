@@ -250,7 +250,7 @@ function undoTeamFile(teamId: string, path: string, btn: HTMLButtonElement, tab:
     saveChat(tab);
   }, e => {
     btn.disabled = false;
-    toast(errMsg(e));
+    toastError(errMsg(e));
   });
 }
 

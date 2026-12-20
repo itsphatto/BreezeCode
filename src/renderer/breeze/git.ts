@@ -326,7 +326,7 @@ Instructions:
   } catch (err: unknown) {
     const fallbackMsg = heuristicCommitMsg(currentFiles);
     typeScmMsg(fallbackMsg);
-    toast(`Commit message generated (${errMsg(err)})`);
+    toastError(`Commit message generated (${errMsg(err)})`);
   } finally {
     commitMsgPending = false;
     if (genBtnEl) {
@@ -626,7 +626,7 @@ function askGitTrust(info: GitTrustInfo): Promise<boolean> {
         } catch (e) {
           answer(false);
           closeModal();
-          toast(errMsg(e)); // it changed while open: the next git action asks with what is there now
+          toastError(errMsg(e)); // it changed while open: the next git action asks with what is there now
         }
       };
     }, () => answer(false));
@@ -695,7 +695,7 @@ async function diffLinesOf(f: GitFile, staged: boolean): Promise<string[]> {
 }
 async function showDiff(f: GitFile, staged: boolean): Promise<void> {
   let body: string;
-  try { body = diffBody(await diffLinesOf(f, staged)); } catch (e) { toast(errMsg(e)); return; }
+  try { body = diffBody(await diffLinesOf(f, staged)); } catch (e) { toastError(errMsg(e)); return; }
   const html = `<div class="diff-head"><span class="ico">${fileIcon(f.path)}</span><b>${esc(f.path)}</b><span class="pill">${staged ? 'Staged' : statusOf(f).title}</span></div>
     <div class="diff">${body}</div>
     <div class="row end mt-12"><button class="btn" id="diffOpen">Open File</button><button class="btn btn-primary" id="diffStage">${staged ? 'Unstage' : 'Stage'}</button></div>`;
@@ -937,7 +937,7 @@ async function toggleCommit(hash: string): Promise<void> {
   placeCommitDetail(hash);
   if (commitDetails.has(hash)) return;
   try { commitDetails.set(hash, await api.git.show(hash)); } catch (e) {
-    toast(errMsg(e));
+    toastError(errMsg(e));
     if (openCommit === hash) { openCommit = null; closeCommitDetail(hash, true); }
     return;
   }
@@ -958,7 +958,7 @@ async function commitNow(): Promise<void> {
   if (!msg) { toast('Write a short message describing this checkpoint'); $('#scmMsg')?.focus(); return; }
   await saveAll();
   // An unsaved file would be left out of the commit (a never-saved Untitled one isn't part of the folder).
-  if ([...buffers.values()].some(b => isDirty(b) && !b.untitled)) { toast('Not committed: some files could not be saved'); return; }
+  if ([...buffers.values()].some(b => isDirty(b) && !b.untitled)) { toastError('Not committed: some files could not be saved'); return; }
   await refreshGit(); // the saves above, or an agent's `git add`, may not be in the last status yet
   const files = gitState.files ?? [];
   if (!files.length) { toast('Nothing to commit'); return; }

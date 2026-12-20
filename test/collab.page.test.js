@@ -47,7 +47,7 @@ function page() {
     let collabHook = null, collabLoadHook = null, collabActiveHook = null;
     const buffers = new Map();
     let rootInfo = { root: '/p', name: 'p' }, active = null, splitPath = null;
-    const toast = t => toasts.push(t);
+    const toast = t => toasts.push(t), toastError = toast;
     const isDirty = b => b.text !== b.saved;
     const docSync = (b, before, after, edits) => { collabHook?.(b, before, after, edits ?? null); };
     const shiftMarks = () => {}, shiftBreakpoints = () => {}, renderTabs = () => {}, renderTree = () => {}, renderSplit = () => {};

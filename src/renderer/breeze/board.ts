@@ -114,7 +114,7 @@ $('#boardLogoHome').onclick = () => { goHome(); renderBoardStatus(); };
 async function openNoFolderBoard(): Promise<void> {
   if (rootInfo?.noFolder) { returnToBoard(); return; }
   if (rootInfo && !(await confirmDiscard())) return;
-  try { await loadWorkspace(await api.fs.openNoFolder()); } catch (e) { toast(errMsg(e)); return; }
+  try { await loadWorkspace(await api.fs.openNoFolder()); } catch (e) { toastError(errMsg(e)); return; }
   returnToBoard();
 }
 $('#homeBoard').onclick = () => background(openNoFolderBoard());
@@ -130,7 +130,7 @@ function paintNoFolderBar(): void {
 async function boardToFolder(get: () => Promise<RootInfo | null>): Promise<void> {
   if (!(await confirmDiscard())) return;
   let r: RootInfo | null;
-  try { r = await get(); } catch (e) { toast(errMsg(e)); return; }
+  try { r = await get(); } catch (e) { toastError(errMsg(e)); return; }
   if (!r) return;
   await loadWorkspace(r);
   returnToBoard();
@@ -1253,7 +1253,7 @@ function reopenInBox(e: ChatEntry, into?: string, place?: { by: string; side: Dr
   const open = [...boardBoxes.values()].find(b => b.tab.historyId === e.id);
   if (open && (!alone || boardBoxes.size === 1)) { open.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); open.surface.prompt.focus(); return; }
   if ((e.log || e.old) && !e.html && !open) {
-    background((e.old ? oldChatHtml(e.id) : logChatHtml(e)).then(html => { if (html) reopenInBox({ ...e, html }, into, place, alone); else toast('That chat could not be read'); }));
+    background((e.old ? oldChatHtml(e.id) : logChatHtml(e)).then(html => { if (html) reopenInBox({ ...e, html }, into, place, alone); else toastError('That chat could not be read'); }));
     return;
   }
   // Another project's chat opens on that project's board (history.ts), not in a box working on this one.
@@ -1837,7 +1837,7 @@ function moveBoxChat(box: BoardBox, folder: string): void {
   const fromFolder = box.surface.folder ?? boardFolder ?? rootInfo?.root ?? '';
   const id = box.tab.historyId;
   const entry = id ? chatHistory(box.surface).find(e => e.id === id) : undefined;
-  if (!entry) { toast(`The chat couldn't be moved to ${folderName(folder)}`); return; }
+  if (!entry) { toastError(`The chat couldn't be moved to ${folderName(folder)}`); return; }
   const onScreen = boardBoxes.get(box.key) === box;
   // Out of this folder's board (its chat is filed already, so removeBox doesn't file it again here).
   if (box.el.classList.contains('box-max')) toggleMaxBox(null);

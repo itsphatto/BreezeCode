@@ -1023,7 +1023,7 @@ document.addEventListener('click', e => {
     navigator.clipboard.writeText(code).then(() => {
       void setIcon(btn, 'check');
       setTimeout(() => void setIcon(btn, 'copy'), 1400);
-    }, () => toast('Couldn’t copy to the clipboard'));
+    }, () => toastError('Couldn’t copy to the clipboard'));
     return;
   }
   const url = URL.createObjectURL(new Blob([code], { type: 'text/plain' }));

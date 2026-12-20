@@ -42,7 +42,7 @@ function docAttach(b: EditorBuffer, r: DocOpen): void {
       : api.doc.edit(id, DOC_TOP, DOC_END, b.text, 'other'),
     dropped: () => {
       if (!live()) return;
-      if (buffers.get(b.path) === b) toast(`Couldn't keep ${baseName(b.path)} in the engine; it saves the old way`);
+      if (buffers.get(b.path) === b) toastError(`Couldn't keep ${baseName(b.path)} in the engine; it saves the old way`);
       void api.doc.close(id).catch(() => {});
       b.doc = b.docQ = undefined;
       b.docSkip = true;

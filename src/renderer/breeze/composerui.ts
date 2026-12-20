@@ -131,7 +131,7 @@ async function toggleVoice(mic: HTMLButtonElement, ta: HTMLTextAreaElement): Pro
     const s = await api.dictate.status();
     if (!s.ready) { await installVoice(mic); return; }
     voice = await startVoice(mic, ta);
-  } catch (e) { setMic(mic, 'idle'); toast(voiceError(e)); }
+  } catch (e) { setMic(mic, 'idle'); toastError(voiceError(e)); }
 }
 
 function setMic(mic: HTMLButtonElement, state: 'idle' | 'recording' | 'busy', title?: string): void {
@@ -168,7 +168,7 @@ async function pickMicrophone(btn: HTMLButtonElement): Promise<void> {
       (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop());
       devices = await list();
     }
-  } catch (e) { toast(voiceError(e)); return; }
+  } catch (e) { toastError(voiceError(e)); return; }
   if (!devices.length) { toast('No microphone found.'); return; }
   const chosen = store.get<string>(MIC_KEY, '');
   const set = (id: string) => store.set(MIC_KEY, id);
@@ -289,7 +289,7 @@ async function finishVoice(): Promise<void> {
     const text = await api.dictate.transcribe(encodeWav(samples, VOICE_RATE));
     if (text) insertAtCaret(take.ta, text);
     else toast('Didn’t catch that. Try again a little closer to the mic.');
-  } catch (e) { toast(voiceError(e)); } finally { setMic(take.mic, 'idle'); take.ta.focus(); }
+  } catch (e) { toastError(voiceError(e)); } finally { setMic(take.mic, 'idle'); take.ta.focus(); }
 }
 
 function voiceError(e: unknown): string {
