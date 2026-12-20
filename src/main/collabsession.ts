@@ -24,6 +24,8 @@ const OPEN_TIMEOUT_MS = 15000;
 const TREE_PART = 2000;
 
 const userKey = (u: User) => `${u.provider}:${u.login}`;
+// What others in the session are told. A Google login is an email (an older relay's) or a hash, so it stays here.
+const shownAs = (u: User) => u.provider === 'google' ? { name: u.name.includes('@') ? 'Google user' : u.name || 'Google user', login: '', avatar: u.avatar } : { name: u.name, login: u.login, avatar: u.avatar };
 const b64 = (u: Uint8Array) => Buffer.from(u).toString('base64');
 const unb64 = (s: unknown) => typeof s === 'string' ? new Uint8Array(Buffer.from(s, 'base64')) : null;
 
@@ -399,8 +401,8 @@ export class HostSession extends Side {
   private peopleChanged(): void {
     const u = this.opts.user;
     this.people = [
-      { peer: this.me ?? '', name: u.name, login: u.login, avatar: u.avatar, color: PALETTE[0], role: 'host' },
-      ...[...this.guests].map(([peer, g]) => ({ peer, name: g.user.name, login: g.user.login, avatar: g.user.avatar, color: g.color, role: g.role })),
+      { peer: this.me ?? '', ...shownAs(u), color: PALETTE[0], role: 'host' },
+      ...[...this.guests].map(([peer, g]) => ({ peer, ...shownAs(g.user), color: g.color, role: g.role })),
     ];
     this.link.send({ t: 'participants', list: this.people });
     this.emit('participants', this.people);

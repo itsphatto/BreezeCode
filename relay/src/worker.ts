@@ -74,9 +74,11 @@ async function verify(provider: string | null, token: string | null): Promise<Us
     if (provider === 'google') {
       const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(HELLO_MS) });
       if (!r.ok) return null;
-      const u = await r.json() as { email?: string; name?: string; picture?: string };
-      if (!u.email) return null;
-      return { provider, login: u.email.toLowerCase(), name: u.name || u.email, avatar: u.picture || '' };
+      const u = await r.json() as { sub?: string; name?: string; picture?: string };
+      if (!u.sub) return null;
+      // Others in the session see `login`: a hash that tells accounts apart, never the email or the account's id.
+      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`breeze:${u.sub}`)));
+      return { provider, login: [...hash.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join(''), name: u.name || 'Google user', avatar: u.picture || '' };
     }
   } catch { /* provider unreachable */ }
   return null;

@@ -199,6 +199,9 @@ async function collabEnd(): Promise<void> {
   toast('Session ended');
 }
 
+// Under a person's name: their GitHub username. Someone signed in with Google has none, and their email isn't shown.
+const collabHandle = (login: string) => login ? `@${esc(login)}` : 'Google account';
+
 // Join requests wait in a small card in the corner, one per person, so a dialog that's open stays open.
 function collabAsk(peer: string, user: CollabUser): void {
   let box = document.getElementById('collabAsks');
@@ -210,7 +213,7 @@ function collabAsk(peer: string, user: CollabUser): void {
   }
   const card = document.createElement('div');
   card.className = 'collab-ask';
-  card.innerHTML = `${user.avatar ? `<img src="${escAttr(user.avatar)}" alt="">` : ''}<div class="collab-ask-text"><b>${esc(user.name)}</b> (@${esc(user.login)}) wants to join</div>
+  card.innerHTML = `${user.avatar ? `<img src="${escAttr(user.avatar)}" alt="">` : ''}<div class="collab-ask-text"><b>${esc(user.name)}</b> (${collabHandle(user.provider === 'google' ? '' : user.login)}) wants to join</div>
     <div class="row end"><button class="btn" data-r="">Deny</button><button class="btn" data-r="read">Allow (read-only)</button><button class="btn btn-primary" data-r="edit">Allow (edit)</button></div>`;
   card.querySelectorAll<HTMLButtonElement>('button').forEach(btn => btn.onclick = () => {
     const role = btn.dataset.r as CollabRole | '';
@@ -424,7 +427,7 @@ function renderPeople(): void {
   const who = (p: CollabParticipant) => {
     const on = collab.follow === p.peer, name = escAttr(p.name || p.login);
     const inner = `<span class="ppl-av">${p.avatar ? `<img src="${escAttr(p.avatar)}" alt="">` : esc(initialsOf(p.name || p.login))}</span>
-      <span class="ppl-who"><span class="ppl-name">${esc(p.name || p.login)}</span><span class="ppl-sub">${on ? 'Following' : `@${esc(p.login)}`}</span></span>`;
+      <span class="ppl-who"><span class="ppl-name">${esc(p.name || p.login)}</span><span class="ppl-sub">${on ? 'Following' : collabHandle(p.login)}</span></span>`;
     return p.peer === collab.me ? inner : `<button class="ppl-follow" data-follow="${escAttr(p.peer)}" aria-pressed="${on}" title="${on ? `Stop following ${name}` : `Follow ${name}'s cursor`}">${inner}</button>`;
   };
   const rows = collab.people.map(p => `<li class="ppl-row${collab.follow === p.peer ? ' on' : ''}" data-who="${escAttr(p.color)}">
@@ -466,7 +469,7 @@ function collabPeopleHtml(): string {
   return collab.people.map(p => `<li class="collab-person">
       <span class="collab-dot" style="--who:${escAttr(p.color)}"></span>
       ${p.avatar ? `<img src="${escAttr(p.avatar)}" alt="">` : ''}
-      <span class="collab-name">${esc(p.name)} <span class="sub">@${esc(p.login)}</span></span>
+      <span class="collab-name">${esc(p.name)} <span class="sub">${collabHandle(p.login)}</span></span>
       ${p.role === 'host' ? '<span class="collab-badge">Host</span>' : p.role === 'read' ? '<span class="collab-badge">Read-only</span>' : ''}
       ${host && p.role !== 'host' ? `<button class="btn" data-kick="${escAttr(p.peer)}">Kick</button>` : ''}
     </li>`).join('');
