@@ -37,6 +37,12 @@ test('a failed write leaves the old file whole', t => {
   assert.deepEqual(readJson(f), { a: 1 });
   assert.deepEqual(fs.readdirSync(path.dirname(f)), ['a.json']);
 });
+test('settings and agent tasks go through the safe read and write', () => {
+  assert.match(main, /try \{ read = readJson\(statePath\(\)\); \} catch \{ return/);
+  assert.match(main, /if \(!stateCache\) \{ Object\.assign\(stateHeld, patch\); return/);
+  assert.match(main, /writeAtomic\(statePath\(\)/);
+  assert.match(main, /writeAtomic\(AGENT_TASKS_FILE\(\)/);
+});
 test('sign-ins are never saved over a file that could not be read', () => {
   assert.match(main, /function setSecret\([^]*?const all = readSecrets\(\);[^]*?writeAtomic\(secretsPath\(\)/);
   assert.match(main, /function getSecret\([^]*?try \{ enc = readSecrets\(\)\[name\]; \} catch/);

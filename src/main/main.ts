@@ -316,24 +316,25 @@ interface AppState { lastRoot: string | null; recent: string[]; recentAt?: Recor
 // Read from disk once, then kept in memory: it was read and parsed on each of dozens of calls. Only this process writes
 // it (saveState updates the copy too). Callers get their own copy, so changing what they got never changes the cache.
 let stateCache: AppState | null = null;
+let stateHeld: Record<string, unknown> = {}; // changes made while the file couldn't be read: added once it can be, never saved over it
 function loadState(): AppState {
   if (!stateCache) {
-    let read: unknown = null;
-    try { read = JSON.parse(fs.readFileSync(statePath(), 'utf8')); } catch (e) {
-      // A file locked for a moment (a virus scan) isn't cached as empty: it's read again next time.
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT' && !(e instanceof SyntaxError)) return { lastRoot: null, recent: [] };
-    }
-    stateCache = read && typeof read === 'object' ? (read as AppState) : { lastRoot: null, recent: [] };
+    let read: unknown;
+    // A file that's held (a virus scan) isn't cached as empty: it's read again next time.
+    try { read = readJson(statePath()); } catch { return { lastRoot: null, recent: [], ...stateHeld }; }
+    stateCache = { ...(read && typeof read === 'object' ? (read as AppState) : { lastRoot: null, recent: [] }), ...stateHeld };
+    stateHeld = {};
   }
   return structuredClone(stateCache);
 }
 function saveState(patch: Record<string, unknown>) {
   const cur = loadState();
+  if (!stateCache) { Object.assign(stateHeld, patch); return { ...cur, ...patch }; }
   // Limits, usage and the like are saved on every turn or poll with the same value: no disk write then.
-  if (stateCache && Object.keys(patch).every(k => JSON.stringify(cur[k]) === JSON.stringify(patch[k]) && (k in cur || patch[k] === undefined))) return cur;
+  if (Object.keys(patch).every(k => JSON.stringify(cur[k]) === JSON.stringify(patch[k]) && (k in cur || patch[k] === undefined))) return cur;
   const s = { ...cur, ...patch };
   stateCache = structuredClone(s);
-  try { fs.writeFileSync(statePath(), JSON.stringify(s, null, 2)); } catch { /* best effort */ }
+  try { writeAtomic(statePath(), JSON.stringify(s, null, 2)); } catch (e) { logError('saving settings')(e); }
   return s;
 }
 
@@ -5293,14 +5294,19 @@ function agentNotify(body: string): void {
   try { if (Notification.isSupported()) new Notification({ title: 'Breeze', body, icon: APP_ICON }).show(); } catch { /* no notifications here */ }
 }
 function loadTasks(): core.Task[] {
-  try { const j = JSON.parse(fs.readFileSync(AGENT_TASKS_FILE(), 'utf8')); return Array.isArray(j?.tasks) ? j.tasks : []; } catch { return []; }
+  try { const j = readJson(AGENT_TASKS_FILE()) as Loose; return Array.isArray(j?.tasks) ? j.tasks : []; }
+  catch (e) { logError('reading agent tasks')(e); tasksUnread = true; return []; }
 }
+let tasksUnread: boolean; // the saved tasks couldn't be read: kept as .bak before the file is first written again
 let tasksSaveTimer: ReturnType<typeof setTimeout> | undefined;
 function saveTasks(tasks: core.Task[]): void {
   // Saved a moment later, so a burst of step updates writes the file once.
   clearTimeout(tasksSaveTimer);
   tasksSaveTimer = setTimeout(() => {
-    try { fs.writeFileSync(AGENT_TASKS_FILE(), JSON.stringify({ tasks }, null, 1)); } catch (e) { logError('agent tasks')(e); }
+    try {
+      if (tasksUnread) { fs.copyFileSync(AGENT_TASKS_FILE(), `${AGENT_TASKS_FILE()}.bak`); tasksUnread = false; }
+      writeAtomic(AGENT_TASKS_FILE(), JSON.stringify({ tasks }, null, 1));
+    } catch (e) { logError('agent tasks')(e); }
   }, 200);
 }
 const sendTask = (msg: Loose) => { if (win && !win.isDestroyed()) win.webContents.send('agent:task', msg); };
