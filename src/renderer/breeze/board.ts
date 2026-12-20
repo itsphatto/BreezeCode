@@ -1252,8 +1252,8 @@ function reopenInBox(e: ChatEntry, into?: string, place?: { by: string; side: Dr
   }
   const open = [...boardBoxes.values()].find(b => b.tab.historyId === e.id);
   if (open && (!alone || boardBoxes.size === 1)) { open.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); open.surface.prompt.focus(); return; }
-  if (e.log && !e.html && !open) {
-    background(logChatHtml(e).then(html => { if (html) reopenInBox({ ...e, html }, into, place, alone); else toast('That chat could not be read'); }));
+  if ((e.log || e.old) && !e.html && !open) {
+    background((e.old ? oldChatHtml(e.id) : logChatHtml(e)).then(html => { if (html) reopenInBox({ ...e, html }, into, place, alone); else toast('That chat could not be read'); }));
     return;
   }
   // Another project's chat opens on that project's board (history.ts), not in a box working on this one.
@@ -1314,7 +1314,7 @@ const unreadChats = new Set<string>();
 // This folder's chats (the Agents panel's and the boxes', one list), then Breeze Space's old chats not carried on
 // here yet, so none of them are lost with Space.
 function boardSideEntries(): ChatEntry[] {
-  const here = rootInfo ? chatHistory(SURFACES.ide).map(e => ({ ...e, folder: e.folder ?? rootInfo?.root ?? null })) : [];
+  const here = rootInfo ? [...chatHistory(SURFACES.ide), ...oldEntries(historyKey(SURFACES.ide))].map(e => ({ ...e, folder: e.folder ?? rootInfo?.root ?? null })) : [];
   const ids = new Set(here.map(e => e.id));
   // Chats of other projects still working here out of sight.
   const away = [...parkedBoxes.values()].filter(boxAway).flatMap(b => chatHistory(b.surface).filter(e => e.id === b.tab.historyId));
@@ -1344,7 +1344,7 @@ async function boardFolderChats(folder: string): Promise<BrainChat[]> {
     if (e.log) {
       const msgs = await api.agent.chatLog(e.log.agent, e.log.session).catch(() => null);
       text = (msgs ?? []).map(m => `${m.role === 'user' ? 'User' : 'Agent'}: ${m.text}`).join('\n\n');
-    } else if (e.html) text = chatPlainText(e.html);
+    } else text = chatPlainText(e.html || (e.old ? await oldChatHtml(e.id).catch(() => '') : ''));
     if (text.trim()) out.push({ key: e.id, title: e.title || 'Chat', text: text.trim() });
   }
   return out;
@@ -1406,7 +1406,7 @@ async function logChatHtml(e: ChatEntry): Promise<string> {
 const sideStore = (id: string): ChatStore => {
   const b = boxWithChat(id);
   if (b && boxAway(b)) return b.surface;
-  return chatHistory(SURFACES.ide).some(e => e.id === id) ? SURFACES.ide : SPACE_CHATS;
+  return oldChats.has(id) || chatHistory(SURFACES.ide).some(e => e.id === id) ? SURFACES.ide : SPACE_CHATS;
 };
 const boxWithChat = (id: string) => allBoardBoxes().find(b => b.tab.historyId === id);
 // morph: false at start-up, before ui.js (morphShow) has loaded.
@@ -1612,6 +1612,7 @@ function deleteBoardChat(id: string): void {
   const gone = chatHistory(s).find(e => e.id === id);
   if (gone) forgetSessions([...(gone.session ? [gone.session] : []), ...Object.values(gone.sessions ?? {})]); // a log it hid is listed again
   store.set(historyKey(s), chatHistory(s).filter(e => e.id !== id));
+  dropOldChats([id]);
   const box = boxWithChat(id);
   if (box) box.tab.historyId = undefined; // still open: filed again as a new chat if it changes
   renderBoardSide();
@@ -1631,6 +1632,7 @@ function folderChatIds(folder: string): Set<string> {
   const ids = new Set(boardSideEntries().filter(e => (e.folder ?? '') === folder).map(e => e.id));
   if (!folder) return ids;
   const k = folderKey(folder);
+  for (const m of oldChats.values()) if (folderKey(m.key.slice('breeze.history:'.length)) === k || (m.folder && folderKey(m.folder) === k)) ids.add(m.id);
   for (const key of historyKeys()) {
     const own = folderKey(key.slice('breeze.history:'.length)) === k;
     for (const e of store.get<ChatEntry[]>(key, [])) if (own || (e.folder && folderKey(e.folder) === k)) ids.add(e.id);
@@ -1654,6 +1656,7 @@ function deleteFolderChats(folder: string): void {
   background(api.brain.forgetChats([...ids])); // what only these chats told the second brain goes with them
   const logs = boardLogs.filter(e => ids.has(e.id)).map(e => e.id);
   if (logs.length) store.set(LOG_HIDDEN_KEY, [...new Set([...store.get<string[]>(LOG_HIDDEN_KEY, []), ...logs])]);
+  dropOldChats(ids);
   for (const key of historyKeys()) {
     const list = store.get<ChatEntry[]>(key, []);
     const rest = list.filter(e => !ids.has(e.id));
@@ -1853,7 +1856,9 @@ function moveBoxChat(box: BoardBox, folder: string): void {
   store.set(fromKey, store.get<ChatEntry[]>(fromKey, []).filter(e => e.id !== id));
   const moved: ChatEntry = { ...entry, folder, at: Date.now() };
   const toKey = `breeze.history:${folder}`;
-  store.set(toKey, [moved, ...store.get<ChatEntry[]>(toKey, []).filter(e => e.id !== id)].slice(0, HISTORY_MAX));
+  const there = [moved, ...store.get<ChatEntry[]>(toKey, []).filter(e => e.id !== id)];
+  store.set(toKey, there.slice(0, HISTORY_MAX));
+  background(keepOldChats(toKey, there.slice(HISTORY_MAX)));
   // Its Claude Code log still names the old folder: listed once, as this chat, not again under the old one.
   const logIds = Object.entries(moved.sessions ?? {}).map(([agent, session]) => `log:${agent}:${session}`);
   if (logIds.length) store.set(LOG_HIDDEN_KEY, [...new Set([...store.get<string[]>(LOG_HIDDEN_KEY, []), ...logIds])]);
