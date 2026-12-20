@@ -451,7 +451,7 @@ function closeTabs(paths: string[]): void {
 function revealInTree(p: string): void {
   for (let d = dirName(p); d; d = dirName(d)) expanded.add(d);
   showView('files', true);
-  background(refreshTree().then(() => $$('#tree [data-path]').find(el => el.dataset.path === p)?.scrollIntoView({ block: 'nearest' })));
+  background(refreshTree().then(() => scrollTreeTo(p)));
 }
 // Right-clicking a tab: close it, the others, the ones to its right, the saved ones or all of them.
 $('#tabs').addEventListener('contextmenu', e => {

@@ -350,7 +350,7 @@ collabTreeHook = el => {
     for (const e of kids.get(dir) ?? []) {
       const open = e.dir && collabExpanded.has(e.path);
       const cls = ['tree-item', e.path === activeRel ? 'on' : '', !e.dir && !openable.get(e.path) ? 'git-ignored' : ''].filter(Boolean).join(' ');
-      rows.push(`<div class="${cls}" data-depth="${depth}" data-path="${escAttr(collabBufferPath(e.path))}" data-collab="${escAttr(e.path)}" ${e.dir ? 'data-dir="1" ' : ''}draggable="false">
+      rows.push(`<div class="${cls}" data-depth="${depth}" data-path="${escAttr(collabBufferPath(e.path))}" data-collab="${escAttr(e.path)}" ${e.dir ? 'data-dir="1" ' : ''}role="treeitem" aria-level="${depth + 1}"${e.dir ? ` aria-expanded="${open}"` : ''} draggable="false">
         <span class="chev ${e.dir ? (open ? 'open' : '') : 'none'}">${CHEV}</span><span class="ico">${e.dir ? folderIcon(e.name, open) : fileIcon(e.path)}</span><span class="nm">${e.dir ? `<span class="nm-base">${esc(e.name)}</span>` : fileNameHtml(e.name)}</span></div>`);
       if (open) walk(e.path, depth + 1);
     }

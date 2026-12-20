@@ -8,12 +8,14 @@ let openCommit: string | null = null;
 const commitDetails = new Map<string, GitCommitDetail>();
 const scmCollapsed = new Set<string>(store.get<string[]>('breeze.scmCollapsed', []));
 let gitTimer: TimeoutId | undefined;
-function queueGitRefresh(): void { clearTimeout(gitTimer); gitTimer = setTimeout(() => void refreshGit(), 400); }
+function queueGitRefresh(): void { clearTimeout(gitTimer); gitTimer = setTimeout(() => void refreshGit(true), 400); }
 // Not for the focus the window takes as it shows at launch: start-up has just read the status.
 window.addEventListener('focus', () => { if (rootInfo && !launching) queueGitRefresh(); });
 
-async function refreshGit(): Promise<void> {
+// `quiet`: nothing was done here, only files changed or the window came back, so the same answer again draws nothing.
+async function refreshGit(quiet = false): Promise<void> {
   if (!rootInfo) { gitState = { repo: false }; gitLoaded = true; renderScm(); renderBranch(); return; }
+  const was = gitLoaded ? JSON.stringify(gitState) : '', wasLog = gitLog;
   try {
     // Both at once: the log is thrown away when there's no repository or no commit yet.
     const log = api.git.log().catch(() => null);
@@ -25,8 +27,10 @@ async function refreshGit(): Promise<void> {
     gitState = { repo: false }; // git missing or not a repository: show the "initialize" panel
   }
   gitLoaded = true;
-  renderScm(); renderBranch(); renderTree(); renderTabs();
-  refreshHeadTexts();
+  if (!quiet || gitLog !== wasLog || JSON.stringify(gitState) !== was) {
+    renderScm(); renderBranch(); renderTree(); renderTabs();
+    refreshHeadTexts();
+  }
   // A switched branch has other pull requests; the window focus and every git change come through here too. Only while
   // Source Control is open, so background git activity doesn't use up GitHub's rate limit; opening it asks afresh.
   if (scmPageOpen) void refreshPrs();

@@ -527,7 +527,10 @@ const MENUS: Menu[] = [
 const BAR_MENUS = MENUS.filter(m => !['Go', 'Run', 'Help'].includes(m.name));
 // Shortcuts handled by the editor itself or by keydown elsewhere, but listed for discoverability.
 const EXTRA_KEYS: [string, string][] = [['F2', 'explorer.rename']];
-commands['explorer.rename'] = () => { if (active) return renameEntry(active); };
+commands['explorer.rename'] = () => {
+  const p = focused()?.id === 'tree' ? treeSel ?? active : active;
+  if (p) return renameEntry(p);
+};
 commands['sound.toggle'] = () => sfx.toggle();
 
 const canonKey = (combo: string): string => {

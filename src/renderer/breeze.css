@@ -2997,6 +2997,28 @@ pre.skill-view-body {
   outline-offset: -1px;
 }
 
+/* Where the arrow keys are, while the tree is worked with the keyboard (explorer.ts). */
+#tree {
+  overflow-anchor: none; /* only the rows near the view are drawn; they keep their own place */
+  outline: none;
+}
+
+#tree::before,
+#tree::after {
+  content: '';
+  display: block;
+  height: var(--tree-above, 0);
+}
+
+#tree::after {
+  height: var(--tree-below, 0);
+}
+
+#tree.by-key #treeCursor {
+  outline: 1px solid var(--blue);
+  outline-offset: -1px;
+}
+
 /* The in-place name box for a new entry or a rename. */
 /* Renaming in place: Explorer rows, agent tabs, chats and debugger values all draw this one box. */
 .tree-input,
