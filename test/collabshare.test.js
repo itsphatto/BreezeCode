@@ -21,6 +21,21 @@ test('shares gitignored files too, but never .env, .env.local, sub/.env, .git, .
   assert.deepEqual(paths, ['.gitignore', 'README.md', 'secret.log', 'src/a.ts']);
 });
 
+test('keys and logins are never shared, look-alikes are', async () => {
+  const { root, put } = project();
+  const secret = ['.npmrc', 'pkg/.npmrc', '.pypirc', '.netrc', '.git-credentials', 'certs/server.pem', 'certs/SERVER.KEY', 'sign.pfx', 'app.keystore', 'id_rsa', 'keys/id_ed25519', '.ssh/config', '.aws/credentials'];
+  const fine = ['id_rsa.pub', 'src/key.ts', 'src/keys/index.ts', 'src/env.ts', 'docs/pem.md', '.gitattributes'];
+  for (const f of [...secret, ...fine]) put(f);
+  const paths = (await listShared(root)).map(e => e.path);
+  for (const f of secret) { assert.ok(!paths.includes(f), f); assert.equal(pathIn(root, f), null, f); }
+  for (const f of fine) { assert.ok(paths.includes(f), f); assert.ok(pathIn(root, f), f); }
+});
+
+test('other ways Windows writes a hidden name are refused too', () => {
+  const root = path.resolve('/proj');
+  for (const bad of ['.GIT/hooks/pre-commit', '.git./config', '.git /config', 'GIT~1/hooks/x', '.Claude/settings.json', '.env.', '.ENV', '.env::$DATA', '.npmrc ']) assert.equal(pathIn(root, bad), null, bad);
+});
+
 test('marks 51 MB file not openable', async () => {
   const { root } = project();
   fs.writeFileSync(path.join(root, 'big.txt'), Buffer.alloc(51 * 1024 * 1024, 97));
