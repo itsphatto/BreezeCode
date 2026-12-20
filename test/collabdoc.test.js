@@ -92,3 +92,12 @@ test('page and main stay the same when their edits cross', () => {
     assert.equal(p, m, JSON.stringify({ pageEdits, mainEdits }));
   }
 });
+
+test('diffEdit is one edit that never cuts a surrogate pair', () => {
+  const { diffEdit } = require('../src/main/collabdoc.js');
+  for (const [a, b] of [['hello', 'help'], ['', 'x'], ['abc', ''], ['aaa', 'aa'], ['x\u{1F600}y', 'x\u{1F601}y'], ['\u{1F600}', '\u{1F400}'], ['same', 'same']]) {
+    const e = diffEdit(a, b);
+    assert.equal(a.slice(0, e.start) + e.text + a.slice(e.end), b);
+    assert.doesNotMatch(e.text, /^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/);
+  }
+});

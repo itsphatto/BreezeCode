@@ -7,7 +7,7 @@ import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
 import { HostSession, GuestSession, type Role, type User } from './collabsession';
 import { RelayLink, clog } from './collabwire';
 import { listShared, pathIn, sharedPath, type SharedEntry } from './collabshare';
-import { EditChannel, type TextEdit } from './collabdoc';
+import { EditChannel, diffEdit, type TextEdit } from './collabdoc';
 
 export const INVITE_PREFIX = 'breeze://join/';
 const SESSION_ID = /^[0-9a-f]{32}$/;
@@ -90,7 +90,7 @@ export async function insideRoot(root: string, abs: string): Promise<string | nu
 }
 const mtimeOf = async (abs: string) => { try { return (await fsp.stat(abs)).mtimeMs; } catch { return null; } };
 
-export function registerCollab(deps: CollabDeps): { invite: (id: string) => void; filesChanged: () => void; folderChanged: () => void } {
+export function registerCollab(deps: CollabDeps): { invite: (id: string) => void; filesChanged: (rels: string[]) => void; folderChanged: () => void } {
   let host: HostSession | null = null;
   let hostRoot = '';
   let relistTimer: NodeJS.Timeout | undefined;
@@ -105,6 +105,9 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
   // text last matched the disk, so a save never writes over a change made on disk meanwhile (a git checkout).
   const channels = new Map<string, EditChannel>();
   const diskSeen = new Map<string, number | null>();
+  // Hashes of every text each shared file has had on disk: a session text that isn't one of them has unsaved edits.
+  const diskTexts = new Map<string, Set<string>>();
+  const textHash = (t: string) => crypto.createHash('sha1').update(t).digest('base64');
   const channel = (rel: string) => { let c = channels.get(rel); if (!c) { c = new EditChannel(true); channels.set(rel, c); } return c; };
 
   const emit = (ev: Record<string, unknown>) => {
@@ -113,15 +116,48 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
   };
   // Someone else's edit, to the page, numbered on the file's channel.
   const remoteEdit = ({ rel, edits }: { rel: string; edits: TextEdit[] }) => emit({ type: 'remote-edit', rel, edits, ack: channel(rel).send(edits) });
-  // Asks the page something about a shared file; null when it doesn't answer in time.
+  // Asks the page something about a shared file; undefined when it doesn't answer in time.
   const askPage = (ch: string, payload: Record<string, unknown>): Promise<unknown> => new Promise(resolve => {
     const id = nextReply++;
-    const timer = setTimeout(() => { replies.delete(id); resolve(null); }, PAGE_REPLY_MS);
+    const timer = setTimeout(() => { replies.delete(id); resolve(undefined); }, PAGE_REPLY_MS);
     replies.set(id, v => { clearTimeout(timer); replies.delete(id); resolve(v); });
     const w = deps.win();
-    if (!w) { replies.get(id)!(null); return; }
+    if (!w) { replies.get(id)!(undefined); return; }
     w.webContents.send(ch, { id, ...payload });
   });
+
+  const isDiskText = (rel: string, text: string) => diskTexts.get(rel)?.has(textHash(text)) ?? false;
+  function noteDisk(rel: string, text: string): void {
+    let seen = diskTexts.get(rel);
+    if (!seen) diskTexts.set(rel, seen = new Set());
+    seen.add(textHash(text));
+  }
+  // Host: a shared file that changed on disk (an agent, git) while the session held its old text takes the disk's, so
+  // guests see it and the old text never comes back. Unsaved edits are kept, and a save over the new file is skipped.
+  // `page`: how to treat a file the page has open. 'ask': the page reloads it itself and sends the edits here, so it
+  // is only looked at again a little later. 'opening': the page is waiting for this answer.
+  async function refreshFromDisk(rel: string, page: 'ask' | 'opening' | 'again'): Promise<void> {
+    const h = host;
+    if (!h || h.docText(rel) == null) return;
+    const abs = sharedPath(hostRoot, rel, shared);
+    const real = abs && await insideRoot(hostRoot, abs);
+    if (!real) return;
+    const seen = await mtimeOf(real);
+    const disk = await diskText(real).catch(() => null);
+    if (disk == null || host !== h) return;
+    noteDisk(rel, disk);
+    if (page !== 'opening' && disk !== h.docText(rel) && await askPage('collab:bufferRequest', { rel }) !== null) {
+      if (page === 'ask') setTimeout(() => void refreshFromDisk(rel, 'again'), 3000).unref();
+      return;
+    }
+    const now = h.docText(rel);
+    if (host !== h || now == null) return;
+    if (now !== disk) {
+      if (!isDiskText(rel, now)) return;
+      h.localEdit(rel, [diffEdit(now, disk)]);
+    }
+    diskSeen.set(rel, seen);
+  }
 
   const busy = () => { if (host || guest) throw new CollabError('busy', 'A session is already running'); };
   const relay = () => {
@@ -138,7 +174,7 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
   const guarded = (fn: (...a: any[]) => unknown) => async (_e: IpcMainInvokeEvent, ...a: any[]) => {
     try { return await fn(...a); } catch (e) { return fail(e); }
   };
-  const stopAll = () => { channels.clear(); diskSeen.clear(); shared = new Set(); };
+  const stopAll = () => { channels.clear(); diskSeen.clear(); diskTexts.clear(); shared = new Set(); };
 
   deps.handle('collab:reply', (_e, id, value) => { replies.get(Number(id))?.(value); });
   deps.handle('collab:state', () => ({
@@ -148,8 +184,9 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
   }));
   // The session's text of a file (null: no one has it open), and a fresh start for its stream: the page takes this
   // text as its own, and edits sent before this answer are in it.
-  deps.handle('collab:docText', (_e, rel) => {
+  deps.handle('collab:docText', async (_e, rel) => {
     if (typeof rel !== 'string') return null;
+    await refreshFromDisk(rel, 'opening');
     channels.set(rel, new EditChannel(true));
     return (host ? host.docText(rel) : guest?.docText(rel)) ?? null;
   });
@@ -174,9 +211,10 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
         const abs = await real(rel);
         if (!abs) return null;
         diskSeen.set(rel, await mtimeOf(abs));
+        const disk = await diskText(abs).catch(() => null);
+        if (disk != null) noteDisk(rel, disk);
         const open = await askPage('collab:bufferRequest', { rel });
-        if (typeof open === 'string') return open;
-        try { return await diskText(abs); } catch { return null; }
+        return typeof open === 'string' ? open : disk;
       },
       save: async (rel, text) => {
         const abs = await real(rel);
@@ -190,6 +228,7 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
         }
         await writeKeepingStyle(abs, text);
         diskSeen.set(rel, await mtimeOf(abs));
+        noteDisk(rel, text);
       },
       create: async (rel, dir) => {
         const abs = pathIn(root, rel);
@@ -285,7 +324,10 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
   });
 
   return {
-    filesChanged: relist,
+    filesChanged(rels) {
+      relist();
+      for (const rel of rels) void refreshFromDisk(rel, 'ask');
+    },
     // A session belongs to the one folder it started in: opening another (or closing it) ends the host's session, and
     // takes a guest out of theirs.
     folderChanged() {

@@ -105,7 +105,7 @@ let root: string | null = null;          // absolute path of the open project fo
 let solo = false;                        // root is only the folder of a file opened on its own (setRoot)
 let watcher: { close(): void } | null = null;
 let folderRestored = false; // start-up's own fs:restore is over, so opening a folder is the user's doing (setRoot)
-let collabFilesChanged: (() => void) | null = null; // set once collab sessions are registered (registerCollab)
+let collabFilesChanged: ((rels: string[]) => void) | null = null; // set once collab sessions are registered (registerCollab)
 let liveServer: http.Server | null = null;
 let liveRoot: string | null = null;      // project root used by the local share server
 const liveClients = new Set<http.ServerResponse>();
@@ -875,7 +875,7 @@ function startWatching(retried = false): void {
       win?.webContents.send('fs:changed', changed);
       if (root) for (const rel of changed.slice(0, 20)) agentTrigger({ kind: 'save', project: root, path: rel });
       notifyLiveClients(changed);
-      collabFilesChanged?.(); // a new or deleted file reaches session guests
+      collabFilesChanged?.(changed); // a new, changed or deleted file reaches session guests
       pending = new Set();
     }, 60);
   }, err => {

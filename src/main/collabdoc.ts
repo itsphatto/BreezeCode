@@ -60,6 +60,17 @@ export class SharedText {
   }
 }
 
+/** The one edit that turns `a` into `b` (what they share at both ends is left alone). Never cuts a surrogate pair. */
+export function diffEdit(a: string, b: string): TextEdit {
+  const n = Math.min(a.length, b.length);
+  let p = 0, s = 0;
+  while (p < n && a[p] === b[p]) p++;
+  if (p && /[\uD800-\uDBFF]/.test(a[p - 1])) p--;
+  while (s < n - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++;
+  if (s && /[\uDC00-\uDFFF]/.test(a[a.length - s])) s--;
+  return { start: p, end: a.length - s, text: b.slice(p, b.length - s) };
+}
+
 interface DeltaOp { retain?: number; insert?: string | object; delete?: number }
 
 /** A Yjs text delta as editor edits. A delete followed by an insert at the same spot is one replacing edit. */
