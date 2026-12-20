@@ -19,6 +19,7 @@ import { codexLogFile, codexStep, codexTurnTokens, type CodexUsage } from './cod
 import { DSH_PATCH, dshArgs, dshEnv, dshFailure, dshProgram, dshReader } from './dsh';
 import * as prconflict from './prconflict';
 import { looksBinary } from './sniff';
+import { readJson, writeAtomic } from './jsonfile';
 import { isDocFile, docFileToText, textToDocFile, blankDocFile, officeMedia } from './officefile';
 import { TeamCoordinator, claudeDenyArgs, opencodeDenyRules } from './team';
 import { BoardCoordinator, BoardSet, folderId } from './board';
@@ -2750,8 +2751,10 @@ handle('win:edit', (_e, role) => {
 
 /* ================= Secrets (encrypted with the OS keychain) ================= */
 const secretsPath = () => path.join(app.getPath('userData'), 'breeze-secrets.json');
+// Throws when the file is there but can't be read, so setSecret never saves over sign-ins it didn't see.
 function readSecrets(): Record<string, string> {
-  try { return JSON.parse(fs.readFileSync(secretsPath(), 'utf8')); } catch { return {}; }
+  const all = readJson(secretsPath());
+  return all && typeof all === 'object' ? all as Record<string, string> : {};
 }
 // Linux without a secret store (no GNOME Keyring, KWallet or KeePassXC running: minimal window managers, WSL,
 // servers) has no OS key to encrypt with. Breeze then uses Chromium's built-in key, as VS Code and Chrome do there:
@@ -2768,7 +2771,8 @@ function secretsReady(): boolean {
   return safeStorage.isEncryptionAvailable();
 }
 function getSecret(name: string): string | null {
-  const enc = readSecrets()[name];
+  let enc: string | undefined;
+  try { enc = readSecrets()[name]; } catch (e) { logError('reading sign-ins')(e); return null; }
   if (!enc || !secretsReady()) return null;
   try { return safeStorage.decryptString(Buffer.from(enc, 'base64')); } catch { return null; }
 }
@@ -2779,7 +2783,7 @@ function setSecret(name: string, value: string | null | undefined): void {
     if (!secretsReady()) throw new Error('Secure storage is not available on this computer');
     all[name] = safeStorage.encryptString(value).toString('base64');
   }
-  fs.writeFileSync(secretsPath(), JSON.stringify(all), { mode: 0o600 });
+  writeAtomic(secretsPath(), JSON.stringify(all), 0o600);
   if (process.platform !== 'win32') { try { fs.chmodSync(secretsPath(), 0o600); } catch { /* best effort on an odd file system */ } }
 }
 
