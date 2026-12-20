@@ -308,6 +308,7 @@ contextBridge.exposeInMainWorld('breeze', {
   collab: {
     share: () => invoke('collab:share'),
     approve: (peer: unknown, role: unknown) => invoke('collab:approve', peer, role),
+    setRole: (peer: unknown, role: unknown) => invoke('collab:setRole', peer, role),
     kick: (peer: unknown) => invoke('collab:kick', peer),
     end: () => invoke('collab:end'),
     join: (link: unknown) => invoke('collab:join', link),

@@ -259,6 +259,7 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
     return { sessionId: id, link: INVITE_PREFIX + id, httpsLink: `${url.replace(/\/+$/, '')}/j/${id}`, shared: [...shared], ...(list.length >= MAX_SHARED_FILES ? { cutAt: MAX_SHARED_FILES } : {}) };
   }));
   deps.handle('collab:approve', (_e, peer, role) => host?.approve(String(peer), role === 'edit' || role === 'read' ? role as Role : null));
+  deps.handle('collab:setRole', (_e, peer, role) => { if (role === 'edit' || role === 'read') host?.setRole(String(peer), role); });
   deps.handle('collab:kick', (_e, peer) => host?.kick(String(peer)));
   deps.handle('collab:end', () => { host?.end(); host = null; stopAll(); });
 

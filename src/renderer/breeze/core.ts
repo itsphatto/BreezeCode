@@ -307,6 +307,7 @@ interface BreezeApi {
   collab: {
     share(): Promise<CollabFail | { sessionId: string; link: string; httpsLink: string; shared: string[]; cutAt?: number }>;
     approve(peer: string, role: CollabRole | null): Promise<void>;
+    setRole(peer: string, role: CollabRole): Promise<void>;
     kick(peer: string): Promise<void>;
     end(): Promise<void>;
     join(link: string): Promise<CollabFail | { sessionId: string }>;

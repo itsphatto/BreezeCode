@@ -758,7 +758,7 @@ A skill from the browser preview. In the app this shows the skill's SKILL.md.`; 
     // The text engine is a program that ships with the desktop app.
     collab: {
       async share() { return { error: 'Collaborative sessions need the desktop app', code: 'not-configured' }; },
-      async approve() {}, async kick() {}, async end() {},
+      async approve() {}, async setRole() {}, async kick() {}, async end() {},
       async join() { return { error: 'Collaborative sessions need the desktop app', code: 'not-configured' }; },
       async leave() {},
       async open() { return { error: 'Collaborative sessions need the desktop app', code: 'not-configured' }; },

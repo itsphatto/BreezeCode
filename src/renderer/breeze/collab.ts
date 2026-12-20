@@ -357,7 +357,7 @@ function renderPeople(): void {
       <span class="ppl-av">${p.avatar ? `<img src="${escAttr(p.avatar)}" alt="">` : esc(initialsOf(p.name || p.login))}</span>
       <span class="ppl-who"><span class="ppl-name">${esc(p.name || p.login)}</span><span class="ppl-sub">@${esc(p.login)}</span></span>
       ${host && p.role !== 'host' ? `<button class="icon-btn ppl-kick" data-kick="${escAttr(p.peer)}" title="Remove ${escAttr(p.name || p.login)}" aria-label="Remove ${escAttr(p.name || p.login)}">${svgIcon('x', 14)}</button>` : ''}
-      <span class="ppl-role">${PEOPLE_ROLE[p.role]}</span>
+      ${host && p.role !== 'host' ? `<button class="ppl-role ppl-role-btn" data-role-of="${escAttr(p.peer)}" aria-haspopup="menu" title="Change what ${escAttr(p.name || p.login)} may do">${PEOPLE_ROLE[p.role]}${CHEV}</button>` : `<span class="ppl-role">${PEOPLE_ROLE[p.role]}</span>`}
     </li>`).join('');
   const link = host && collab.httpsLink ? `<div class="ppl-label">Invite link</div>
     <div class="ppl-link"><span class="ppl-url" title="${escAttr(collab.httpsLink)}">${esc(collab.httpsLink.replace(/^https?:\/\//, ''))}</span>
@@ -370,9 +370,16 @@ function renderPeople(): void {
   // Set here: the page's content policy drops inline style attributes.
   el.querySelectorAll<HTMLElement>('[data-who]').forEach(r => r.style.setProperty('--who', r.dataset.who!));
 }
+function collabRoleMenu(btn: HTMLElement, peer: string): void {
+  if (menuWasOpen(btn)) { closeMenu(); return; }
+  const now = collab.people.find(p => p.peer === peer)?.role;
+  const r = btn.getBoundingClientRect();
+  popupMenu(r.left, r.bottom + 4, (['edit', 'read'] as const).map(role => ({ label: PEOPLE_ROLE[role], checked: () => now === role, run: () => { void api.collab.setRole(peer, role); } })), undefined, btn);
+}
 document.getElementById('peopleBody')?.addEventListener('click', e => {
-  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-kick], [data-people]');
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-kick], [data-people], [data-role-of]');
   if (!b) return;
+  if (b.dataset.roleOf) { collabRoleMenu(b, b.dataset.roleOf); return; }
   if (b.dataset.kick) { void api.collab.kick(b.dataset.kick); b.disabled = true; } else collabCopyLink();
 });
 renderPeople();
@@ -430,6 +437,7 @@ function collabEvent(ev: CollabEvent): void {
       collabStatus();
       return;
     case 'role':
+      if (collab.role && collab.role !== ev.role) toast(ev.role === 'edit' ? 'The host lets you edit now' : 'The host made you read-only');
       collab.role = ev.role;
       collab.readOnly = ev.role === 'read';
       collabStatus();

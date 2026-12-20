@@ -345,3 +345,25 @@ test('someone who gives up before an answer is no longer asked about', async () 
   await settle();
   assert.equal(gone.length, 2); // already let in: nothing was being asked
 });
+
+test('the host changes a role without a new join', async () => {
+  const s = setup();
+  const g = await joined(s, 'g', 'read');
+  await g.open('a.ts');
+  const roles = [];
+  g.on('role', r => roles.push(r));
+  const before = g.statuses.length;
+  s.host.setRole(g.peer, 'edit');
+  await settle();
+  assert.deepEqual(roles, ['edit']);
+  assert.equal(g.statuses.length, before);
+  g.localEdit('a.ts', [{ start: 0, end: 0, text: '!' }]);
+  await settle();
+  assert.equal(s.host.docText('a.ts'), '!hello world');
+  s.host.setRole(g.peer, 'read');
+  await settle();
+  g.localEdit('a.ts', [{ start: 0, end: 0, text: '?' }]);
+  await settle();
+  assert.equal(s.host.docText('a.ts'), '!hello world');
+  assert.equal(s.host.participants[1].role, 'read');
+});

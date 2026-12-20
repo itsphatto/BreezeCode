@@ -176,6 +176,16 @@ export class HostSession extends Side {
     if (all.length) this.link.sendBin(peer, this.awarenessUpdate(all));
   }
 
+  /** Changes what someone already in may do. The guest is told as on joining, which older versions understand too. */
+  setRole(peer: string, role: Role): void {
+    const g = this.guests.get(peer);
+    if (!g || g.role === role) return;
+    g.role = role;
+    this.approved.set(userKey(g.user), role);
+    this.link.send({ t: 'accept', to: peer, role });
+    this.peopleChanged();
+  }
+
   /** The host's file list changed (a file made, deleted or renamed): every guest gets the new list. */
   updateList(list: SharedEntry[]): void {
     this.opts.list = list;
@@ -463,7 +473,9 @@ export class GuestSession extends Side {
     switch (m.t) {
       case 'accept': {
         this.host = from;
+        const changed = this.role !== null && this.status === 'joined'; // already in: only the role is new
         this.role = m.role === 'edit' ? 'edit' : 'read';
+        if (changed) { this.emit('role', this.role); this.resync(); return; }
         this.setStatus('joined');
         this.emit('role', this.role);
         this.localCursor(null);

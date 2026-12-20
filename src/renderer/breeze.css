@@ -22791,20 +22791,42 @@ body > .board-preview.full {
   color: var(--text-3);
 }
 
-/* Remove takes the role's place on hover, so every row's role lines up. */
+/* The host changes a guest's role here. */
+.ppl-role-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 -6px 0 0;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+
+.ppl-role-btn:hover {
+  background: var(--bg-2);
+  color: var(--text);
+}
+
+.ppl-role-btn svg {
+  width: 12px;
+  height: 12px;
+  transform: rotate(90deg);
+}
+
+/* Remove shows on hover, or when it has the keyboard focus. It keeps its place, so nothing jumps. */
 .ppl-kick {
-  display: none;
   margin: -4px 0;
+  opacity: 0;
+  transition: opacity .15s ease;
 }
 
 .ppl-row:hover .ppl-kick,
 .ppl-kick:focus-visible {
-  display: inline-flex;
-}
-
-.ppl-row:hover .ppl-kick + .ppl-role,
-.ppl-row:has(.ppl-kick:focus-visible) .ppl-role {
-  display: none;
+  opacity: 1;
 }
 
 .ppl-link {
