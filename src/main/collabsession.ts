@@ -56,6 +56,7 @@ abstract class Side extends EventEmitter {
   protected readonly awareness = new awarenessProtocol.Awareness(new Y.Doc());
   protected me: string | null = null;
   protected people: Participant[] = [];
+  private at: { rel: string | null; anchor: number; head: number } = { rel: null, anchor: 0, head: 0 };
 
   constructor(link: Link) {
     super();
@@ -67,13 +68,24 @@ abstract class Side extends EventEmitter {
 
   localCursor(rel: string | null, anchor = 0, head = anchor): void {
     if (!this.me) return;
+    this.at = { rel, anchor, head };
     const t = rel ? this.textOf(rel) : undefined;
-    const s: CursorState = t ? { peer: this.me, rel, a: b64(t.encodeCursor(anchor)), h: b64(t.encodeCursor(head)) } : { peer: this.me, rel: null };
+    const s: CursorState = t ? { peer: this.me, rel, a: b64(t.encodeCursor(anchor)), h: b64(t.encodeCursor(head)) } : { peer: this.me, rel };
     this.awareness.setLocalState(s);
   }
+  /** A file's shared text is here now: the caret in it, sent so far as just the file, gets its place. */
+  protected placeCursor(rel: string): void { if (this.at.rel === rel) this.localCursor(rel, this.at.anchor, this.at.head); }
+
+  /** Who the others know this side as. */
+  get self(): string | null { return this.me; }
 
   protected emitCursors(): void {
     const mine = this.awareness.clientID;
+    const where: { peer: string; rel: string | null }[] = [];
+    for (const [client, raw] of this.awareness.getStates()) {
+      const s = raw as CursorState;
+      if (client !== mine && s && s.peer !== this.me && this.people.some(p => p.peer === s.peer)) where.push({ peer: s.peer, rel: typeof s.rel === 'string' ? s.rel : null });
+    }
     for (const rel of this.openRels()) {
       const t = this.textOf(rel)!;
       const list: RemoteCaret[] = [];
@@ -88,6 +100,7 @@ abstract class Side extends EventEmitter {
       }
       this.emit('cursors', { rel, list });
     }
+    this.emit('where', where); // after the carets, so whoever follows one finds it
   }
 
   protected awarenessUpdate(clients: number[]): Uint8Array {
@@ -116,7 +129,8 @@ export interface HostOptions {
 }
 
 /** Events: 'ready' (peer id), 'join-request' ({ peer, user }), 'join-gone' (peer: gave up before an answer), 'participants' (Participant[]),
- *  'remote-edit' ({ rel, edits }), 'cursors' ({ rel, list }), 'closed' ({ code, reason }). */
+ *  'remote-edit' ({ rel, edits }), 'cursors' ({ rel, list }), 'where' ({ peer, rel }[]: the file each person is in),
+ *  'closed' ({ code, reason }). */
 export class HostSession extends Side {
   private readonly opts: HostOptions;
   private readonly shared: Set<string>;
@@ -296,6 +310,7 @@ export class HostSession extends Side {
         });
         shared.onRemote(edits => { this.emit('remote-edit', { rel, edits }); this.emitCursors(); });
         this.docs.set(rel, d);
+        this.placeCursor(rel);
         return d;
       }, () => { this.loading.delete(rel); return null; });
       this.loading.set(rel, p);
@@ -533,6 +548,7 @@ export class GuestSession extends Side {
         d.ready = true;
         if (d.timer) clearTimeout(d.timer);
         d.resolve(d.shared.text);
+        this.placeCursor(m.rel);
         this.emitCursors();
       }
     } catch { /* a malformed message changes nothing */ }

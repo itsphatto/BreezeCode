@@ -13,8 +13,11 @@ interface CollabState {
   entries: CollabEntry[];            // guest: the host's file list
   link: string;
   httpsLink: string;
+  me: string | null;                 // this side, as listed in people
+  where: Map<string, string | null>; // the file each other person is in
+  follow: string | null;             // whose cursor the editor goes along with
 }
-const collab: CollabState = { mode: null, role: null, readOnly: false, people: [], shared: new Set(), entries: [], link: '', httpsLink: '' };
+const collab: CollabState = { mode: null, role: null, readOnly: false, people: [], shared: new Set(), entries: [], link: '', httpsLink: '', me: null, where: new Map(), follow: null };
 
 let collabApplying = false;                       // applying someone else's edit: don't send it back
 const collabWatched = new WeakSet<CodeSurface>(); // surfaces whose caret is sent to the session
@@ -79,19 +82,53 @@ function collabApplyRemote(b: EditorBuffer, edits: readonly TextEdit[]): void {
   lspChanged(b);
 }
 
+function collabSendCursor(b: EditorBuffer): void {
+  const ta = b.ta, rel = collab.mode ? collabRelFor(b) : null;
+  if (!rel || !ta) return;
+  const back = ta.selectionDirection === 'backward';
+  void api.collab.cursor(rel, back ? ta.selectionEnd : ta.selectionStart, back ? ta.selectionStart : ta.selectionEnd);
+}
+collabActiveHook = () => {
+  if (!collab.mode) return;
+  const b = active ? buffers.get(active) : undefined;
+  if (b && collabRelFor(b)) collabSendCursor(b); else void api.collab.cursor(null, 0, 0);
+};
+
+/* ----- Following someone: their file opens here and the view goes where their caret goes ----- */
+function collabFollow(peer: string | null): void {
+  collab.follow = peer;
+  renderPeople();
+  if (!peer) return;
+  if (!collab.where.get(peer)) toast(`${collab.people.find(p => p.peer === peer)?.name ?? 'They'} isn't in a shared file yet`);
+  void collabFollowStep();
+}
+let collabFollowing = false; // a step is opening a file; the one after it catches up
+async function collabFollowStep(): Promise<void> {
+  const peer = collab.follow, rel = peer ? collab.where.get(peer) : null;
+  if (!peer || !rel || collabFollowing) return;
+  const path = collab.mode === 'guest' ? collabBufferPath(rel) : rel;
+  if (active !== path) {
+    if (collab.mode === 'guest' && !collab.entries.some(e => e.path === rel && e.openable)) return;
+    collabFollowing = true;
+    try { if (collab.mode === 'guest') await collabOpen(rel); else await actuallyOpen(path); } finally { collabFollowing = false; }
+    if (collab.follow !== peer || active !== path) return;
+    if (collab.where.get(peer) !== rel) { void collabFollowStep(); return; } // they moved on meanwhile
+  }
+  const b = buffers.get(path), caret = collabCarets.get(rel)?.find(c => c.peer === peer);
+  if (b?.ta && caret) revealOffset(b, caret.head);
+}
+// Doing something in the editor takes the view back.
+for (const ev of ['pointerdown', 'wheel', 'keydown']) {
+  document.getElementById('editor')?.addEventListener(ev, () => { if (collab.follow) { collabFollow(null); toast('Stopped following'); } }, { capture: true, passive: true });
+}
+
 // Sends the caret of a shared file's surface to the session (a few times a second at most).
 function collabWatch(b: EditorBuffer): void {
   const ta = b.ta;
   if (!ta || collabWatched.has(ta)) return;
   collabWatched.add(ta);
   let timer = 0;
-  const send = () => {
-    timer = 0;
-    const rel = collab.mode ? collabRelFor(b) : null;
-    if (!rel) return;
-    const back = ta.selectionDirection === 'backward';
-    void api.collab.cursor(rel, back ? ta.selectionEnd : ta.selectionStart, back ? ta.selectionStart : ta.selectionEnd);
-  };
+  const send = () => { timer = 0; collabSendCursor(b); };
   ta.addEventListener('selectionchange', () => { if (collab.mode && !timer) timer = window.setTimeout(send, 60); });
   // A read-only guest (or one whose host is away) can't change the text.
   ta.addEventListener('beforeinput', e => {
@@ -244,7 +281,7 @@ function collabReset(): void {
   collabChannels.clear();
   collabLoading.clear();
   document.getElementById('collabAsks')?.remove();
-  Object.assign(collab, { mode: null, role: null, readOnly: false, people: [], shared: new Set(), entries: [], link: '', httpsLink: '' });
+  Object.assign(collab, { mode: null, role: null, readOnly: false, people: [], shared: new Set(), entries: [], link: '', httpsLink: '', me: null, where: new Map(), follow: null });
   collabExpanded.clear();
   collabStatus();
   renderTree();
@@ -353,9 +390,14 @@ function renderPeople(): void {
   const host = collab.mode === 'host';
   const n = collab.people.length;
   const status = !host && !collab.role ? 'Waiting for the host to let you in' : `Live · ${n === 1 ? 'just you' : `${n} people`}`;
-  const rows = collab.people.map(p => `<li class="ppl-row" data-who="${escAttr(p.color)}">
-      <span class="ppl-av">${p.avatar ? `<img src="${escAttr(p.avatar)}" alt="">` : esc(initialsOf(p.name || p.login))}</span>
-      <span class="ppl-who"><span class="ppl-name">${esc(p.name || p.login)}</span><span class="ppl-sub">@${esc(p.login)}</span></span>
+  const who = (p: CollabParticipant) => {
+    const on = collab.follow === p.peer, name = escAttr(p.name || p.login);
+    const inner = `<span class="ppl-av">${p.avatar ? `<img src="${escAttr(p.avatar)}" alt="">` : esc(initialsOf(p.name || p.login))}</span>
+      <span class="ppl-who"><span class="ppl-name">${esc(p.name || p.login)}</span><span class="ppl-sub">${on ? 'Following' : `@${esc(p.login)}`}</span></span>`;
+    return p.peer === collab.me ? inner : `<button class="ppl-follow" data-follow="${escAttr(p.peer)}" aria-pressed="${on}" title="${on ? `Stop following ${name}` : `Follow ${name}'s cursor`}">${inner}</button>`;
+  };
+  const rows = collab.people.map(p => `<li class="ppl-row${collab.follow === p.peer ? ' on' : ''}" data-who="${escAttr(p.color)}">
+      ${who(p)}
       ${host && p.role !== 'host' ? `<button class="icon-btn ppl-kick" data-kick="${escAttr(p.peer)}" title="Remove ${escAttr(p.name || p.login)}" aria-label="Remove ${escAttr(p.name || p.login)}">${svgIcon('x', 14)}</button>` : ''}
       ${host && p.role !== 'host' ? `<button class="ppl-role ppl-role-btn" data-role-of="${escAttr(p.peer)}" aria-haspopup="menu" title="Change what ${escAttr(p.name || p.login)} may do">${PEOPLE_ROLE[p.role]}${CHEV}</button>` : `<span class="ppl-role">${PEOPLE_ROLE[p.role]}</span>`}
     </li>`).join('');
@@ -377,8 +419,9 @@ function collabRoleMenu(btn: HTMLElement, peer: string): void {
   popupMenu(r.left, r.bottom + 4, (['edit', 'read'] as const).map(role => ({ label: PEOPLE_ROLE[role], checked: () => now === role, run: () => { void api.collab.setRole(peer, role); } })), undefined, btn);
 }
 document.getElementById('peopleBody')?.addEventListener('click', e => {
-  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-kick], [data-people], [data-role-of]');
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-kick], [data-people], [data-role-of], [data-follow]');
   if (!b) return;
+  if (b.dataset.follow) { collabFollow(collab.follow === b.dataset.follow ? null : b.dataset.follow); return; }
   if (b.dataset.roleOf) { collabRoleMenu(b, b.dataset.roleOf); return; }
   if (b.dataset.kick) { void api.collab.kick(b.dataset.kick); b.disabled = true; } else collabCopyLink();
 });
@@ -432,6 +475,8 @@ function collabEvent(ev: CollabEvent): void {
     case 'join-gone': collabAskCards().find(c => c.dataset.peer === ev.peer)?.remove(); return;
     case 'participants':
       collab.people = ev.list;
+      collab.me = ev.me;
+      if (collab.follow && !ev.list.some(p => p.peer === collab.follow)) collab.follow = null;
       // Someone who left or was let in elsewhere no longer needs an answer.
       collabAskCards().forEach(c => { if (ev.list.some(p => p.peer === c.dataset.peer)) c.remove(); });
       collabStatus();
@@ -476,6 +521,10 @@ function collabEvent(ev: CollabEvent): void {
       collabBufferFor(ev.rel)?.ta?.setRemoteCarets(ev.list);
       return;
     }
+    case 'where':
+      collab.where = new Map(ev.list.map(w => [w.peer, w.rel]));
+      void collabFollowStep();
+      return;
     case 'invite': void api.collab.pendingInvite().then(id => { if (id) void collabJoin(id); }); return;
     case 'status': collabOnStatus(ev.status, ev.detail); return;
   }

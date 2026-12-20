@@ -35,6 +35,8 @@ async function openFileInSplit(path: string): Promise<void> {
   openSplit(path, true);
   renderTabs();
 }
+// A session tells the others which file this side is in (collab.ts sets this).
+let collabActiveHook: (() => void) | null = null;
 function setActive(path: string | null): void {
   const changed = active !== path;
   if (changed && autoSave === 'focus') autoSaveNow();
@@ -44,6 +46,7 @@ function setActive(path: string | null): void {
   if (path) noteVisit(path);
   if (changed && path) sfx.play('tab');
   renderTabs(); renderEditor(); renderTree(); saveSession();
+  if (changed) collabActiveHook?.();
   if (changed) queueDiscord();
   if (changed) renderToolStatus();
   if (changed) fadeInEditor();

@@ -223,7 +223,8 @@ type CollabStatus = 'waiting' | 'joined' | 'denied' | 'kicked' | 'host-gone' | '
 type CollabEvent =
   | { type: 'join-request'; peer: string; user: CollabUser }
   | { type: 'join-gone'; peer: string }
-  | { type: 'participants'; list: CollabParticipant[] }
+  | { type: 'participants'; list: CollabParticipant[]; me: string | null }
+  | { type: 'where'; list: { peer: string; rel: string | null }[] }
   | { type: 'status'; status: CollabStatus; detail?: string }
   | { type: 'role'; role: CollabRole }
   | { type: 'tree'; entries: CollabEntry[] }

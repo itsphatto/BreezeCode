@@ -24,7 +24,7 @@ function page() {
     collab: {
       edit: async (rel, edits, seen) => { calls.push(['edit', rel, edits, seen]); },
       save: async rel => { calls.push(['save', rel]); },
-      cursor: async () => {},
+      cursor: async (...a) => { calls.push(['cursor', ...a]); },
       share: async () => ({ sessionId: 'x', link: 'breeze://join/x', httpsLink: 'https://r/j/x', shared: ['a.ts'] }),
       join: async () => ({ sessionId: 'x' }),
       open: async () => ({ text: 'shared text' }),
@@ -43,15 +43,16 @@ function page() {
     document: { getElementById: () => null, querySelectorAll: () => [], createElement: () => ({}), body: { append() {} } },
   });
   vm.runInContext(`
-    let collabHook = null, collabLoadHook = null;
+    let collabHook = null, collabLoadHook = null, collabActiveHook = null;
     const buffers = new Map();
     let rootInfo = { root: '/p', name: 'p' }, active = null, splitPath = null;
     const toast = t => toasts.push(t);
     const isDirty = b => b.text !== b.saved;
     const docSync = (b, before, after, edits) => { collabHook?.(b, before, after, edits ?? null); };
     const shiftMarks = () => {}, shiftBreakpoints = () => {}, renderTabs = () => {}, renderTree = () => {}, renderSplit = () => {};
-    const queueRender = () => {}, scheduleLint = () => {}, lspChanged = () => {}, openFile = () => {}, closeTabs = () => {};
+    const queueRender = () => {}, scheduleLint = () => {}, lspChanged = () => {}, openFile = p => { active = p; }, closeTabs = () => {};
     const createSurface = b => new FakeSurface(b.text);
+    const revealed = [], revealOffset = (b, off) => revealed.push([b.path, off]);
     const esc = s => s, escAttr = s => s, sfx = { play() {} };
     const openModal = () => {}, closeModal = () => {}, askName = async () => null, saveFile = async () => true;
   `, ctx);
@@ -168,4 +169,28 @@ test('remote carets reach the surface', async () => {
   const list = [{ peer: 'g', name: 'G', color: '#f00', anchor: 1, head: 2 }];
   p.handlers.event({ type: 'cursors', rel: 'a.ts', list });
   assert.deepEqual(b.ta.carets, list);
+});
+
+test('following opens the file someone is in and goes to their caret, until they leave', async () => {
+  const p = page();
+  await guestIn(p);
+  p.run('collab.entries = [{ path: "src/b.ts", size: 1, openable: true }]');
+  const people = [{ peer: 'h', name: 'H', login: 'h', avatar: '', color: '#f00', role: 'host' }];
+  p.handlers.event({ type: 'participants', list: people, me: 'g' });
+  p.run('collabFollow("h")');
+  p.handlers.event({ type: 'cursors', rel: 'src/b.ts', list: [{ peer: 'h', name: 'H', color: '#f00', anchor: 4, head: 4 }] });
+  p.handlers.event({ type: 'where', list: [{ peer: 'h', rel: 'src/b.ts' }] });
+  await tick();
+  assert.equal(p.run('active'), 'collab:src/b.ts');
+  assert.deepEqual(plain(p.run('revealed')), [['collab:src/b.ts', 4]]);
+  p.handlers.event({ type: 'participants', list: [], me: 'g' });
+  assert.equal(p.run('collab.follow'), null);
+});
+
+test('switching files tells the others where this side is', async () => {
+  const p = page();
+  p.buffer('a.ts', 'hello'); p.buffer('own.ts', 'x');
+  await hosting(p);
+  p.run('active = "a.ts"; collabActiveHook(); active = "own.ts"; collabActiveHook()');
+  assert.deepEqual(plain(p.calls.filter(c => c[0] === 'cursor')), [['cursor', 'a.ts', 0, 0], ['cursor', null, 0, 0]]);
 });

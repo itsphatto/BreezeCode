@@ -247,7 +247,8 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
     lastTree = treeKey(list);
     h.on('join-request', r => emit({ type: 'join-request', ...r }));
     h.on('join-gone', peer => emit({ type: 'join-gone', peer }));
-    h.on('participants', l => emit({ type: 'participants', list: l }));
+    h.on('participants', l => emit({ type: 'participants', list: l, me: h.self }));
+    h.on('where', list => emit({ type: 'where', list }));
     h.on('remote-edit', remoteEdit);
     h.on('cursors', r => emit({ type: 'cursors', ...r }));
     h.on('closed', ({ code, reason }) => {
@@ -278,7 +279,8 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
     });
     g.on('role', role => emit({ type: 'role', role }));
     g.on('tree', entries => emit({ type: 'tree', entries }));
-    g.on('participants', l => emit({ type: 'participants', list: l }));
+    g.on('participants', l => emit({ type: 'participants', list: l, me: g.self }));
+    g.on('where', list => emit({ type: 'where', list }));
     g.on('remote-edit', remoteEdit);
     g.on('cursors', r => emit({ type: 'cursors', ...r }));
     g.on('file-gone', rel => { channels.delete(rel); emit({ type: 'file-gone', rel }); });

@@ -22791,6 +22791,29 @@ body > .board-preview.full {
   color: var(--text-3);
 }
 
+/* Anyone else's picture and name: a click follows their cursor. */
+.ppl-follow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ppl-row.on {
+  background: color-mix(in srgb, var(--who) 14%, transparent);
+}
+
+.ppl-row.on .ppl-sub {
+  color: var(--text-2);
+}
+
 /* The host changes a guest's role here. */
 .ppl-role-btn {
   display: inline-flex;
@@ -22814,7 +22837,7 @@ body > .board-preview.full {
 .ppl-role-btn svg {
   width: 12px;
   height: 12px;
-  transform: rotate(90deg);
+  transform: rotate(-90deg);
 }
 
 /* Remove shows on hover, or when it has the keyboard focus. It keeps its place, so nothing jumps. */

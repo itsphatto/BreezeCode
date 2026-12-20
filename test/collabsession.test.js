@@ -367,3 +367,20 @@ test('the host changes a role without a new join', async () => {
   assert.equal(s.host.docText('a.ts'), '!hello world');
   assert.equal(s.host.participants[1].role, 'read');
 });
+
+test('each side hears which file the others are in, also one nobody else has open', async () => {
+  const s = setup({ files: { 'a.ts': 'hello world', 'b.ts': 'bee' } });
+  const g = await joined(s);
+  let where, carets;
+  g.on('where', l => { where = l; });
+  g.on('cursors', r => { if (r.rel === 'b.ts') carets = r.list; });
+  s.host.localCursor('b.ts', 2, 2);
+  await settle();
+  assert.deepEqual(where, [{ peer: s.host.self, rel: 'b.ts' }]);
+  await g.open('b.ts'); // following it there: the caret has its place now
+  await settle();
+  assert.equal(carets[0].head, 2);
+  s.host.localCursor(null);
+  await settle();
+  assert.equal(where[0].rel, null);
+});
