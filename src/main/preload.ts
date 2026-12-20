@@ -364,6 +364,7 @@ contextBridge.exposeInMainWorld('breeze', {
     reload: () => invoke('win:reload'),
     toggleDevTools: () => invoke('win:devtools'),
     memory: () => invoke('win:memory'),
+    showLog: () => invoke('win:showLog'),
     quit: () => invoke('win:quit'),
     edit: (role: unknown) => invoke('win:edit', role),
     theme: (t: unknown) => invoke('win:theme', t),

@@ -20,6 +20,7 @@ import { DSH_PATCH, dshArgs, dshEnv, dshFailure, dshProgram, dshReader } from '.
 import * as prconflict from './prconflict';
 import { looksBinary } from './sniff';
 import { readJson, writeAtomic } from './jsonfile';
+import { Log, errorText } from './log';
 import { isDocFile, docFileToText, textToDocFile, blankDocFile, officeMedia } from './officefile';
 import { TeamCoordinator, claudeDenyArgs, opencodeDenyRules } from './team';
 import { BoardCoordinator, BoardSet, folderId } from './board';
@@ -148,7 +149,7 @@ function configureAutoUpdater() {
   let userStarted = false;
   updater.on('error', async (error: Error) => {
     // An unavailable release or network issue must not prevent the IDE opening.
-    console.error('[updater] Update error:', error?.message || error);
+    logError('update')(error);
     if (!downloading) return;
     downloading = false;
     win?.setProgressBar(-1);
@@ -231,6 +232,7 @@ if (!app.isPackaged) app.setPath('userData', `${app.getPath('userData')}-dev`);
 const SESSION_DATA = path.join(app.getPath('userData'), 'session-data');
 fs.mkdirSync(SESSION_DATA, { recursive: true });
 app.setPath('sessionData', SESSION_DATA);
+const log = new Log(path.join(app.getPath('userData'), 'breeze.log'));
 
 // Explorer's "Open with Breeze Code" starts the app with the file or folder after the app's own arguments.
 // The first one that exists wins; Chromium's switches (and a development run's ".") are skipped.
@@ -278,8 +280,27 @@ app.on('second-instance', (_e, argv, cwd) => {
 
 // Logs a failure from work nobody waits for. A page load that a redirect or reload replaced isn't one.
 const logError = (where: string) => (err: any) => {
-  if (err?.code !== 'ERR_ABORTED') console.error(`[breeze] ${where}:`, err?.message ?? err);
+  if (err?.code === 'ERR_ABORTED') return;
+  console.error(`[breeze] ${where}:`, err?.message ?? err);
+  log.write(`${where}: ${err?.message ?? err}`);
 };
+// An error nothing caught. Breeze keeps running (chats and unsaved files live in the page), but says so once in a
+// while, since what failed may be left half done. Before there is a window there is nothing to keep, so it quits.
+let crashToldAt = 0;
+process.on('uncaughtException', err => {
+  log.write(`CRASH ${errorText(err)}`);
+  if ((err as NodeJS.ErrnoException).code === 'EPIPE') return; // whoever read the console has gone
+  if (!win) { dialog.showErrorBox('Breeze Code can’t start', `${err.message}\n\nDetails are in ${log.file}`); app.exit(1); return; }
+  if (crashToldAt && Date.now() - crashToldAt < 10 * 60_000) return;
+  crashToldAt = Date.now();
+  dialog.showMessageBox(win, {
+    type: 'error', title: 'Breeze Code', message: 'Something went wrong in Breeze Code.',
+    detail: `${err.message}\n\nYou can keep working. Save your files, and restart Breeze if something stops responding.`,
+    buttons: ['Keep working', 'Show log file'], defaultId: 0, cancelId: 0, noLink: true,
+  }).then(r => { if (r.response === 1) shell.showItemInFolder(log.file); }, () => {});
+});
+process.on('unhandledRejection', err => { console.error(err); log.write(`UNHANDLED ${errorText(err)}`); });
+app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit' && d.reason !== 'killed') log.write(`PROCESS GONE ${d.type} ${d.name ?? ''} ${d.reason} code=${d.exitCode}`); });
 // Opens an https link in the user's browser.
 // Web pages, plus dev servers on this computer (a terminal's http://localhost:5173/); never file: or other schemes.
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '0.0.0.0']);
@@ -593,10 +614,13 @@ function createWindow() {
   let lastCrash = 0;
   win.webContents.on('render-process-gone', (_e, d) => {
     killAllTerms();
+    if (d.reason !== 'clean-exit') log.write(`PAGE GONE ${d.reason} code=${d.exitCode}`);
     if (d.reason === 'clean-exit' || Date.now() - lastCrash < 10_000) return;
     lastCrash = Date.now();
     win?.webContents.reload();
   });
+  // Errors on the page, which nothing else would see in an installed copy.
+  win.webContents.on('console-message', e => { if (e.level === 'error') log.write(`page: ${e.message.slice(0, 2000)} (${e.sourceId.split('/').pop()}:${e.lineNumber})`); });
   watchHangs(win);
   // Terminal windows belong to this one: they close with it.
   // With the agentic-tasks tray up, closing hides the window: schedules and triggers keep running.
@@ -604,12 +628,11 @@ function createWindow() {
   win.on('closed', () => { win = null; vibeView = null; splash?.destroy(); stopWatching(); stopLiveServer(); killAllTerms(); for (const t of termWins.values()) t.win.close(); });
 }
 
-// A frozen page (long-running JavaScript) writes what it was doing to hang.log in the user data folder: when it
+// A frozen page (long-running JavaScript) writes what it was doing to breeze.log in the user data folder: when it
 // froze, the JavaScript call stack at that moment, and the renderer's memory. After 10 seconds it asks whether to
 // wait or reload; a reload crashes the stuck renderer, and render-process-gone above brings the page back, with
 // chats still running in main reattaching to it.
-const HANG_LOG = () => path.join(app.getPath('userData'), 'hang.log');
-const hangLog = (line: string) => fs.appendFile(HANG_LOG(), `${new Date().toISOString()} ${line}\n`, () => {});
+const hangLog = (line: string) => log.write(line);
 function watchHangs(w: BrowserWindow): void {
   let since = 0;
   let asked: ReturnType<typeof setTimeout> | null = null;
@@ -631,7 +654,7 @@ function watchHangs(w: BrowserWindow): void {
       const { response } = await dialog.showMessageBox(w, {
         type: 'warning', buttons: ['Wait', 'Reload window'], defaultId: 0, cancelId: 0, noLink: true,
         title: 'Breeze Code', message: 'Breeze Code is not responding.',
-        detail: `What it was doing is saved in ${HANG_LOG()}. Reloading keeps running chats, but unsaved edits may be lost.`,
+        detail: `What it was doing is saved in ${log.file}. Reloading keeps running chats, but unsaved edits may be lost.`,
       });
       if (response === 1 && since && !w.isDestroyed()) { hangLog('RELOAD by user'); w.webContents.forcefullyCrashRenderer(); }
     }, 10_000);
@@ -2622,6 +2645,10 @@ handle('live:stop', async () => {
 handle('win:reload', () => win?.webContents.reload());
 handle('win:devtools', () => win?.webContents.toggleDevTools());
 handle('win:memory', () => memoryReport());
+handle('win:showLog', () => {
+  log.write(`Breeze Code ${app.getVersion()} on ${process.platform} ${process.getSystemVersion()} ${process.arch}`); // so there is a file, and it says which version
+  shell.showItemInFolder(log.file);
+});
 // File → Exit while a chat's agent works closes the window instead: Breeze quits once it's done (hideToTray).
 handle('win:quit', () => (chatsWorking() && win ? win.close() : app.quit()));
 // The window's own background follows Settings → Appearance.

@@ -208,6 +208,7 @@ const commands: Record<string, () => unknown> = {
   'mode.box': () => openBoard(), // old bindings and saved settings land on the Agent Board
   'help.about': showAbout,
   'help.memory': showMemory,
+  'help.log': () => api.win.showLog(),
 };
 function showAbout(): void {
   const where = isDesktop ? 'Desktop app' : 'Browser preview';
@@ -500,6 +501,7 @@ const MENUS: Menu[] = [
       { label: 'Show All Commands', act: 'view.paletteF1', key: 'F1' },
       { label: 'Run Setup Again', act: 'help.setup' },
       { label: 'Memory Usage', act: 'help.memory' },
+      { label: 'Show Log File', act: 'help.log' },
       { label: 'Vibe Mode Feeds', act: 'vibe.feeds' },
       { label: 'Sound Effects', act: 'sound.toggle', checked: () => sfx.on },
       { sep: true },

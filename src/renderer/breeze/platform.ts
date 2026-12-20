@@ -995,6 +995,7 @@ A skill from the browser preview. In the app this shows the skill's SKILL.md.`; 
       async reload() { location.reload(); },
       async toggleDevTools() { toast('Developer tools are available in the desktop app'); },
       async memory() { return null; },
+      async showLog() { toast('The log file is kept by the desktop app'); },
       async quit() { window.close(); },
       edit: demoEdit,
       async theme() { /* the browser draws its own title bar */ },
