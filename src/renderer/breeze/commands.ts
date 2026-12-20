@@ -331,6 +331,7 @@ async function closeFolderCmd(): Promise<void> {
   if (!rootInfo || !(await confirmDiscard())) return;
   if (!(await api.fs.closeFolder())) return; // hosting a session, and chose to stay
   store.del(hotExitKey());
+  flushChats();
   resetWorkspace();
   renderTree(); renderTabs(); renderEditor();
 }

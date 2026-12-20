@@ -151,16 +151,24 @@ function chatHtml(s: Surface): string {
   if (t.panel.querySelector('.empty')) return '';
   return [...t.panel.children].filter(c => !c.classList.contains('thinking') && !c.classList.contains('team-strip') && !c.classList.contains('followup-card')).map(c => c.outerHTML).join('');
 }
-let chatTimer: TimeoutId | undefined;
+// Each chat waits on its own: saved 0.4 s after it stops changing, and every 10 s while it keeps changing (a long reply
+// streaming in), as filing rewrites the whole history.
+const chatTimers = new Map<AgentTabState, { timer: TimeoutId; since: number }>();
 function saveChat(tab?: AgentTabState): void {
-  clearTimeout(chatTimer);
   const t = tab || getActiveTab(msgSurface);
-  chatTimer = setTimeout(() => {
-    if (t.surfaceName === 'ide' && !rootInfo) return;
-    const s = SURFACES[t.surfaceName];
-    archiveChatTab(s, t);
-  }, 400);
+  const was = chatTimers.get(t), since = was?.since ?? Date.now();
+  clearTimeout(was?.timer);
+  chatTimers.set(t, { since, timer: setTimeout(() => saveChatNow(t), clamp(since + 10_000 - Date.now(), 0, 400)) });
 }
+function saveChatNow(t: AgentTabState): void {
+  clearTimeout(chatTimers.get(t)?.timer);
+  chatTimers.delete(t);
+  const s = SURFACES[t.surfaceName];
+  if (s) archiveChatTab(s, t);
+}
+// Before the folder changes (a chat is filed under the open one) and before the page goes.
+function flushChats(): void { for (const t of [...chatTimers.keys()]) saveChatNow(t); }
+addEventListener('pagehide', flushChats);
 function restoreChat(s: Surface = SURFACES.ide): void {
   const html = store.get<string>(chatKey(s), '');
   // If an earlier session was stored in chatKey, archive it into chat history so it is never lost
