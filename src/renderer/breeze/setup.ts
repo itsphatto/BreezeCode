@@ -113,7 +113,7 @@ let detecting: Promise<Detection> | null = null;
 function detectTools(force = false): Promise<Detection> {
   if (detecting !== null) return detecting;
   // A list already showing (last scan's) stays as it is while this one runs: flashing "Looking" over it then back
-  // read as a flicker. Only the Scan again button asks for it (#rescan).
+  // read as a flicker. Only a Scan again after a failed one asks for it (scanAgain).
   if (!appState.detect) { obLooking = true; refreshObTools(); }
   detecting = api.sys.detect(force).then(d => {
     const prev = appState.detect;
@@ -372,132 +372,162 @@ function bindToolButtons(root: HTMLElement): void {
     };
   });
 }
-/* ----- Setup's Tools step: the coding agents, or what Breeze compiles and runs code with ----- */
-// Each missing one has its one-click install. What a build tool is for shows until it is installed: Rust links with the
-// C/C++ compiler (rustc calls gcc/clang), Maven needs a JDK, and most agents install with Node.js.
-const OB_TOOLS: Record<string, { name?: string; what: string }> = {
-  git: { what: 'Saves versions of your work' },
-  node: { what: 'Runs JavaScript, and installs most agents' },
-  rust: { name: 'Rust compiler', what: 'Builds Rust projects' },
-  cargo: { name: 'Cargo', what: 'Builds Rust projects' },
-  'lsp-rust': { name: 'rust-analyzer', what: 'Checks Rust code as you type' },
-  cc: { name: 'C/C++ compiler', what: 'Builds C and C++ projects, and Rust ones' },
-  java: { name: 'Java JDK', what: 'Builds Java projects' },
-  maven: { name: 'Maven', what: 'Needs the Java JDK' },
-  python: { what: 'Runs Python projects' },
-  dotnet: { name: 'C# (.NET SDK)', what: 'Builds C# projects' },
+/* ----- Setup's agent and build tools steps: rows of logos. A gray one isn't on this computer; picking it turns the
+   step's button into its install ----- */
+// What each build tool is for, and its logo (ICONS). `under`: comes with that one, so it is only named when it alone is missing.
+// Rust links with the C/C++ compiler (rustc calls gcc/clang), Maven needs a JDK, and most agents install with Node.js.
+const OB_TOOLS: Record<string, { name: string; what: string; icon: string; under?: string }> = {
+  git: { name: 'Git', what: 'Saves versions of your work', icon: 'git' },
+  node: { name: 'Node.js', what: 'Runs JavaScript, and installs most agents', icon: 'node' },
+  python: { name: 'Python', what: 'Runs Python projects', icon: 'py' },
+  rust: { name: 'Rust', what: 'Builds Rust projects', icon: 'rust' },
+  cargo: { name: 'Cargo', what: 'Builds Rust projects', icon: 'rust', under: 'rust' },
+  'lsp-rust': { name: 'Rust checks', what: 'Checks Rust code as you type', icon: 'rust', under: 'rust' },
+  cc: { name: 'C++', what: 'Builds C, C++ and Rust projects', icon: 'cpp' },
+  java: { name: 'Java', what: 'Builds Java projects', icon: 'java' },
+  maven: { name: 'Maven', what: 'Builds bigger Java projects, and needs Java too', icon: 'java', under: 'java' },
+  dotnet: { name: 'C#', what: 'Builds C# projects', icon: 'cs' },
 };
-let obKind = 'agents', obMoreOpen = false, obLooking = false, obScanError = '', obListHtml = '';
+let obLooking = false, obScanError = '';
+let obAgentPick: string | null = null; // an agent that isn't here yet, picked to install; it becomes the main one once found
+const obToolPicks = new Set<string>();
 // An install runs in a terminal of its own, so Breeze only learns how it went by looking again: 'running' until the next
 // scan, then 'unseen' if that didn't find it. One that couldn't start keeps its command, to run by hand.
 const obInstalls = new Map<string, 'running' | 'unseen' | { why: string; cmd: string }>();
-// Build tools missing at some point stay at the top of their list once installed, rather than joining the folded rest.
-const obWasMissing = new Set<string>();
 const obNote = (what: string, fix: string) => `<div class="ob-note" role="alert">${svgIcon('obAlert')}<div><p>${what}</p><p>To fix: ${fix}</p></div></div>`;
-function obRowHtml(t: DetectedTool, mark: string, sub: string, side: string): string {
-  const state = obInstalls.get(t.id), failed = !t.found && typeof state === 'object' ? state : null, busy = state === 'running';
-  if (!t.found) {
-    const { attrs, does } = toolInstall(t), label = attrs.startsWith('data-get') ? 'Download' : 'Install';
-    if (busy) sub = 'Finish in the terminal that opened';
-    else if (state === 'unseen') sub = 'Not found yet. Scan again once its install is done';
-    side = !attrs ? '' : `<button class="ob-btn sm" type="button" ${attrs} aria-label="${escAttr(`${busy ? 'Installing' : label} ${t.name}. ${does}`)}"${busy ? ' aria-busy="true"' : ''}>${busy ? '<span class="ob-spin"></span><span class="ob-shimmer">Installing</span>' : label}</button>`;
-  }
-  return `<div class="ob-row" data-tool="${escAttr(t.id)}">${mark}<span class="grow">${esc(t.name)}<small>${esc(sub)}</small></span>${side}</div>`
-    + (failed ? obNote(esc(`Couldn't install ${t.name}. ${failed.why}`), `run <code>${esc(failed.cmd)}</code> in a terminal, then scan again.`) : '');
-}
 const obVersion = (t: { version: string | null }) => versionLabel(t.version).replace(/^v(?=\d)/, 'Version ') || 'Installed';
-const OB_COLOR_LOGOS = new Set(['antigravity', 'gemini', 'deepseek', 'dsh']); // shown in their own colours; the rest are white
-function obAgentsHtml(d: Detection): string {
-  // API agents show once connected; their keys are added in Settings → Agents.
-  return d.agents.filter(a => a.found || !a.api).map(a => obRowHtml(
-    { id: a.id, name: a.name, found: a.found, version: a.version, cmd: a.install, url: a.url },
-    OB_COLOR_LOGOS.has(a.id) ? `<img src="../../assets/icons/${BRAND_ICONS[a.id]}" alt="">` : monoMark(a.id),
-    a.found ? obVersion(a) : 'Not installed',
-    a.id === appState.agent ? '<span class="ob-tag" tabindex="-1">Default</span>'
-      : `<button class="ob-btn sm" type="button" data-default="${escAttr(a.id)}" aria-label="${escAttr(`Set default: ${a.name}`)}">Set default</button>`)).join('');
-}
-function obBuildToolsHtml(d: Detection): string {
-  const byId = new Map<string, DetectedTool>([...d.tools, ...(d.servers ?? [])].map(t => [t.id, t]));
-  const tools = Object.entries(OB_TOOLS).flatMap(([id, about]) => {
-    const t = byId.get(id);
-    return t ? [{ ...t, name: about.name ?? t.name, what: about.what }] : [];
-  });
-  tools.forEach(t => { if (!t.found) obWasMissing.add(t.id); });
-  const row = (t: typeof tools[number]) => obRowHtml(t, '', t.found ? obVersion(t) : t.what, '<span class="ob-tag ok">Ready</span>');
-  const first = tools.filter(t => obWasMissing.has(t.id)), rest = tools.filter(t => !obWasMissing.has(t.id));
-  const more = first.length ? `${rest.length} more ${rest.length === 1 ? 'is' : 'are'} ready` : `All ${rest.length} are ready`;
-  return first.map(row).join('') + (rest.length
-    ? `<button class="ob-row ob-more" type="button" data-more aria-expanded="${obMoreOpen}"><span class="grow">${more}</span>${svgIcon('obChevron')}</button>${obMoreOpen ? rest.map(row).join('') : ''}` : '');
-}
-function drawObTools(): void {
+const OB_COLOR_LOGOS = new Set(['codex', 'antigravity', 'gemini', 'deepseek', 'dsh']); // shown in their own colours; the rest take the text's
+const obAgents = (): DetectedTool[] => (appState.detect?.agents ?? []).filter(a => a.found || !a.api) // API agents show once connected
+  .map(a => ({ id: a.id, name: a.name.replace(/ \(.*/, ''), found: a.found, version: a.version, cmd: a.install, url: a.url }));
+function obTools(): DetectedTool[] {
   const d = appState.detect;
-  const html = obLooking ? '<div class="ob-row ob-looking"><span class="ob-spin"></span><span class="ob-shimmer">Looking for your tools</span></div>'
-    : (obScanError ? obNote(esc(`Couldn't look for your tools. ${obScanError}`), 'press Scan again, the round arrow above.') : '') + (d ? obKind === 'agents' ? obAgentsHtml(d) : obBuildToolsHtml(d) : '');
-  if (html === obListHtml) return; // a scan that changed nothing leaves the list, and the focus in it, alone
-  obListHtml = html;
-  $('#obToolList').innerHTML = html;
-}
-// The list after a scan or an install: the step's height glides, and the install button of something now found grows into
-// the tag that replaces it (morphPieces, the steps' own morph). Only a button in the list's visible part: a ghost from a
-// row scrolled out of sight would float over the rest.
-function refreshObTools(): void {
-  const list = $('#obToolList');
-  const shots = new Map<string, ButtonShot>();
-  const still = step !== STEP.tools || motionOff() || reducedMotion() || $('#onboard').classList.contains('ob-flying');
-  const box = list.getBoundingClientRect();
-  if (!still && !obLooking) $$('[data-tool]', list).forEach(row => {
-    const b = row.querySelector<HTMLElement>('[data-run-cmd], [data-get]'), r = b?.getBoundingClientRect();
-    if (b && r && r.top >= box.top && r.bottom <= box.bottom) shots.set(row.dataset.tool ?? '', shootButton(b));
-  });
-  const looking = !!list.querySelector('.ob-looking');
-  glideSheet(drawObTools);
-  if (!still && looking !== !!list.querySelector('.ob-looking')) fadeNew(list.children);
-  shots.forEach((shot, id) => {
-    const tag = list.querySelector<HTMLElement>(`[data-tool="${CSS.escape(id)}"] > :is(.ob-tag, [data-default])`);
-    if (tag) morphPieces([shot], [tag]);
+  if (!d) return [];
+  const byId = new Map<string, DetectedTool>([...d.tools, ...(d.servers ?? [])].map(t => [t.id, t]));
+  return Object.entries(OB_TOOLS).flatMap(([id, { name, under }]) => {
+    const t = byId.get(id), main = under ? byId.get(under) : undefined;
+    // Rust's parts come with it, so they show only when Rust is here without them. Maven installs by itself.
+    const folded = main && (under === 'rust' ? t?.found || !main.found : t?.found && main.found);
+    return !t || folded ? [] : [{ ...t, name }];
   });
 }
-async function startObInstall(id: string, cmd: string): Promise<void> {
-  obInstalls.set(id, 'running');
-  refreshObTools();
-  const why = await api.sys.runCommand(cmd).then(ok => ok ? '' : 'Breeze could not open a terminal for it.', errMsg);
-  if (why) obInstalls.set(id, { why, cmd }); else installStarted = Date.now();
-  refreshObTools();
+// How the installs started from this step are doing.
+function obInstallNotes(tools: DetectedTool[]): string {
+  const missing = tools.filter(t => !t.found), named = (s: string) => esc(missing.filter(t => obInstalls.get(t.id) === s).map(t => t.name).join(', '));
+  const running = named('running'), unseen = named('unseen');
+  return (running ? `<p class="ob-small">Finish installing ${running} in the terminal that opened.</p>` : '')
+    + (unseen ? `<p class="ob-small">Still waiting for ${unseen}. Finish the install, then come back here.</p>` : '')
+    + missing.map(t => {
+      const s = obInstalls.get(t.id);
+      return typeof s === 'object' ? obNote(esc(`Couldn't install ${t.name}. ${s.why}`), `run <code>${esc(s.cmd)}</code> in a terminal, then come back here.`) : '';
+    }).join('');
 }
-$('#obToolList').onclick = e => {
-  const b = (e.target as Element).closest<HTMLElement>('[data-run-cmd], [data-get], [data-default], [data-more]');
-  if (!b) return;
-  const list = $('#obToolList'), { runCmd, get, default: agentId } = b.dataset;
-  if (runCmd) background(startObInstall((b.closest('[data-tool]') as HTMLElement).dataset.tool ?? '', runCmd));
-  else if (get) background(api.sys.openExternal(get));
-  else if (agentId) {
-    const agent = appState.detect?.agents.find(a => a.id === agentId);
-    if (!agent) return;
-    makeDefaultAgent(agent);
-    drawObTools();
-    $(`[data-tool="${CSS.escape(agentId)}"] .ob-tag`, list).focus();
-  } else foldList(list, !obMoreOpen, () => { obMoreOpen = !obMoreOpen; drawObTools(); $('[data-more]', list).focus({ preventScroll: true }); });
-};
-// The gray block under the chosen half: its leading edge gets there first, so it stretches over and springs to rest.
-function placeObThumb(animate: boolean): void {
-  const seg = $('#obKind'), thumb = $('.ob-thumb', seg), on = $('[aria-pressed="true"]', seg);
-  if (!on.offsetWidth) return;
-  const to = { left: on.offsetLeft, right: seg.clientWidth - on.offsetLeft - on.offsetWidth };
-  const from = { left: parseFloat(thumb.style.left), right: parseFloat(thumb.style.right) };
-  for (const side of ['left', 'right'] as const) {
-    thumb.style[side] = `${to[side]}px`;
-    const ahead = side === (to.left > from.left ? 'right' : 'left');
-    if (animate && !motionOff() && !reducedMotion()) thumb.animate([{ [side]: `${from[side]}px` }, { [side]: `${to[side]}px` }], { duration: ahead ? 380 : 520, easing: SPRING });
+function obAgentsHtml(): string {
+  const agents = obAgents();
+  return `<div class="ob-logos">${agents.map(a => {
+    const mark = OB_COLOR_LOGOS.has(a.id) ? `<img src="../../assets/icons/${BRAND_ICONS[a.id]}" alt="">` : monoMark(a.id) || `<b>${esc(a.name[0])}</b>`;
+    return `<button class="ob-pick" type="button" data-pick="${escAttr(a.id)}" aria-label="${escAttr(a.found ? a.name : `${a.name}, not installed yet`)}">${mark}</button>`;
+  }).join('')}</div>${obInstallNotes(agents)}`;
+}
+function obBuildToolsHtml(): string {
+  const tools = obTools();
+  const group = (label: string, id: string, list: DetectedTool[]) => !list.length ? '' : `<div class="ob-group" role="group" aria-labelledby="${id}"><p class="ob-small" id="${id}">${label}</p><div class="ob-logos">${list.map(t => {
+    const { icon, what } = OB_TOOLS[t.id], body = `${ICONS[icon]}<span>${esc(t.name)}</span>`;
+    return t.found ? `<span class="ob-have" title="${escAttr(obVersion(t))}">${body}</span>`
+      : `<button class="ob-pick" type="button" data-pick="${escAttr(t.id)}" title="${escAttr(what)}">${body}</button>`;
+  }).join('')}</div></div>`;
+  return `<div class="ob-groups">${group('You have', 'obHave', tools.filter(t => t.found))}${group('You can get', 'obCanGet', tools.filter(t => !t.found))}</div>${obInstallNotes(tools)}`;
+}
+const obDrawn = new Map<HTMLElement, string>();
+function drawObTools(): void {
+  for (const [list, body, what] of [[$('#obAgentList'), obAgentsHtml, 'agents'], [$('#obToolList'), obBuildToolsHtml, 'tools']] as const) {
+    const html = obLooking ? `<div class="ob-busy"><span class="ob-spin"></span><span class="ob-shimmer">Looking for your ${what}</span></div>`
+      : (obScanError ? `${obNote(esc(`Couldn't look for your ${what}. ${obScanError}`), 'press Scan again.')}<button class="ob-btn sm" type="button" data-rescan>Scan again</button>` : '') + (appState.detect ? body() : '');
+    if (html === obDrawn.get(list)) continue; // a scan that changed nothing leaves the list, and the focus in it, alone
+    obDrawn.set(list, html);
+    const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.pick : undefined;
+    list.innerHTML = html;
+    if (focused) list.querySelector<HTMLElement>(`[data-pick="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   }
+  syncObPicks();
 }
-new ResizeObserver(() => placeObThumb(false)).observe($('#obKind')); // first laid out, and the font arriving
-$('#obKind').onclick = e => {
-  const kind = (e.target as Element).closest<HTMLElement>('button')?.dataset.kind;
-  if (!kind || kind === obKind) return;
-  obKind = kind;
-  $$('#obKind button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
-  placeObThumb(true);
-  morphList($('#obToolList'), drawObTools);
+// New words morph out of the old ones. Mid-flight the button is a copy, so there they just change. The button keeps
+// its size, so the words' box stays put too: one that slid under the letters left them a fraction of a pixel off.
+function sayOb(el: HTMLElement, text: string): void {
+  if (!$('#onboard').classList.contains('ob-flying')) { morphText(el, text, undefined, { width: false }); return; }
+  stopTextMorph(el);
+  el.textContent = text;
+}
+// Lights up what is picked, and says on each step's button what it will do.
+function syncObPicks(): void {
+  const agents = obAgents(), wanted = agents.find(a => a.id === obAgentPick), main = agents.find(a => a.id === appState.agent && a.found);
+  const lit = wanted ?? main, picked = obTools().filter(t => obToolPicks.has(t.id));
+  $$('[data-pick]', $('#obAgentList')).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pick === lit?.id)));
+  $$('[data-pick]', $('#obToolList')).forEach(b => b.setAttribute('aria-pressed', String(obToolPicks.has(b.dataset.pick ?? ''))));
+  const get = wanted && obInstalls.get(wanted.id) !== 'running';
+  sayOb($('#obAgentNext > span'), get ? `Get ${wanted.name}` : main ? `Continue with ${main.name}` : 'Continue');
+  sayOb($('#obToolsNext > span'), !picked.length ? 'Continue' : `Get ${picked.length === 1 ? picked[0].name : `${picked.length} tools`} and continue`);
+  if (picked.length) sayOb($('#obToolsSkip > span'), `Continue without ${picked.length === 1 ? 'it' : 'them'}`); // unpicked, it fades out as it was
+  $('#obToolsSkip').classList.toggle('off', !picked.length);
+}
+// The lists after a scan or an install: the step's height glides, and what replaces "Looking" fades in.
+function refreshObTools(): void {
+  for (const t of obTools()) if (t.found) obToolPicks.delete(t.id);
+  const landed = appState.detect?.agents.find(a => a.id === obAgentPick && a.found);
+  if (landed) { obAgentPick = null; makeDefaultAgent(landed); }
+  const list = stepEl(step).querySelector<HTMLElement>('.ob-tool-list'), looking = !!list?.querySelector('.ob-busy');
+  glideSheet(drawObTools);
+  if (list && looking && !list.querySelector('.ob-busy') && !$('#onboard').classList.contains('ob-flying')) fadeNew(list.children);
+}
+// True once it is under way: in a terminal of its own, or on its download page.
+async function startObInstall(t: DetectedTool): Promise<boolean> {
+  const cmd = /^data-run-cmd/.test(toolInstall(t).attrs) ? t.cmd || t.hint : null;
+  if (!cmd) { if (t.url) background(api.sys.openExternal(t.url)); return true; }
+  obInstalls.set(t.id, 'running');
+  const why = await api.sys.runCommand(cmd).then(ok => ok ? '' : "Breeze couldn't open a terminal for it.", errMsg);
+  if (why) obInstalls.set(t.id, { why, cmd }); else installStarted = Date.now();
+  return !why;
+}
+function scanAgain(): void {
+  if (obLooking) return;
+  obLooking = true;
+  refreshObTools();
+  detectTools(true).catch(() => { /* the step shows the error */ });
+}
+$('#obAgentList').onclick = e => {
+  const b = (e.target as Element).closest<HTMLElement>('[data-pick], [data-rescan]');
+  if (!b) return;
+  if (b.dataset.pick === undefined) { scanAgain(); return; }
+  const agent = appState.detect?.agents.find(a => a.id === b.dataset.pick);
+  if (!agent) return;
+  obAgentPick = agent.found ? null : agent.id;
+  if (agent.found) makeDefaultAgent(agent);
+  syncObPicks();
+};
+$('#obToolList').onclick = e => {
+  const b = (e.target as Element).closest<HTMLElement>('[data-pick], [data-rescan]');
+  if (!b) return;
+  const id = b.dataset.pick;
+  if (id === undefined) { scanAgain(); return; }
+  if (!obToolPicks.delete(id)) obToolPicks.add(id);
+  syncObPicks();
+};
+$('#obAgentNext').onclick = () => {
+  const wanted = obAgents().find(a => a.id === obAgentPick);
+  if (!wanted || obInstalls.get(wanted.id) === 'running') { goStep(STEP.tools); return; }
+  background(startObInstall(wanted).then(refreshObTools));
+  refreshObTools();
+};
+// Installs carry on in their own terminals, so this goes on to Home; one that can't start keeps the step up to say why.
+let obStarting = false;
+$('#obToolsNext').onclick = () => {
+  if (obStarting) return;
+  const picked = obTools().filter(t => obToolPicks.has(t.id));
+  if (!picked.length) { goStep(STEP.home); return; }
+  obStarting = true;
+  background(Promise.all(picked.map(startObInstall)).then(ok => {
+    picked.forEach((t, i) => { if (ok[i]) obToolPicks.delete(t.id); });
+    if (ok.every(Boolean) && step === STEP.tools) goStep(STEP.home); else refreshObTools();
+  }).finally(() => { obStarting = false; }));
 };
 function renderDetection(): void {
   const d = appState.detect;
@@ -519,12 +549,6 @@ function renderToolStatus(): void {
   el.innerHTML = `<span class="${warn ? 'dot-warn' : 'dot-ok'}"></span> ${esc(text)}`;
   el.title = d.tools.filter(t => t.found || !t.optional).map(t => `${toolLabel(t.name)} ${t.found ? 'ready' : 'missing'}`).join('\n');
 }
-$('#rescan').onclick = () => {
-  if (obLooking) return;
-  obLooking = true;
-  refreshObTools();
-  detectTools(true).catch(() => { /* the list shows the error */ });
-};
 
 function selectedAgent(): DetectedAgent | null {
   return appState.detect?.agents.find(a => a.id === appState.agent && a.found) ?? null;
@@ -794,6 +818,7 @@ function renderAgentBar(): void {
   renderPromptModels();
   updateScmGenBtn();
   paintReadyAgents();
+  if (typeof renderHomeAsk === 'function') renderHomeAsk(); // Home's prompt box shows the same model and effort
   if (typeof renderBoardModels === 'function') renderBoardModels(); // and so do the Agent board's boxes
   if (typeof paintAgentMarks === 'function') paintAgentMarks(); // the board button and the title bar wear the default agent's logo
 }
@@ -1347,6 +1372,7 @@ function renderHome(): void {
   showHomeView('session');
   renderHomeProfile();
   scanForHome();
+  if (typeof readHomeAccess === 'function') readHomeAccess(); // Settings may have changed it
   renderRecentList();
   const seq = ++homeSeq;
   background(api.fs.recent().catch(() => [] as RecentFolder[]).then(list => {
@@ -1357,27 +1383,33 @@ function renderHome(): void {
 }
 // The folder a project sits in: the row names the project itself.
 const parentDir = (p: string) => p.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, '') || p;
-// A recent project, as on an editor's start page: its name, then where it is.
+const recentDay = (at: number) => {
+  const today = new Date().setHours(0, 0, 0, 0);
+  return at >= today ? 'Today' : at >= new Date(today).setDate(new Date(today).getDate() - 1) ? 'Yesterday' : timeAgo(at);
+};
+// A recent project: its name and when it was last open. Two of the same name also say where they are.
 function recentRowHtml(r: RecentFolder): string {
-  const when = r.missing ? 'Folder not found' : r.openedAt ? timeAgo(r.openedAt) : '';
+  const when = r.missing ? 'Folder not found' : r.openedAt ? recentDay(r.openedAt) : '';
+  const twin = homeRecent?.some(x => x.path !== r.path && x.name === r.name);
   return `<div class="recent-row${r.missing ? ' missing' : ''}" role="listitem">
-    <button class="recent-open" data-open="${escAttr(r.path)}" title="${escAttr(when ? `${r.path} · ${when}` : r.path)}">
-      <span class="nm">${esc(r.name)}</span><span class="path">${esc(shortPath(parentDir(r.path)))}</span>
+    <button class="recent-open home-row" data-open="${escAttr(r.path)}" title="${escAttr(when ? `${r.path} · ${when}` : r.path)}">
+      ${svgIcon('folder', 16)}<span class="nm">${esc(r.name)}${twin ? ` <small>in ${esc(parentDir(r.path).split(/[\\/]/).pop()!)}</small>` : ''}</span><span class="end">${esc(when)}</span>
     </button>
     <button class="recent-forget" data-forget="${escAttr(r.path)}" title="Remove from Recent" aria-label="Remove ${escAttr(r.name)} from Recent">${TAB_CLOSE_SVG}</button>
   </div>`;
 }
-// Ten at first; More shows the rest.
-const RECENT_SHOWN = 10;
+// As many rows as Start has, with More as the last; More shows the rest.
+const RECENT_SHOWN = 4;
 let recentAll = false;
 function renderRecentList(): void {
   const list = homeRecent;
   const el = $('#homeRecent');
   const shown = list && !recentAll ? list.slice(0, RECENT_SHOWN) : list;
-  const more = list && shown && list.length > shown.length ? '<button class="home-link recent-more" data-more><span class="get-label">More</span></button>' : '';
+  const more = list && shown && list.length > shown.length ? '<button class="home-row recent-more" data-more>' + svgIcon('chevronDown', 16) + '<span class="nm">More</span></button>' : '';
   const html = !list || !shown ? skeletonRows(4)
     : list.length ? shown.map(recentRowHtml).join('') + more
     : '<div class="recent-empty">Folders you open show up here.</div>';
+  if (typeof renderHomeAsk === 'function') renderHomeAsk(); // its box names a recent folder until one is picked
   // Start-up draws Home more than once; redrawing the same rows would make them flicker.
   if (html === recentListHtml && el.childElementCount) return;
   recentListHtml = html;
@@ -1528,8 +1560,12 @@ cloneUrl.addEventListener('input', () => {
 });
 cloneUrl.addEventListener('blur', () => { if (!cloneUrl.value.trim()) setTimeout(closeCloneBar, 0); });
 $('#pickFolder').onclick = () => background(chooseProject(false));
-$('#createFolder').onclick = () => background(chooseProject(true));
-$('#pickFile').onclick = () => background(chooseFile());
+$('#homeMore').onclick = () => openChipMenu($('#homeMore'), [
+  { label: 'Open file', icon: svgIcon('file', 14), key: 'Ctrl+K', run: () => background(chooseFile()) },
+  { label: 'New folder', icon: svgIcon('folderPlus', 14), key: 'Ctrl+Shift+N', run: () => background(chooseProject(true)) },
+]);
+// The host's files open in the editor, so that is where a guest waits to be let in.
+$('#homeJoin').onclick = () => background(collabJoin().then(() => { if (collab.mode === 'guest') enterIde(); }));
 $('#createFile').onclick = () => background(newUntitledFile());
 // The shortcuts Home shows; the IDE's own handler ignores keys while Home is up.
 const HOME_KEYS: Record<string, () => Promise<void>> = {

@@ -342,7 +342,7 @@ function initTooltip(): void {
   document.addEventListener('pointerover', (e) => {
     cursorX = e.clientX;
     cursorY = e.clientY;
-    const target = (e.target as HTMLElement).closest<HTMLElement>('[title], [data-tooltip], [alt]:not([alt=""]), button[aria-label], [role="button"][aria-label]'); // alt="": decoration inside a control, whose own tip shows
+    const target = (e.target as HTMLElement).closest<HTMLElement>('[title], [data-tooltip], [alt]:not([alt=""]), button[aria-label]:not(.ob-pick), [role="button"][aria-label]'); // alt="": decoration inside a control, whose own tip shows. .ob-pick: setup's button names the agent
     if (!target) {
       hideTooltip();
       return;

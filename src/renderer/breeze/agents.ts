@@ -591,30 +591,47 @@ function morphText(el: HTMLElement, text: string, layout?: () => void, { width =
   const land = charBoxes(el).filter(c => c.ch.trim());
   // Those wider letters can wrap a line that only just fits: the box keeps the plain text's height meanwhile, so
   // nothing around it (a centred column, the prompt under it) moves. Each letter still aims at `land`.
-  const heightWas = el.style.height;
-  el.style.height = getComputedStyle(el).height;
+  const { height: heightWas, width: widthWas, textAlign: alignWas } = el.style, plain = getComputedStyle(el);
+  el.style.height = plain.height;
+  // Its width too, or the box slips to the letters' width once it has eased and back at the end. Centred text would
+  // also slide with the box as it eases; from the left, only the letters' own moves carry them.
+  el.style.width = plain.width;
+  el.style.textAlign = 'left';
   // The new text as letters, a word to a nowrap span, so they can move on their own and lines still break at spaces.
-  const letters: HTMLElement[] = [];
+  // Letters that stay side by side move in one piece: drawn one by one their spacing differs a hair from the plain text.
+  const old = before.map(c => c.ch), from = pairLetters(old, land.map(c => c.ch)), kept = new Set(from);
+  const letters: { c: HTMLElement; j: number }[] = []; // j: its (first) letter's place in the text, spaces left out
+  let j = 0;
   el.textContent = '';
   for (const part of text.split(/(\s+)/)) {
     if (!part) continue;
     if (/^\s/.test(part)) { el.append(part); continue; }
     const word = el.appendChild(document.createElement('span'));
     word.className = 'tm-w';
-    for (const ch of part) { const c = word.appendChild(document.createElement('span')); c.className = 'tm-c'; c.textContent = ch; letters.push(c); }
+    [...part].forEach((ch, i) => {
+      if (i && from[j] >= 0 && from[j] === from[j - 1] + 1) letters[letters.length - 1].c.textContent += ch;
+      else {
+        const c = word.appendChild(document.createElement('span'));
+        c.className = 'tm-c'; c.textContent = ch;
+        letters.push({ c, j });
+      }
+      j++;
+    });
   }
   el.classList.add('tm-run');
-  const after = charBoxes(el).filter(c => c.ch.trim()), old = before.map(c => c.ch);
-  const from = pairLetters(old, after.map(c => c.ch)), kept = new Set(from);
+  const after = charBoxes(el).filter(c => c.ch.trim());
   const anims: Animation[] = [], ghosts: HTMLElement[] = [], soft = 'blur(4px)';
   const move = { duration: MORPH_MS, easing: MORPH_MOVE };
   // Letters that leave roll up and out, new ones roll up in from below, left to right a beat apart (capped for long text).
   const roll = (i: number) => Math.min(i, 24) * 12;
-  // Each letter holds its landing spot (fill) until the plain text takes over at the end.
-  letters.forEach((c, j) => {
-    const k = from[j], to = `translate(${land[j].x - after[j].x}px, ${land[j].y - after[j].y}px)`;
-    if (k >= 0) anims.push(c.animate([{ transform: `translate(${before[k].x - after[j].x}px, ${before[k].y - after[j].y}px)` }, { transform: to }], { ...move, fill: 'forwards' }));
-    else anims.push(c.animate([{ opacity: 0, filter: soft, transform: `${to} translateY(.8em)` }, { opacity: 1, filter: 'blur(0)', transform: to }], { duration: MORPH_MS, delay: MORPH_MS * .15 + roll(j), easing: MORPH_EASE, fill: 'both' }));
+  // Each letter sits at its landing spot until the plain text takes over at the end. They travel by left/top, not a
+  // transform: a letter moved by a transform keeps the picture Chrome drew of it where it started, so it came to rest
+  // up to a pixel off and popped into place when its animation ended.
+  letters.forEach(({ c, j }) => {
+    const k = from[j], x = land[j].x - after[j].x, y = land[j].y - after[j].y;
+    c.style.left = `${x}px`; c.style.top = `${y}px`;
+    if (k >= 0) anims.push(c.animate([{ left: `${before[k].x - after[j].x}px`, top: `${before[k].y - after[j].y}px` }, { left: `${x}px`, top: `${y}px` }], move));
+    else anims.push(c.animate([{ opacity: 0, filter: soft, top: `calc(${y}px + .8em)` }, { opacity: 1, filter: 'blur(0)', top: `${y}px` }], { duration: MORPH_MS, delay: MORPH_MS * .15 + roll(j), easing: MORPH_EASE, fill: 'backwards' }));
   });
   // Letters that leave: a copy where each stood, blurring away.
   before.forEach((b, i) => {
@@ -640,6 +657,8 @@ function morphText(el: HTMLElement, text: string, layout?: () => void, { width =
     ghosts.forEach(g => g.remove());
     el.classList.remove('tm-run');
     el.style.height = heightWas;
+    el.style.width = widthWas;
+    el.style.textAlign = alignWas;
     el.textContent = text;
     if (textMorphs.get(el) === end) textMorphs.delete(el);
   };

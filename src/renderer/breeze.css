@@ -162,7 +162,7 @@
 
 :root {
   color-scheme: dark;
-  /* Signature accent: the launch sky (launch.css .launch-sky), the same in every theme. --sig-accent is the full
+  /* Signature accent, the same in every theme. --sig-accent is the full
      sky for surfaces; --sig-band is its colours in a row whose ends match, for strips that slide and wrap. */
   --sig-accent:
     radial-gradient(60% 55% at 12% 8%, #b9dcff 0%, rgba(185, 220, 255, 0) 70%),
@@ -1266,10 +1266,9 @@ textarea:focus-visible {
 }
 
 /* Link hover: a blue line draws in from the left, the same move as the website's footer links. Get Ollama's, and
-   every link that underlines on hover (Home's links, the Recent names, Settings' email, the debugger's). */
+   every link that underlines on hover (View on GitHub, Settings' email, the debugger's). */
 :is(.agent-opt .get:not(:has(.get-label))),
 :is(.home-link .get-label:not(._pad)),
-:is(.home-recent .recent-open .nm),
 :is(.set-profile-edit:not(._pad):not(._pad)),
 :is(.dbg-link:not(._pad):not(._pad)),
 :is(.agent-opt .get .get-label) {
@@ -1280,7 +1279,6 @@ textarea:focus-visible {
 
 :is(.agent-opt .get:not(:has(.get-label)):hover),
 :is(.home-link:hover .get-label:not(._pad)),
-:is(.home-recent .recent-open:hover .nm),
 :is(.set-profile-edit:hover:not(._pad):not(._pad)),
 :is(.dbg-link:hover:not(._pad):not(._pad)),
 :is(.agent-opt .get:hover .get-label) {
@@ -10059,7 +10057,7 @@ body.vibing .ide {
 
 /* ================= Home: laid out like the IDE ================= */
 /* A title bar, a rail of views and one rounded panel, in the theme's own colours (no sky): no menus, layout buttons
-   or status bar. The panel holds an editor-style start page: Start on the left, Recent on the right. */
+   or status bar. The panel holds the greeting, the prompt box, then Start on the left and Recent on the right. */
 .ob-step.home-step {
   display: grid;
   grid-template-rows: 45px minmax(0, 1fr);
@@ -10155,27 +10153,24 @@ body.vibing .ide {
   min-height: 100%;
 }
 
-/* No contribution graph (not signed in with GitHub): the greeting, Start and Recent sit in the middle of the panel. */
-.home-view[data-view="session"]:has(#homeContrib.hidden) {
-  display: flex;
-  align-items: center;
-}
-
-/* Everything on the start page is sized in em from this one font size, which grows with the window (14px at about
-   1280px wide, 19px at about 2200px), so a full-screen window gets a bigger page rather than a small one in the middle. */
+/* One column at the interface's own text size, from the top of the page. */
 .home-welcome {
   box-sizing: border-box;
-  width: min(64em, 100%);
+  display: grid;
+  align-content: start;
+  gap: 24px;
+  width: min(768px, 100%);
   margin: 0 auto;
-  padding: clamp(28px, 9vh, 110px) 3em 3em;
-  /* Also capped by height, so a short window shrinks the page instead of scrolling it. */
-  font-size: clamp(13px, min(.55vw + 7px, 1.55vh + 1px), 19px);
+  padding: 36px 24px;
+  font-size: 13px;
+}
+
+.home-welcome > * {
+  min-width: 0;
 }
 
 /* Clone Repository's address bar, centered over the greeting like a quick-input box. */
 .home-clone {
-  width: min(40em, 100%);
-  margin: 0 auto 2.5em;
   animation: dropIn .27s var(--spring);
 }
 
@@ -10194,8 +10189,7 @@ body.vibing .ide {
 }
 
 .clone-field:focus-within {
-  border-color: var(--blue);
-  box-shadow: 0 0 0 1px var(--blue), 0 8px 24px rgba(0, 0, 0, .18);
+  border-color: var(--text-3);
 }
 
 .clone-field svg {
@@ -10241,16 +10235,19 @@ body.vibing .ide {
 .home-head h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.85em;
-  font-weight: 600;
-  letter-spacing: -.01em;
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 40px;
+  letter-spacing: -.02em;
+  text-wrap: pretty;
   color: var(--text);
 }
 
 .home-head p.lead {
-  margin: .25em 0 0;
-  color: var(--text-3);
-  font-size: 1.14em;
+  margin: 6px 0 0;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 20px;
 }
 
 /* The greeting typing itself in at launch (greetings.ts holdGreeting). The clip hides a letter until it rises into
@@ -10268,114 +10265,176 @@ h2 .gt-w {
   display: inline-block;
 }
 
+/* The prompt box: the composer every agent prompt shares (.composer-box.cmp), a little rounder. */
+.home-ask .composer-box {
+  padding: 8px;
+  border-color: var(--line-hi);
+  border-radius: 18px;
+  corner-shape: squircle;
+}
+
+.home-ask .composer-box:focus-within,
+.home-ask .composer-box.drag-over {
+  border-color: var(--text-3);
+}
+
+:root[data-backdrop] .home-ask .composer-box {
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+.home-ask textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  max-height: 200px;
+  padding: 4px 6px;
+  border: none;
+  outline: none !important;
+  box-shadow: none !important;
+  resize: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  line-height: 20px;
+  field-sizing: content;
+}
+
+.home-ask textarea::placeholder {
+  color: var(--text-3);
+}
+
+.home-ask .composer-box.cmp > .cmp-row {
+  margin-top: 4px;
+}
+
+/* Full access is on: the shield says so without being asked. */
+#homeAccess[data-full="true"] {
+  color: var(--warn);
+}
+
 .home-cols {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(18em, 1fr));
-  gap: 1.6em 4.5em;
-  margin-top: 1.5em;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 20px 24px;
+}
+
+.home-cols > * {
+  min-width: 0;
 }
 
 .home-cols h3 {
-  margin: 0 0 .4em;
+  margin: 0;
+  padding: 0 8px 6px;
   color: var(--text);
-  font-size: 1.14em;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 20px;
 }
 
-.home-start {
-  display: grid;
-  justify-items: start;
-  align-content: start;
-  gap: .15em;
+/* A row of Start or Recent: an icon, a name and, at the end, its keys or when it was last open. */
+.home-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  margin-bottom: 2px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
+  corner-shape: squircle;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .15s ease;
 }
 
-/* Editor-start-page links: blue text, an icon in front, underline on hover. */
+.home-row:is(:hover, .open),
+.home-recent .recent-row:hover .home-row {
+  background: rgba(var(--ink), .06);
+}
+
+.home-row:focus-visible {
+  outline: 2px solid var(--text-3);
+  outline-offset: -2px;
+}
+
+.home-row > svg {
+  flex: none;
+  color: var(--text-2);
+}
+
+.home-row .nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.home-row :is(.end, small) {
+  flex: none;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+/* View on GitHub: plain until pointed at. */
 .home-link {
   display: inline-flex;
   align-items: center;
-  gap: .65em;
-  padding: .18em .15em;
+  padding: 2px;
   border: 0;
   border-radius: 4px;
   background: none;
-  color: var(--blue-text);
-  font-size: .96em;
+  color: inherit;
   cursor: pointer;
 }
 
-/* The icons grow with the text. */
-.home-link svg,
-.clone-field svg {
-  flex: none;
-  width: 1.15em;
-  height: 1.15em;
+.home-link:hover {
+  color: var(--text);
 }
 
 .home-link:focus-visible {
-  outline: 2px solid var(--blue-text);
+  outline: 2px solid var(--text-3);
   outline-offset: 1px;
 }
 
-.home-recent .recent-list {
-  display: grid;
-  align-content: start;
-  justify-items: start;
+.clone-field svg {
+  width: 16px;
+  height: 16px;
 }
 
 .home-recent .recent-row {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  max-width: 100%;
+  position: relative;
 }
 
-.home-recent .recent-open {
-  display: flex;
-  align-items: baseline;
-  gap: .85em;
-  min-width: 0;
-  padding: .14em .15em;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  font-size: .96em;
-  text-align: left;
-  cursor: pointer;
-}
-
-.home-recent .recent-open .nm {
-  flex: none;
-  color: var(--blue-text);
-}
-
-.home-recent .recent-open .path {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-2);
-  white-space: nowrap;
-  text-overflow: clip; animation: trunc-fade linear both; animation-timeline: scroll(self inline);
-}
-
-.home-recent .recent-open:focus-visible {
-  outline: 2px solid var(--blue-text);
-  outline-offset: 1px;
-}
-
-/* Remove from Recent: the terminal tab's close button (its rules list this one too), shown while its row is pointed at. */
+/* Remove from Recent: the terminal tab's close button (its rules list this one too). It takes the time's place while
+   its row is pointed at. */
 .home-recent .recent-forget {
-  width: 1.4em;
-  height: 1.4em;
-  margin-left: .3em;
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
 }
 
 .home-recent .recent-forget:focus-visible {
-  outline: 2px solid var(--blue-text);
+  outline: 2px solid var(--text-3);
   outline-offset: 1px;
 }
 
-.home-recent .recent-row.missing .nm {
+.home-recent .recent-row:is(:hover, :has(.recent-forget:focus-visible)) .end {
+  visibility: hidden;
+}
+
+.home-recent .recent-row.missing .home-row {
   color: var(--text-3);
-  text-decoration: line-through;
 }
 
 .home-recent .recent-row.busy {
@@ -10383,13 +10442,9 @@ h2 .gt-w {
   pointer-events: none;
 }
 
-.home-recent .recent-more {
-  margin-top: .15em;
-}
-
 .home-recent .recent-empty {
+  padding: 6px 8px;
   color: var(--text-3);
-  font-size: .96em;
 }
 
 /* GitHub contributions, under Start and Recent: GitHub's own greens, a square a day. */
@@ -10399,7 +10454,6 @@ h2 .gt-w {
   --cg-2: #006d32;
   --cg-3: #26a641;
   --cg-4: #39d353;
-  margin-top: 1.7em;
 }
 
 :root[data-theme="light"] .home-contrib {
@@ -10415,32 +10469,35 @@ h2 .gt-w {
   --cg-0: rgba(var(--ink), .09);
 }
 
+.home-contrib header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 0 0 6px 8px;
+}
+
 .home-contrib h3 {
-  margin: 0 0 .45em;
+  margin: 0;
   color: var(--text);
-  font-size: 1.14em;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 20px;
 }
 
 .contrib-box {
   min-width: 0;
-  padding: .75em 1.15em .55em;
+  padding: 10px 12px 8px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-}
-
-/* The graph with its year buttons to the right, as on a GitHub profile. */
-.contrib-body {
-  display: flex;
-  align-items: flex-start;
-  gap: 1em;
+  border-radius: 12px;
+  corner-shape: squircle;
 }
 
 .contrib-years {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 2px;
 }
 
 .contrib-years:empty {
@@ -10450,15 +10507,13 @@ h2 .gt-w {
 .contrib-year {
   position: relative;
   isolation: isolate;
-  min-width: 6.5em;
-  padding: .55em 1em;
+  padding: 3px 9px;
   border: none;
-  border-radius: 6px;
+  border-radius: 9px;
   background: none;
   color: var(--text-2);
   font: inherit;
-  font-size: .86em;
-  text-align: left;
+  font-size: 12px;
   cursor: pointer;
   transition: background-color .15s ease, color .15s ease;
 }
@@ -10468,10 +10523,10 @@ h2 .gt-w {
   color: var(--text);
 }
 
-/* The selected year's blue is a pill of its own, so it can slide to the next year chosen (morphContribYear). */
+/* The selected year's gray is a pill of its own, so it can slide to the next year chosen (morphContribYear). */
 .contrib-year[aria-pressed="true"] {
   background: none;
-  color: #fff;
+  color: var(--text);
 }
 
 .contrib-year-pill {
@@ -10479,7 +10534,7 @@ h2 .gt-w {
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: var(--blue);
+  background: rgba(var(--ink), .09);
   transform-origin: left top;
 }
 
@@ -10525,10 +10580,9 @@ h2 .gt-w {
 
 .contrib-graph {
   display: grid;
-  grid-template-columns: 2.7em repeat(var(--weeks, 53), minmax(10px, 1fr));
+  grid-template-columns: 2.4em repeat(var(--weeks, 53), minmax(9px, 1fr));
   grid-template-rows: 1.45em repeat(7, auto);
-  gap: max(3px, .25em);
-  min-width: calc(30px + var(--weeks, 53) * 13px);
+  gap: 3px;
   font-size: .82em;
   color: var(--text-2);
 }
@@ -10568,10 +10622,6 @@ h2 .gt-w {
   color: var(--text-2);
 }
 
-.contrib-foot .home-link {
-  font-size: 1.04em;
-}
-
 .contrib-legend {
   display: inline-flex;
   align-items: center;
@@ -10605,7 +10655,6 @@ h2 .gt-w {
   pointer-events: none;
 }
 
-/* The welcome in the middle of the page. */
 .home-layout {
   position: relative;
   display: flex;
@@ -10614,49 +10663,15 @@ h2 .gt-w {
   min-height: 100%;
 }
 
-/* The welcome sits as one block in the middle of the page, both ways. */
-.home-layout > .home-welcome {
-  flex: 0 1 auto;
-  margin: 0 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding-block: clamp(12px, 3vh, 40px);
-}
-
-/* The copyright, pinned to the panel's bottom right corner however far Home scrolls.  Agent fills that corner, so only the start page has it. */
-.home-shell:has(> .home-main > .home-view[data-view="session"].hidden) > .home-copyright {
-  display: none;
-}
-
+/* The copyright, in the page's bottom right corner, under everything when the page scrolls. */
 .home-copyright {
   position: absolute;
   right: 18px;
   bottom: 14px;
-  z-index: 6;
   color: var(--text-3);
   font-size: 11px;
   line-height: 1.2;
   pointer-events: none;
-}
-
-/* At the bottom, a big window doesn't stretch the year across it: the squares stop at 13px and the graph sits
-   at its natural width. They give way down to 10px, to leave room for the year buttons, before it scrolls. */
-.home-welcome > .home-contrib .contrib-graph {
-  grid-template-columns: 2.7em repeat(var(--weeks, 53), minmax(10px, 13px));
-  justify-content: start;
-  min-width: calc(30px + var(--weeks, 53) * 10px);
-}
-
-.home-welcome > .home-contrib {
-  align-self: flex-start;
-  max-width: 100%;
-}
-
-/* The year buttons to the graph's right need room the plain page doesn't. */
-.home-welcome:has(> .home-contrib:not(.hidden) .contrib-years:not(:empty)) {
-  width: min(76em, 100%);
 }
 
 /* ---------- Home → Agent: one agent's tokens, and the other agents ---------- */
@@ -12474,7 +12489,7 @@ h2 .gt-w {
    label shows its resting colour until the morph ends (the sweep's clock runs on). */
 :where(.tm-run) { position: relative; } /* no weight: a positioned box (.ph-rot) keeps its own */
 .tm-w { white-space: nowrap; }
-.tm-c { display: inline-block; white-space: pre; }
+.tm-c { position: relative; display: inline-block; white-space: pre; }
 .tm-ghost { position: absolute; white-space: pre; pointer-events: none; }
 :is(.thinking .lbl, .sub-live .lbl, .sub-busy).tm-run { color: var(--text-3); }
 
@@ -15268,7 +15283,7 @@ body.layout-animating #previewPane {
 /* Scrolling lists fade out at their top and bottom edges while there is more to scroll that way, following the scroll
    position (nothing shows when it all fits). Settings' panes scroll sharp right up to their edges. */
 @supports (animation-timeline: scroll()) {
-  :is(#tree, #searchResults, #scm, .box-side-list, .ext-body, .ob-tool-list) {
+  :is(#tree, #searchResults, #scm, .box-side-list, .ext-body) {
     mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bot)), transparent);
     animation: edgeFadeTop linear both, edgeFadeBot linear both;
     animation-timeline: scroll(self), scroll(self);

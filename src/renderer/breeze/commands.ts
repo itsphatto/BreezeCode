@@ -205,7 +205,7 @@ const commands: Record<string, () => unknown> = {
   'go.back': () => background(goNav(-1)),
   'go.forward': () => background(goNav(1)),
   'help.keys': showShortcuts,
-  'help.setup': () => backToOnboarding(STEP.tools),
+  'help.setup': () => backToOnboarding(STEP.agent),
   'account.signIn': addAccount,
   'account.signOut': signOut,
   'mode.ide': () => enterIde(),

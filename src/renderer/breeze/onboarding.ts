@@ -23,16 +23,16 @@ const saveApp = () => store.set('breeze.app', appState);
 // The blue app icon, or in developer mode the flipped one (white tile, blue wind).
 const appIcon = () => `../../assets/brand/${appState.devMode ? 'IconDev' : 'Icon'}.png`;
 
-/* ================= Onboarding: welcome → name → account → tools → home ================= */
+/* ================= Onboarding: welcome → name → account → agent → build tools → home ================= */
 // Home is also where every later launch lands (see init.ts).
-const STEP = { welcome: 0, name: 1, signIn: 2, tools: 3, home: 4 };
+const STEP = { welcome: 0, name: 1, signIn: 2, agent: 3, tools: 4, home: 5 };
 let step = Math.min(appState.step, STEP.home);
 let user: User | null = appState.user;
 // Who to greet: the name they gave us wins over the one their account came with.
 const displayName = () => appState.name || user?.name || null;
 // The line above a user's message: their picture and name.
 const userWhoHtml = () => `<div class="who">${avatarHtml(user, '')}<b>${esc(displayName() ?? 'You')}</b></div>`;
-const nameInput = $<HTMLInputElement>('#obName');
+const nameInput = $<HTMLTextAreaElement>('#obName');
 const termsBox = $<HTMLInputElement>('#obTerms'), accountNext = $<HTMLButtonElement>('#obAccountNext');
 function goStep(n: number): void {
   // Hidden sections can't be measured, so the logo's old spot is read before they swap (mid-flight: where it is on screen).
@@ -44,6 +44,7 @@ function goStep(n: number): void {
   obBtnGhosts = [];
   const held = $$('.ob-held');
   instantly(held, () => held.forEach(e => e.classList.remove('ob-held')));
+  $$('.ob-start > span').forEach(stopTextMorph); // whole words again before the button is copied
   const moving = prev !== n && !appState.onboarded && !motionOff() && !reducedMotion();
   const fromEls = moving ? stepButtons(prev) : [];
   const fromButtons = fromEls.map(b => shootButton(b));
@@ -57,9 +58,9 @@ function goStep(n: number): void {
   $$('.ob-step').forEach(s => s.classList.toggle('hidden', Number(s.dataset.step) !== n && s !== leaving));
   if (n === STEP.name) { nameInput.value = (displayName() ?? '').slice(0, 40).replace(/[\uD800-\uDBFF]$/, ''); } // the cut mustn't split an emoji
   if (n === STEP.signIn) { renderConnected(); termsBox.checked = !!appState.termsAcceptedAt; syncAccountNext(); }
-  // The tool scan starts on the name step, so its list (and so the step's height) is usually final before the tools
+  // The tool scan starts on the name step, so its lists (and so the steps' heights) are usually final before the agent
   // step shows; a scan landing mid-flight re-centred the whole step in one frame.
-  if (n === STEP.name || n === STEP.tools) detectTools().catch(() => { /* the tools list shows the error */ });
+  if (n === STEP.name || n === STEP.agent || n === STEP.tools) detectTools().catch(() => { /* the step shows the error */ });
   if (n === STEP.home && Date.now() - homeReadyAt > 15_000) renderHome();
   if (n === STEP.home) setTimeout(() => maybeStartTour(), 1500); // the tutorial, once (tour.ts)
   // Once set up, Home covers the sky with a panel of its own, so the sky goes (breeze.css).
@@ -207,10 +208,10 @@ function glideLogo(logo: HTMLElement, from: DOMRect): void {
   const dx = from.left + from.width / 2 - to.left - to.width / 2, dy = from.top + from.height / 2 - to.top - to.height / 2;
   obRun(logo, [{ transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})` }, { transform: 'none' }], { duration: OB_D, easing: OB_EASE });
 }
-/* ----- The step's pieces grow out of the last step's: Get started splits into the name box and Continue, those split
-   into the sign-in choices, several merge back into one. A ghost per new piece carries a copy of the old piece to the
+/* ----- The step's pieces grow out of the last step's: the sign-in choices merge
+   back into one. A ghost per new piece carries a copy of the old piece to the
    new one's place and shape, cross-fading into a copy of the new one, and the real piece takes over where it lands. ----- */
-const OB_BUTTONS = '.ob-input, .ob-start, [data-signin]';
+const OB_BUTTONS = '.ob-start, [data-signin]';
 // A piece as it looks right now: its layout box (where it sits, untransformed), the transform it shows (a hover lift),
 // and a deep copy with the properties that draw it written onto it. The rules that styled the piece depend on where it
 // sits (.ob-sheet .ob-start, .ob-choices .ob-btn...), so a copy of just its markup would look different elsewhere;
@@ -235,7 +236,7 @@ const COPY_PROPS = ['display', 'position', 'top', 'right', 'bottom', 'left', 'z-
   'grid-template-columns', 'grid-template-rows', 'grid-auto-flow', 'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-linecap',
   'stroke-linejoin', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-opacity', 'object-fit', 'object-position', 'image-rendering', 'isolation',
   'mix-blend-mode', 'direction', 'unicode-bidi',
-  // Get started and Continue are always their own layer (.ob-start), which sits on the device-pixel grid apart from
+  // Continue is always its own layer (.ob-start), which sits on the device-pixel grid apart from
   // a painted copy: at 125% the copy landed a pixel narrower and the button snapped wider as it took over.
   'will-change',
   // Squircle corners, and the logos drawn as masks.
@@ -327,8 +328,6 @@ const stepHeading = (n: number) => n === STEP.home ? null : stepEl(n).querySelec
 function morphButtons(n: number, from: ButtonShot[]): HTMLElement[] {
   return morphPieces(from, stepButtons(n));
 }
-// Each piece still on its way, and the ghost that shows where it is (morphList).
-const ghostOf = new WeakMap<HTMLElement, HTMLElement>();
 function morphPieces(from: ButtonShot[], to: HTMLElement[], text = false): HTMLElement[] {
   if (!from.length || !to.length) return [];
   // In order: each new piece grows out of the old one in its place (the last old one when there are more new ones),
@@ -358,7 +357,6 @@ function morphPieces(from: ButtonShot[], to: HTMLElement[], text = false): HTMLE
     ghost.inert = true; // the copies are buttons and a text box too; nothing in here takes focus
     const was = ghostLayer(f, text, true), now = ghostLayer(t, text, false);
     if (splitFollower) was.layer.querySelectorAll('input').forEach(i => { i.value = ''; }); // what was typed stays in one of them
-    if (!mergeFollower) ghostOf.set(b, ghost);
     ghost.append(was.layer, now.layer);
     $('#onboard').append(ghost);
     obBtnGhosts.push(ghost);
@@ -402,7 +400,7 @@ function morphPieces(from: ButtonShot[], to: HTMLElement[], text = false): HTMLE
   }
   // A piece can move while its ghost is on the way (the tools list grows when its scan comes back, pushing Continue
   // down). The ghost eases over to where the piece is now over the time left, rather than jumping onto its new path or
-  // landing on nothing. Only the tools step lays out again mid-flight, so only there is it watched.
+  // landing on nothing. Only the agent and build tools steps lay out again mid-flight, so only there is it watched.
   if (to.some(b => b.closest('.tools'))) {
     const follow = () => {
       const live = flights.filter(x => x.move.playState === 'running');
@@ -425,7 +423,7 @@ function morphPieces(from: ButtonShot[], to: HTMLElement[], text = false): HTMLE
   return to;
 }
 // What a step is made of, for its parts to come in one by one: nothing fades a group that a travelling piece sits in.
-const OB_GROUPS = '.ob-sheet, .ob-words, form, .ob-field, #obAccount, #obSignin, .ob-choices, .ob-tool-list';
+const OB_GROUPS = '.ob-sheet, .ob-words, form, #obAccount, #obSignin, .ob-choices';
 const stepParts = (c: Element): Element[] => c.matches(OB_GROUPS) ? [...c.children].flatMap(stepParts) : [c];
 function playStep(prev: number, n: number, oldLogo: HTMLElement | null, from: DOMRect | null,
   fromButtons: ButtonShot[] = [], fromHeading: ButtonShot[] = [], fromEls: HTMLElement[] = [], leaving: HTMLElement | null = null): void {
@@ -437,7 +435,7 @@ function playStep(prev: number, n: number, oldLogo: HTMLElement | null, from: DO
     if (n !== STEP.name && !el.contains(document.activeElement)) el.querySelector<HTMLElement>('h1, h2')?.focus({ preventScroll: true });
   };
   // Focus the name box now, not when the animations end: the heading's stagger would otherwise eat the first keystrokes.
-  if (n === STEP.name) { nameInput.focus({ preventScroll: true }); nameInput.setSelectionRange(nameInput.value.length, nameInput.value.length); }
+  if (n === STEP.name) { nameInput.focus({ preventScroll: true }); nameInput.setSelectionRange(nameInput.value.length, nameInput.value.length); nameSize = 0; placeName(); }
   if (prev !== n && !appState.onboarded && !motionOff()) {
     $('#onboard').classList.add('ob-flying');
     // Coming back to the welcome replays its intro otherwise; each step's own entrance is below, not its CSS rise and
@@ -500,95 +498,10 @@ function glideSheet(change: () => void): void {
   sheet.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 560 * OB_PACE, easing: OB_MOVE }).onfinish = () => { sheet.style.overflow = ''; };
 }
 const fadeNew = (els: Iterable<Element>): void => { if (!motionOff() && !reducedMotion()) for (const e of els) e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 * OB_PACE, easing: OB_FADE }); };
-// The tools list (setup.ts) switching between Agents and Build tools, the way the steps change over: each row's button
-// grows out of the one in its place (or splits off the last, or merges into it), the words cross-fade, and everything
-// around the list slides over.
-function morphList(list: HTMLElement, change: () => void): void {
-  if ($('#onboard').classList.contains('ob-flying') || motionOff() || reducedMotion()) { change(); list.scrollTop = 0; fadeNew(list.children); return; }
-  const ends = () => {
-    const r = list.getBoundingClientRect();
-    return $$('.ob-btn, .ob-tag', list).filter(e => { const b = e.getBoundingClientRect(); return b.top >= r.top - 1 && b.bottom <= r.bottom + 1; });
-  };
-  const around = besideList(list), tops = around.map(c => c.getBoundingClientRect().top);
-  // Pressed again halfway: go on from where things are now.
-  const old = ends(), rects = old.map(e => { const g = ghostOf.get(e); return (g?.isConnected ? g : e).getBoundingClientRect(); });
-  const shown = getComputedStyle(list.querySelector('.grow') ?? list).opacity;
-  stopObMotion();
-  const shots = old.map((e, i) => ({ ...shootButton(e), rect: rects[i] })), was = list.getBoundingClientRect(), scroll = list.scrollTop;
-  old.forEach(e => e.classList.add('ob-held'));
-  const gone = listCopy(list);
-  change();
-  list.scrollTop = 0;
-  const dy = list.getBoundingClientRect().top - was.top;
-  layCopy(gone, list, was.top, was.height, scroll);
-  const move = { duration: OB_D, easing: OB_EASE };
-  around.forEach((c, i) => obRun(c, [{ translate: `0 ${tops[i] - c.getBoundingClientRect().top}px` }, { translate: '0 0' }], move));
-  obRun(gone, [{ translate: '0 0' }, { translate: `0 ${dy}px` }], { ...move, fill: 'both' });
-  obRun(gone, [{ opacity: shown }, { opacity: 0 }], { duration: OB_D * .36, easing: OB_FADE, fill: 'both' }).onfinish = () => gone.remove();
-  const morphed = morphPieces(shots, ends());
-  [...list.children].forEach((row, i) => (row.matches('.ob-row') ? [...row.children] : [row]).filter(c => !morphed.some(m => m === c)).forEach(c => {
-    obRun(c, [{ translate: `0 ${-dy}px` }, { translate: '0 0' }], move);
-    fadeAt(c, OB_D * (.2 + Math.min(i, 5) * .04));
-  }));
-}
-const besideList = (list: HTMLElement) => [...(list.parentElement as HTMLElement).children].filter(c => !c.matches('.ob-tool-list'));
-// The list as it was, to play out while the real one already shows what comes next.
-function listCopy(list: HTMLElement): HTMLElement {
-  const gone = list.cloneNode(true) as HTMLElement;
-  for (const a of ['id', 'aria-live']) gone.removeAttribute(a);
-  gone.setAttribute('aria-hidden', 'true');
-  gone.inert = true;
-  return gone;
-}
-function layCopy(gone: HTMLElement, list: HTMLElement, top: number, height: number, scroll: number): void {
-  const base = (list.parentElement as HTMLElement).getBoundingClientRect(), r = list.getBoundingClientRect();
-  Object.assign(gone.style, { position: 'absolute', margin: 0, left: `${r.left - base.left}px`, top: `${top - base.top}px`, width: `${r.width}px`, height: `${height}px` });
-  list.before(gone);
-  gone.scrollTop = scroll;
-  obBtnGhosts.push(gone); // goes with the rest if something newer takes over
-}
-// The list's last part opening or closing under its "more are ready" row: the rows unfold out of it, each tag growing
-// from its arrow, and fold back into it. What is around the list slides over, and the list's lower edge keeps up with
-// Continue, so no row shows through below it.
-let foldMove: Animation | null = null, foldFrom = 0;
-function foldList(list: HTMLElement, opening: boolean, change: () => void): void {
-  if ($('#onboard').classList.contains('ob-flying') || motionOff() || reducedMotion()) { change(); return; }
-  // How far open it is now, 0 to 1: pressed again halfway, it turns around from there.
-  const was = opening ? 0 : 1, playing = foldMove?.playState === 'running' || foldMove?.playState === 'paused';
-  const run = playing ? foldMove?.effect?.getComputedTiming().progress ?? 1 : 1;
-  const at = foldFrom + (was - foldFrom) * run;
-  foldFrom = at;
-  const around = besideList(list), tops = around.map(c => c.getBoundingClientRect().top);
-  const top = list.getBoundingClientRect().top, scroll = list.scrollTop;
-  stopObMotion();
-  const before = list.getBoundingClientRect().height, gone = opening ? null : listCopy(list);
-  change();
-  const now = list.getBoundingClientRect();
-  if (gone) layCopy(gone, list, now.top, before, scroll);
-  const rows = gone ?? list, more = $('.ob-more', rows), all = [...rows.children] as HTMLElement[], rest = all.slice(all.indexOf(more) + 1);
-  const hidden = Math.abs(now.height - before), end = opening ? 1 : 0;
-  const move = { duration: OB_D * .8, easing: OB_EASE, fill: (gone ? 'both' : 'backwards') as FillMode };
-  const go = (el: Element, look: (k: number) => Keyframe) => obRun(el, [look(at), look(end)], move);
-  around.forEach((c, i) => obRun(c, [{ translate: `0 ${tops[i] - c.getBoundingClientRect().top}px` }, { translate: '0 0' }], { ...move, fill: 'backwards' }));
-  for (const l of [list, gone]) if (l) foldMove = obRun(l, [{ translate: `0 ${top - now.top}px` }, { translate: '0 0' }], move);
-  go(rows, k => ({ clipPath: `inset(0 0 ${hidden * (1 - k)}px 0)` }));
-  if (gone) all.slice(0, all.indexOf(more) + 1).forEach(e => { e.style.visibility = 'hidden'; }); // the real list shows these
-  if (scroll && gone) [...list.children].forEach(e => obRun(e, [{ translate: `0 ${-scroll}px` }, { translate: '0 0' }], { ...move, fill: 'backwards' }));
-  const fade = { duration: OB_D * (opening ? .45 : .32), easing: OB_FADE, fill: move.fill };
-  rest.forEach((e, i) => {
-    const folded = more.offsetTop + more.offsetHeight - e.offsetTop + (gone ? scroll : 0), tag = e.querySelector<HTMLElement>('.ob-tag');
-    e.style.transformOrigin = '50% 0';
-    go(e, k => ({ translate: `0 ${folded * (1 - k)}px`, scale: `1 ${k}` })); // flatter as they close up, so no two overlap
-    obRun(e, [{ opacity: at }, { opacity: end }], { ...fade, delay: opening ? OB_D * .04 * Math.min(i, 4) : 0 });
-    if (tag) { tag.style.transformOrigin = '100% 50%'; go(tag, k => ({ scale: `${.3 + .7 * k} 1` })); }
-  });
-  go($('.ob-more svg', list), k => ({ rotate: `${180 * k}deg` }));
-  if (gone) foldMove?.finished.then(() => gone.remove(), () => { /* something newer took over */ });
-}
 // The first draw of each screen makes the GPU build its shader programs (20-40ms, a stall at the start of that step's
-// first transition). Once the welcome has settled, each hidden step is drawn for a few frames, nearly invisible behind
+// first transition). Once the welcome has settled (init.ts reveal), each hidden step is drawn for a few frames, nearly invisible behind
 // it, along with the morph's own effects (an additive cross-fade, an animated clip), so those programs exist before
-// anyone clicks.
+// it goes on to the name.
 let prewarmed = false;
 function prewarmSteps(): void {
   if (prewarmed || step !== STEP.welcome || appState.onboarded || motionOff() || reducedMotion() || $('#onboard').classList.contains('ob-flying')) return;
@@ -610,9 +523,6 @@ function prewarmSteps(): void {
   };
   requestAnimationFrame(done);
 }
-addEventListener('load', () => setTimeout(() => {
-  if ('requestIdleCallback' in window) requestIdleCallback(prewarmSteps, { timeout: 2000 }); else prewarmSteps();
-}, 4500));
 
 /* ----- Name ----- */
 $('#obNameForm').onsubmit = e => {
@@ -622,6 +532,56 @@ $('#obNameForm').onsubmit = e => {
   appState.name = name;
   goStep(STEP.signIn);
 };
+// The name is as large as fits. One that would come out larger over two lines, broken at a space, gets two; at 40
+// letters at most, it never has to be cut off. The typewriter line stands in for the box's own caret, which can't be
+// drawn thicker; where it goes is read off the ruler, an unseen copy of the text.
+const nameField = nameInput.parentElement as HTMLElement, nameAsk = $('#nameHeading'), nameRuler = $('#obRuler'), nameCaret = $('#obCaret');
+const nameInk = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
+let nameSize = 0, askRest = 0, nameZoom: Animation[] = [];
+function placeName(): void {
+  if (!nameField.clientWidth) return; // the step is hidden
+  if (nameInput.value.includes('\n')) nameInput.value = nameInput.value.replace(/\s*\n\s*/g, ' '); // pasted
+  const { value, selectionStart, selectionEnd } = nameInput, W = nameField.clientWidth * .95, H = Math.min(330, innerHeight * .45) / 1.14, askTop = nameAsk.getBoundingClientRect().top;
+  const zoomAt = nameZoom[0]?.currentTime ?? null;
+  nameZoom.forEach(a => a.finish()); // it would scale what is measured
+  nameInk.font = `500 100px ${getComputedStyle(nameField).fontFamily}`;
+  nameInk.letterSpacing = '-3px';
+  const fit = (s: string) => W / Math.max(1, nameInk.measureText(s).width) * 100;
+  // Thai, Lao, Khmer and Burmese would break inside a word, so they keep to one line.
+  const text = value.trimEnd(), breaks = [...text.matchAll(/[\u0E00-\u0EFF\u1000-\u109F\u1780-\u17FF]/.test(text) ? /$^/g : / /g)].map(b => Math.min(fit(text.slice(0, b.index)), fit(text.slice(b.index + 1))));
+  const size = Math.floor(Math.max(Math.min(fit(text), H), Math.min(Math.max(0, ...breaks), H / 2)));
+  nameField.style.fontSize = `${size}px`;
+  nameRuler.textContent = value;
+  const box = nameField.getBoundingClientRect(), at = document.createRange();
+  let x = box.width / 2, y = box.height / 2;
+  if (nameRuler.firstChild) {
+    at.setStart(nameRuler.firstChild, selectionEnd);
+    const r = at.getBoundingClientRect();
+    x = r.left - box.left;
+    y = r.top - box.top + r.height / 2;
+    if (selectionEnd === value.length) x += size * (getComputedStyle(nameInput).direction === 'rtl' ? -.09 : .055); // clear of the last letter
+  }
+  nameCaret.style.left = `${x}px`;
+  nameCaret.style.top = `${y}px`;
+  nameCaret.hidden = selectionStart !== selectionEnd;
+  nameCaret.getAnimations().forEach(a => { if (a instanceof CSSAnimation) a.currentTime = 0; }); // solid while you type
+  const rest = nameAsk.getBoundingClientRect().top;
+  if (nameSize === size && askRest === rest) nameZoom.forEach(a => { a.currentTime = zoomAt; }); // only the typing line moved: carry on
+  else if (nameSize && !motionOff() && !reducedMotion()) {
+    const ease = { duration: 180, easing: 'cubic-bezier(.23, 1, .32, 1)' };
+    nameZoom = [nameField.animate([{ scale: nameSize / size }, { scale: 1 }], ease),
+      nameAsk.animate([{ translate: `0 ${askTop - rest}px` }, { translate: '0 0' }], ease)]; // stays right above the name
+  }
+  nameSize = size;
+  askRest = rest;
+}
+for (const type of ['input', 'selectionchange']) nameInput.addEventListener(type, placeName);
+addEventListener('resize', placeName);
+nameInput.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  e.preventDefault();
+  $<HTMLFormElement>('#obNameForm').requestSubmit();
+});
 // While setup is up, the window buttons sit straight on its sky and draw light. Home has a plain title bar of its own,
 // like the IDE's, so they keep the theme's colours there.
 function syncTitleBar(): void {
@@ -664,8 +624,8 @@ let homeProfileHtml = '';
 function renderHomeProfile(): void {
   const who = displayName(), first = who?.split(/\s+/)[0];
   // Signed out there is no one to welcome back, so it invites them in instead.
-  $('#homeGreet').textContent = (!appState.onboarded ? 'Ready when you are' : first ? 'Welcome Back' : 'Welcome to Breeze') + (first ? ',' : '');
-  $('#homeLead').textContent = !appState.onboarded ? 'Open a project to start building.'
+  $('#homeGreet').textContent = (!appState.onboarded ? 'Ready when you are' : first ? 'Welcome back' : 'Welcome to Breeze') + (first ? ',' : '');
+  $('#homeLead').textContent = !appState.onboarded ? 'Open a folder, or just ask.'
     : first ? timeGreeting()
     : 'Sign in to bring your name and picture along, or just open a project.';
   $('#homeName').textContent = first ?? '';
@@ -885,7 +845,7 @@ for (const id of ['#avatars', '#homeProfile']) {
 /* ----- Sign in (GitHub device flow / Google loopback, handled in main.js) ----- */
 // The onboarding step and the "Add account" dialog share this panel; signinRoot is the one in use.
 const SIGNIN_PANEL = `<div class="signin-btns" data-si="choices">
-    <button class="btn" data-signin="GitHub"><svg width="18" height="18"><use href="#i-gh"/></svg>Continue with GitHub</button>
+    <button class="btn" data-signin="GitHub"><svg width="18" height="18" viewBox="1.67 1.5 20 20"><use width="24" height="24" href="#i-gh"/></svg>Continue with GitHub</button>
     <button class="btn" data-signin="Google"><img src="../../assets/icons/google.png" width="18" height="18" alt="">Continue with Google</button>
     <div class="signin-error hidden" data-si="error" role="alert"><div data-si="errorText"></div></div>
   </div>
@@ -954,7 +914,7 @@ function renderConnected(): void {
 function syncAccountNext(): void {
   accountNext.disabled = !termsBox.checked;
   $('#obAccountNextLabel').textContent = user ? 'Continue' : 'Continue as guest';
-  accountNext.classList.toggle('ob-guest', !user); // a guest gets a quiet link under the sign-in pills
+  for (const c of ['ob-guest', 'ob-link']) accountNext.classList.toggle(c, !user); // a guest gets a quiet link under the sign-in pills
 }
 termsBox.onchange = syncAccountNext;
 $$<HTMLAnchorElement>('.ob-terms a').forEach(a => a.onclick = e => { e.preventDefault(); background(api.sys.openExternal(a.href)); });
@@ -963,7 +923,7 @@ function leaveAccount(): void {
   if (!termsBox.checked) return;
   if (!si('wait').classList.contains('hidden')) { background(api.auth.cancel()); signinView(false); }
   appState.termsAcceptedAt ??= Date.now();
-  goStep(STEP.tools);
+  goStep(STEP.agent);
 }
 accountNext.onclick = leaveAccount;
 function addAccount(): void {

@@ -514,7 +514,7 @@ const COMMON_WORDS = [...new Set((
   'written wrote yet receive'
 ).split(' '))]; // once each, at its first (most common) place
 function isTextbox(el: EventTarget | null): el is Textbox {
-  const ok = el instanceof HTMLTextAreaElement ? !el.classList.contains('code-input')
+  const ok = el instanceof HTMLTextAreaElement ? !el.matches('.code-input, .ob-input')
     : el instanceof HTMLInputElement && ['text', 'search'].includes(el.type) && el !== termInput && !el.matches('#qoIn, .cmd-in, .menu input, .tree-input, .name-input'); // the first two arrow through their own lists; file names get no word suggestions
   return ok && !(el as Textbox).readOnly && !(el as Textbox).disabled;
 }

@@ -1,0 +1,9 @@
+/* What Home needs to fill its frame (home.html). Its look is the design system's. */
+html, body { height: 100%; margin: 0; overflow: hidden; }
+main { scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 20px 24px; }
+@media (max-width: 560px) {
+  .find, .rail, .titlebar > .ib { display: none; }
+  .app { grid-template-columns: minmax(0, 1fr) !important; }
+  .titlebar { justify-content: space-between; }
+}

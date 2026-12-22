@@ -130,17 +130,7 @@
   width: 106px;
   height: 92px;
   margin-bottom: 13px;
-}
-
-/* White here: a blue button is lost on the blue sky. */
-.ob-setup[data-step="0"] .ob-start {
-  margin-top: 22px;
-  background: #fff;
-  color: #1d1d1f;
-}
-
-.ob-setup[data-step="0"] .ob-start:hover:not(:disabled) {
-  background: #e8efff;
+  will-change: transform; /* the same layer in flight and at rest, so it doesn't shift a fraction of a pixel on landing */
 }
 
 .onboard .ob-setup:not([data-step="0"], [data-step="1"]) .ob-logo {
@@ -158,8 +148,9 @@
   overflow-clip-margin: 8px;
 }
 
+/* A row of logos can be wider than the column: not cut off while the step glides to a new height. */
 .tools .ob-sheet {
-  width: min(528px, calc(100vw - 62px));
+  overflow-clip-margin: 80px;
 }
 
 .ob-words {
@@ -179,23 +170,24 @@
   width: 100%;
 }
 
-/* Account step: centred, sign-in as two pills (GitHub filled, Google outlined), guest as a link under them. */
-.ob-setup[data-step="2"] .ob-sheet {
+/* The account, agent and build tools steps: centred. Sign-in is two pills (GitHub filled, Google outlined), guest a link
+   under them; the other two have one filled pill. */
+.ob-setup:is([data-step="2"], .tools) .ob-sheet {
   justify-items: center;
   text-align: center;
 }
 
-.ob-setup[data-step="2"] :is(.ob-words, #obAccount, .ob-start) {
+.ob-setup:is([data-step="2"], .tools) :is(.ob-words, #obAccount, .ob-start:not(.ob-guest)) {
   justify-self: stretch;
 }
 
-.ob-setup[data-step="2"] .ob-big {
+.ob-setup:is([data-step="2"], .tools) .ob-big {
   font-size: 28px;
   line-height: 36px;
   letter-spacing: -.02em;
 }
 
-.ob-setup[data-step="2"] .ob-logo {
+.ob-setup:is([data-step="2"], .tools) .ob-logo {
   translate: 0 -10px;
 }
 
@@ -241,7 +233,8 @@
   transition: opacity .2s ease;
 }
 
-.ob-terms .check svg {
+/* .onboard: over the rule below that stops every setup icon's transitions. */
+.onboard .ob-terms .check svg {
   position: relative;
   z-index: 1;
   display: block;
@@ -249,7 +242,7 @@
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke: #8d93a0;
-  stroke-width: 1.5;
+  stroke-width: 1.6;
   transition: stroke .3s;
 }
 
@@ -286,23 +279,24 @@
   box-shadow: 0 0 0 2px rgba(31, 77, 255, .5);
 }
 
-.ob-setup[data-step="2"] :is(.ob-choices .ob-btn, .ob-start) {
+.ob-setup:is([data-step="2"], .tools) :is(.ob-choices .ob-btn, .ob-start) {
   border-radius: 999px;
 }
 
-.ob-setup[data-step="2"] .ob-btn[data-signin="GitHub"] {
+.ob-setup[data-step="2"] .ob-btn[data-signin="GitHub"],
+.onboard .ob-setup.tools .ob-start {
   border-color: transparent;
   background: var(--text);
   color: var(--bg);
 }
 
-.ob-setup[data-step="2"] .ob-btn[data-signin="GitHub"]:hover:not(:disabled) {
-  background: var(--text);
-  opacity: .88;
-}
-
 .ob-setup[data-step="2"] .ob-btn[data-signin="Google"] {
   background: transparent;
+}
+
+/* Ticking or unticking the terms fades the way on in or out. */
+.ob-setup:is([data-step="2"], .tools) .ob-start {
+  transition: opacity .28s ease, color .16s, background-color .12s, transform .16s var(--ease-out);
 }
 
 .ob-setup[data-step="2"] .ob-start.ob-guest {
@@ -314,19 +308,12 @@
   background: none;
   color: var(--text-2);
   font-size: 13px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  line-height: 17px;
 }
 
 .ob-setup[data-step="2"] .ob-start.ob-guest:hover:not(:disabled) {
   background: none;
-  color: var(--text);
-}
-
-.ob-apart {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  color: var(--blue-text);
 }
 
 /* ---------- controls ---------- */
@@ -398,32 +385,11 @@
   padding: 0 20px;
 }
 
-/* Always its own layer: promoted only while it moves, its words snapped to the pixel grid as a press settled. */
-.ob-start {
+/* Always their own layer: promoted only while they move, their words snapped to the pixel grid as a press settled and
+   the logos were drawn anew at every size on the way. */
+.ob-start,
+.ob-btn[data-signin] {
   will-change: transform;
-}
-
-.ob-ib {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 35px;
-  height: 35px;
-  padding: 0;
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  color: var(--text-2);
-  transition: background-color .12s, color .12s, transform .16s var(--ease-out);
-}
-
-.ob-ib:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.ob-ib:active {
-  transform: scale(.94);
 }
 
 /* Over the app-wide icon growth (breeze.css "Micro-animations"): here an icon acts once as the pointer arrives. */
@@ -438,14 +404,9 @@
   animation: ob-nudge .4s ease-in-out;
 }
 
-.onboard .ob-ib svg {
-  width: 18px;
-  height: 18px;
-  transition: rotate .5s cubic-bezier(.3, 1.4, .5, 1);
-}
-
-.ob-ib:hover svg {
-  rotate: 45deg;
+/* The sign-in logos stay still. */
+.ob-btn[data-signin]:hover svg {
+  animation: none;
 }
 
 @keyframes ob-nudge {
@@ -473,214 +434,107 @@
   transition: --ul-l .4s var(--ease-out), --ul-r 0s .4s;
 }
 
-.ob-link:is(:hover, :focus-visible) {
+.ob-link:is(:hover, :focus-visible):not(:disabled) {
   color: var(--blue-text);
 }
 
-.ob-link:is(:hover, :focus-visible)::after {
+.ob-link:is(:hover, :focus-visible):not(:disabled)::after {
   --ul-l: 0%;
   --ul-r: 0%;
   transition: --ul-l 0s, --ul-r .5s var(--ease-out);
 }
 
-.ob-input {
-  width: 100%;
-  height: 35px;
-  padding: 0 11px;
-  border: 1px solid var(--line-hi);
-  border-radius: 13px;
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-  transition: border-color .12s;
-}
-
-/* In focus only the edge changes: no ring, no glow. */
-.onboard .ob-input:focus {
-  border-color: var(--line-strong);
-  outline: none;
-}
-
-/* The name step: white words on the sky, a white box with its label inside. */
+/* The name step: what you type fills the sky, one line or two, always whole (placeName, onboarding.ts, sizes it). */
 .onboard .ob-setup[data-step="1"] {
+  padding: 72px 80px;
+}
+
+.ob-setup[data-step="1"] .ob-sheet {
+  gap: 24px;
+  width: min(1280px, calc(100vw - 160px));
+  text-align: center;
+}
+
+.ob-setup[data-step="1"] .ob-title {
+  font: 400 24px/32px var(--font-ui);
+  letter-spacing: 0;
   color: #fff;
 }
 
 .ob-field {
   position: relative;
-}
-
-.ob-field .ob-input {
-  height: 66px;
-  padding: 24px 66px 9px 20px;
-  border-color: rgb(0 0 0 / .12);
-  border-radius: 15px;
-  corner-shape: round; /* setup's squircle makes the same radius look tighter */
-  font-size: 18px;
-  transition: box-shadow .25s ease;
-}
-
-.onboard .ob-field .ob-input:focus {
-  border-color: rgb(0 0 0 / .12);
-  box-shadow: 0 6px 20px rgb(0 0 0 / .2);
-}
-
-.ob-field label {
-  position: absolute;
-  left: 21px;
-  top: 22px;
-  color: var(--text-2);
-  font-size: 17px;
-  pointer-events: none;
-  transform-origin: left top;
-  transition: transform .24s var(--spring);
-}
-
-.ob-field .ob-input:focus + label,
-.ob-field .ob-input:not(:placeholder-shown) + label {
-  transform: translateY(-11px) scale(.76);
-}
-
-/* The send arrow, a bare icon centred at the box's right end; faint until there is a name. */
-.ob-go {
-  position: absolute;
-  right: 11px;
-  top: 11px;
   display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 11px;
-  background: none;
-  color: var(--text);
-  cursor: pointer;
-  transition: background-color .16s, color .16s, transform .16s var(--ease-out);
+  margin-block: -.12em; /* the space around the letters grows with them; the gap to the question shouldn't */
+  font: 500 290px/1.14 var(--font-display);
+  letter-spacing: -.03em;
 }
 
-.ob-go:hover {
-  background: var(--hover);
-}
-
-.ob-go:active {
-  transform: scale(.94);
-}
-
-.ob-field .ob-input:placeholder-shown ~ .ob-go {
-  background: none;
-  color: var(--line-strong);
-  cursor: default;
-}
-
-/* The box to tick: the tick springs in and out. */
-.ob-pick {
-  position: relative;
-  display: inline-flex;
-  align-items: flex-start;
-  gap: 9px;
-  min-height: 35px;
-  padding-block: 7px;
-  cursor: pointer;
-}
-
-.ob-pick input {
-  position: absolute;
-  width: 20px;
-  height: 20px;
+/* The box and the unseen copy the typing line is measured on: the same words, wrapped the same. */
+.onboard .ob-field .ob-input,
+.ob-ruler {
+  display: block;
+  width: 100%;
+  min-height: 1.34em;
   margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.ob-box {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin-top: 1px;
-  border: 1.5px solid var(--line-strong);
-  border-radius: 7px;
-  color: #fff;
-  transition: background-color .16s, border-color .16s;
-}
-
-.onboard .ob-setup .ob-box svg {
-  width: 15px;
-  height: 15px;
-  stroke-width: 2.6;
-  scale: 0;
-  transition: scale .36s var(--spring-bounce);
-}
-
-.ob-pick input:checked + .ob-box {
-  border-color: var(--blue);
-  background: var(--blue);
-}
-
-.onboard .ob-pick input:checked + .ob-box svg {
-  scale: 1;
-}
-
-.ob-pick input:focus-visible + .ob-box {
-  outline: 2px solid var(--line-strong);
-  outline-offset: 2px;
-}
-
-/* Agents or Build tools: the gray block stretches over, then springs (pickObKind, setup.ts). */
-.ob-seg {
-  position: relative;
-  isolation: isolate;
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 13px;
-  background: var(--bg-2);
-}
-
-.ob-seg button {
-  position: relative;
-  height: 29px;
-  padding: 0 13px;
+  padding: .1em 0; /* room for tails and accents, which reach past the line */
   border: 0;
-  border-radius: 10px;
+  outline: none;
   background: none;
-  color: var(--text-2);
-  font: 500 14px/22px var(--font-ui);
-  white-space: nowrap;
+  box-shadow: none;
+  color: #fff;
+  caret-color: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: center;
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: normal;
+  overflow: hidden;
+  resize: none;
 }
 
-.ob-seg button:hover,
-.ob-seg button[aria-pressed="true"] {
-  color: var(--text);
+.ob-ruler {
+  visibility: hidden;
 }
 
-.ob-thumb {
+/* The ruler sets the height: a text box left to size itself can come out a line short, and then scrolls. */
+.onboard .ob-field .ob-input {
   position: absolute;
-  z-index: -1;
-  top: 3px;
-  bottom: 3px;
-  border-radius: 10px;
-  background: var(--thumb);
+  inset: 0;
+  height: 100%;
 }
 
-.ob-tag {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  height: 29px;
-  padding: 0 10px;
-  border-radius: 10px;
-  background: var(--bg-3);
+.ob-caret {
+  position: absolute;
+  width: max(3px, .035em);
+  height: .86em;
+  border-radius: 1em;
+  background: #fff;
+  translate: 0 -50%;
+  pointer-events: none;
+  animation: ob-caret 1.06s steps(1) infinite;
+}
+
+.ob-hint {
+  position: fixed;
+  inset: auto 0 48px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 500;
+  color: #fff;
+}
+
+.ob-hint kbd {
+  margin: 0 3px;
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: #fff;
   color: var(--text);
-  font: 500 13px/18px var(--font-ui);
-  white-space: nowrap;
+  font: 500 14px/20px var(--font-ui);
 }
 
-.ob-tag.ok {
-  background: var(--ok-soft);
-  color: var(--ok);
+@keyframes ob-caret {
+  50% { opacity: 0; }
 }
 
 /* What failed, why, and how to fix it. */
@@ -797,77 +651,156 @@
   overflow-wrap: anywhere;
 }
 
-.ob-acct small,
-.ob-row small {
+.ob-acct small {
   display: block;
   color: var(--text-2);
   font-size: 13px;
   line-height: 18px;
 }
 
-/* ---------- tools ---------- */
+/* ---------- agent and build tools ---------- */
 .ob-tool-list {
   display: grid;
-  gap: 2px;
-  max-height: 374px;
-  margin-inline: -9px;
-  overflow: auto;
+  gap: 13px;
+  justify-items: center;
+  width: max-content;
+  max-width: calc(100vw - 62px);
 }
 
-.ob-row {
+.ob-tool-list > :is(p, .ob-note) {
+  max-width: 440px;
+}
+
+.ob-tool-list > .ob-note {
+  text-align: start;
+}
+
+.ob-tool-list p.ob-small {
+  color: var(--text-2);
+}
+
+.ob-logos,
+.ob-groups {
   display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  min-height: 53px;
-  padding: 7px 9px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+#obAgentList .ob-logos {
+  gap: 9px 14px;
+}
+
+.ob-groups {
+  gap: 18px 0;
+}
+
+.ob-group {
+  display: grid;
+  gap: 5px;
+}
+
+.ob-group + .ob-group {
+  margin-inline-start: 13px;
+  padding-inline-start: 13px;
+  border-inline-start: 1px solid rgb(0 0 0 / .1);
+}
+
+.ob-pick,
+.ob-have {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  min-width: 57px;
+  padding: 9px 4px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 13px;
   background: none;
   color: var(--text);
-  text-align: left;
+  font: 500 12px/17px var(--font-ui);
+  white-space: nowrap;
 }
 
-.ob-row > .grow {
-  flex: 1;
+.ob-pick {
+  transition: transform .16s var(--ease-out);
+}
+
+.ob-pick:active {
+  transform: scale(.94);
+}
+
+#obAgentList .ob-pick {
+  place-items: center;
+  width: 52px;
   min-width: 0;
+  height: 52px;
+  padding: 8px;
 }
 
-.ob-row .board-mark {
-  flex: none;
-  width: 20px;
-  height: 20px;
+.ob-pick :is(img, .board-mark) {
+  width: 36px;
+  height: 36px;
 }
 
-.ob-row .board-mark-codex {
-  mask-image: url(../../assets/icons/openai.svg);
+.ob-pick b {
+  font: 500 28px/36px var(--font-display);
 }
-.ob-row .board-mark-claude {
+
+.ob-pick .board-mark-claude {
   color: #d97757;
 }
 
-.ob-row > img {
-  flex: none;
-  width: 20px;
-  height: 20px;
+.onboard .ob-setup :is(.ob-pick, .ob-have) svg {
+  width: 32px;
+  height: 32px;
 }
 
-.ob-row.ob-more,
-.ob-row.ob-looking {
-  min-height: 35px;
-  padding-block: 0;
+/* Not picked: faint, and gray for a tool that isn't here. */
+.onboard .ob-setup .ob-pick > :not(span:not(.board-mark)) {
+  opacity: .4;
+  transition: opacity .2s ease, filter .2s ease;
 }
 
-button.ob-row:hover {
-  background: var(--hover);
+.onboard .ob-setup .ob-pick > svg {
+  filter: grayscale(1);
 }
 
-.ob-more[aria-expanded="true"] svg {
-  rotate: 180deg;
+.onboard .ob-setup .ob-pick:hover > :not(span:not(.board-mark)) {
+  opacity: .7;
 }
 
-.ob-tool-list .ob-note {
-  margin: 4px 9px 9px;
+.onboard .ob-setup .ob-pick[aria-pressed="true"] > :not(span:not(.board-mark)) {
+  opacity: 1;
+  filter: none;
+}
+
+.ob-pick > span:not(.board-mark) {
+  color: var(--text-2);
+  transition: color .2s ease;
+}
+
+.ob-pick[aria-pressed="true"] > span:not(.board-mark) {
+  color: var(--text);
+}
+
+/* Its room is kept while there is nothing to skip, so picking a tool moves nothing. */
+.onboard .ob-setup .ob-skip {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 17px;
+  transition: opacity .2s ease, visibility .2s, color .16s;
+}
+
+.onboard .ob-setup .ob-skip:hover {
+  color: var(--blue-text);
+}
+
+.onboard .ob-setup .ob-skip.off {
+  opacity: 0;
+  visibility: hidden;
 }
 
 /* ---------- what the motion between steps works with (onboarding.ts) ---------- */
@@ -970,17 +903,19 @@ button.ob-row:hover {
   animation-delay: .42s;
 }
 
-.ob-intro > .ob-start {
-  animation-delay: .54s;
-}
-
 /* After the launch its logo moves in from the middle of the window (parkLogo): no rise of its own over that. */
 .ob-morph > .ob-logo {
   animation: none;
 }
 
+/* The words follow the logo while it is still moving, so the launch and the welcome are one move. */
+.ob-morph > :not(.ob-logo) { animation-duration: .9s; animation-timing-function: var(--ease-out); }
+.ob-morph > h1 { animation-delay: .25s; }
+.ob-morph > .ob-lead { animation-delay: .33s; }
+
 @media (prefers-reduced-motion: reduce) {
   .ob-intro > *,
+  .ob-caret,
   .ob-btn:hover svg {
     animation: none;
   }

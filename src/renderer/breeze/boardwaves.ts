@@ -245,5 +245,5 @@ function createAsciiWaves(host: HTMLElement, opts: WavesOptions): WavesHandle | 
 // Home: the same water behind the start page, bouncing off its headings, links, recent folders, the graph and the
 // prompt box.
 createAsciiWaves($('#homeLayout'), {
-  walls: '.home-head h2, .home-head p, .home-cols h3, .home-link, .recent-list > *, .contrib-box, .contrib-years > *, .home-clone:not(.hidden)',
+  walls: '.home-head h2, .home-head p, .home-ask .composer-box, .home-ask .cmp-meta, .home-cols h3, .home-row, .contrib-open, .contrib-box, .contrib-years > *, .home-clone:not(.hidden)',
 });

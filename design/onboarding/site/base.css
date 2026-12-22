@@ -1,0 +1,220 @@
+/* Cut from the app (src/renderer/breeze.css) by build.mjs: change it there, not here. */
+@font-face {
+  font-family: 'Instrument Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('assets/fonts/InstrumentSans-Variable.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Unbounded';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('assets/fonts/Unbounded-500.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Google Sans Code';
+  font-style: normal;
+  font-weight: 300 800;
+  font-display: swap;
+  src: url('assets/fonts/GoogleSansCode-Latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Google Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('assets/fonts/GoogleSans-Thai.woff2') format('woff2');
+  unicode-range: U+0E01-0E5B;
+}
+
+:root {
+  color-scheme: dark;
+  /* Signature accent, the same in every theme. --sig-accent is the full
+     sky for surfaces; --sig-band is its colours in a row whose ends match, for strips that slide and wrap. */
+  --sig-accent:
+    radial-gradient(60% 55% at 12% 8%, #b9dcff 0%, rgba(185, 220, 255, 0) 70%),
+    radial-gradient(55% 60% at 92% 96%, #a9d1fb 0%, rgba(169, 209, 251, 0) 70%),
+    radial-gradient(45% 40% at 18% 92%, #7a5cff 0%, rgba(122, 92, 255, 0) 70%),
+    linear-gradient(125deg, #8fc3ff 0%, #2f6bff 34%, #1f4dff 55%, #3d7bff 78%, #9cc9f7 100%);
+  --sig-band: linear-gradient(90deg, #8fc3ff 0%, #2f6bff 22%, #1f4dff 42%, #7a5cff 58%, #3d7bff 78%, #8fc3ff 100%);
+  --blue: #0a6cd8; /* white on it reads 4.65:1; #007AFF only reached 3.69 */
+  --blue-soft: rgba(0, 122, 255, .14);
+  --bg: #1d1d1f;
+  --bg-1: #232325;
+  --bg-2: #2a2a2c;
+  --bg-3: #323234;
+  --line: rgba(255, 255, 255, .12); /* the prompt box edge, strong enough to read on near-black */
+  --text: #f5f5f7;
+  --text-2: #aaaaaa;
+  --text-3: #9a9a9f;
+  --ok: #22c55e;
+  --warn: #f59e0b;
+  --err: #ef4444;
+  --c-planner: #a78bfa;
+  --c-builder: #38bdf8;
+  --font-ui: "Instrument Sans", "Google Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: Unbounded, var(--font-ui);
+  --font-code: "Google Sans Code", "Google Sans", Consolas, monospace;
+  --r: 10px;
+  /* Frosted glass shared by every popup: menus, dialogs, toasts, the find bar and Vibe Mode. */
+  --glass: rgba(42, 42, 44, .6);
+  --glass-strong: rgba(35, 35, 37, .74);
+  --glass-line: rgba(255, 255, 255, .1);
+  --glass-blur: blur(22px) saturate(160%);
+  --settings-blur: blur(28px) saturate(160%);
+  /* Ink is the colour of hover washes and hairlines, as an "r, g, b" triple for rgba(var(--ink), alpha):
+     white over the dark themes, black over the light one. */
+  --ink: 255, 255, 255;
+  --blue-text: #7b9bd5; /* the darker #5981ca read 3.3:1 on --bg-3; this keeps its hue and holds 4.5:1 */
+  --text-soft: #cccccc;
+  --line-hi: rgba(255, 255, 255, .2);
+  --line-strong: #636366;
+  --code-text: #d4d4d8;
+  --hover-dim: rgba(0, 0, 0, .25);
+  --err-text: #f87171; /* error words and icons; --err is for marks and fills */
+  --success-text: #86efac; /* done words and ticks; --ok is for marks and fills */
+  --on-blue: #f5f5f7; /* words and icons on blue and danger fills, in every theme */
+  --danger-fill: #c42b1c; /* deeper than --err, so its white label reads 5.2:1 */
+  /* A guest's picture: the gray silhouette (.avatar.guest), a touch dimmer on the dark themes so it doesn't glare. */
+  --guest-bg: #9fa5ae;
+  --guest-fg: #e3e6ea;
+  /* Motion: everything that moves or resizes settles on a damped spring, sampled into linear() since cubic-bezier
+     can only overshoot once. --spring is bounce .3; --spring-bounce (.45) is for pops. The curve already holds its
+     settle, so durations stay as they were. Same curves as SPRING in core.ts and :root in launch.css. */
+  --spring: linear(0, .024, .084, .169, .268, .372, .476, .575, .665, .746, .816, .875, .923, .962, .991, 1.013, 1.029, 1.039, 1.044, 1.046, 1.045, 1.043, 1.039, 1.035, 1.03, 1.025, 1.021, 1.016, 1.012, 1.009, 1.006, 1.004, 1.002, 1.001, 1, .999, .998, .998, .998, .998, 1);
+  --spring-bounce: linear(0, .037, .13, .259, .404, .552, .691, .814, .917, .998, 1.057, 1.096, 1.118, 1.126, 1.123, 1.112, 1.097, 1.079, 1.06, 1.042, 1.026, 1.013, 1.002, .994, .989, .985, .984, .984, .985, .987, .99, .992, .994, .996, .998, 1, 1.001, 1.001, 1.002, 1.002, 1);
+}
+
+* {
+  box-sizing: border-box;
+  scrollbar-width: none;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.5 var(--font-ui);
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.ico-svg {
+  flex-shrink: 0;
+  vertical-align: -3px;
+  overflow: visible;
+}
+
+.avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  border: 2px solid var(--bg-1);
+  margin-left: -6px;
+  color: #1d1d1f;
+}
+
+.onboard {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  z-index: 50;
+  overflow: auto;
+}
+
+.ob-sky {
+  pointer-events: none;
+}
+
+.ob-step {
+  position: relative;
+  grid-area: 1 / 1;
+  animation: rise .525s var(--spring);
+}
+.onboard > .ob-sky { position: fixed; }
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+:root.held:not(.go) :is(.launch-sky, .launch-logo) {
+  opacity: .01;
+  animation: none;
+}
+
+:root.held:not(.go) .launch-sky::before,
+:root.held:not(.go) .launch-sky::after {
+  animation-play-state: paused;
+}
+
+/* The splash shows a picture of the sky at rest: drawing the real one for the first time holds the pop up by a third of
+   a second. A holiday's colours are still drawn. Changed the sky? Take the picture again: npx electron scripts/launch-sky.js */
+:root.held:not([data-holiday]) .launch-sky {
+  background: url(assets/brand/LaunchSky.webp) center / 100% 100%;
+}
+
+:root.held:not([data-holiday]) .launch-sky::before,
+:root.held:not([data-holiday]) .launch-sky::after {
+  content: none;
+}
+
+
+:where(.tm-run) { position: relative; } /* no weight: a positioned box (.ph-rot) keeps its own */
+.tm-w { white-space: nowrap; }
+.tm-c { position: relative; display: inline-block; white-space: pre; }
+.tm-ghost { position: absolute; white-space: pre; pointer-events: none; }
+
+.board-mark {
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  mask: center / contain no-repeat;
+}
+.board-mark-claude { mask-image: url(assets/icons/claude-mark.svg); }
+.board-mark-codex { mask-image: url(assets/icons/codex_mono.svg); }
+.board-mark-antigravity { mask-image: url(assets/icons/antigravity_white.png); }
+.board-mark-opencode { mask-image: url(assets/icons/opencode_mono.svg); }
+.board-mark-copilot { mask-image: url(assets/icons/githubcopilot_white.png); }
+.board-mark-local { mask-image: url(assets/icons/ollama_mono.svg); }
+.board-mark-gemini { mask-image: url(assets/icons/gemini_white.png); }
+.board-mark-openrouter { mask-image: url(assets/icons/openrouter_mark.png); }
+.board-mark-deepseek { mask-image: url(assets/icons/deepseek_white.svg); }
+.board-mark-dsh { mask-image: url(assets/icons/deepseek_white.svg); }
