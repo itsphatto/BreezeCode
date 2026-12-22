@@ -46,10 +46,10 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 # 1. Launch and first run
 
 ## 1.1 Launch animation
-- [ ] **1.1.1** Every launch opens behind a launch light: a sky, a glint and the swirl logo (150px) in the middle, which then lifts off the app.
-- [ ] **1.1.2** Desktop: the intro plays in a separate splash window over the desktop while the main window loads hidden. It runs about 3.9s, then the main window fades in over it.
+- [ ] **1.1.1** The very first start opens with the launch: the sky and the swirl logo (150px) pop out of the middle on a spring as one piece, then the logo goes straight on to its place on the welcome.
+- [ ] **1.1.2** Desktop: the intro plays in a separate splash window over the desktop while the main window loads hidden. It runs about 1s, then the main window fades in over it.
 - [ ] **1.1.3** The main window only fades in once it is drawing frames steadily, so a slow PC doesn't stutter.
-- [ ] **1.1.4** In a browser preview the intro plays inside the page and lifts about 1.8s after the swirl appears. A time cap makes sure it never stays up.
+- [ ] **1.1.4** In a browser preview the intro plays inside the page and lifts once the swirl is at rest, 1.2s in. A time cap makes sure it never stays up.
 - [ ] **1.1.5** The welcome logo parks exactly where the launch swirl was, then morphs into its place on the page.
 - [ ] **1.1.6** The sky's drift carries on from where the splash's was, and holds still during the fade.
 - [ ] **1.1.7** Reduced motion: no logo morph.
@@ -72,11 +72,11 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **1.2.10** Window buttons draw light over the setup sky, and in theme colours on Home.
 
 ## 1.3 Setup: Welcome
-- [ ] **1.3.1** Logo, "Breeze Code", "Imagination to Reality.", and a **Get started** button.
+- [ ] **1.3.1** Logo, "Breeze Code", "Imagination to Reality.". No button: 1.5s after it has landed it goes on to the name step by itself.
 
 ## 1.4 Setup: Name
-- [ ] **1.4.1** "What should we call you?" with one floating-label Name field, 40 characters at most.
-- [ ] **1.4.2** **Continue** stays disabled until the name has something other than spaces. Enter submits.
+- [ ] **1.4.1** "So what's your name?" with the name as large as the window lets it be, 40 characters at most. It shrinks as it grows, and breaks at a space onto a second line when that comes out larger. A thick typewriter line is the caret.
+- [ ] **1.4.2** No button, only "Press Enter to continue": Enter goes on once the name has something other than spaces.
 - [ ] **1.4.3** Prefilled with the name you gave earlier, or the one from your account.
 - [ ] **1.4.4** The tool scan starts in the background on this step.
 
@@ -93,10 +93,10 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **1.5.10** Leaving the step mid sign-in cancels that sign-in.
 - [ ] **1.5.11** Panel height changes glide instead of jumping.
 
-## 1.6 Setup: Tools
-- [ ] **1.6.1** "Set up your tools" with two cards: **Build tools** and **Agents**.
-- [ ] **1.6.2** The build tools card has a status pill ("Scanning" while it looks) and a **Scan again** button.
-- [ ] **1.6.3** Each missing tool or agent has a one-click install. You also pick the default agent here.
+## 1.6 Setup: Agent and build tools
+- [ ] **1.6.1** "Who's coding with you?": a row of logos, the chosen one lit. The button names it ("Continue with Claude"). An agent that isn't installed turns the button into "Get NAME" and becomes the main one once it is found.
+- [ ] **1.6.2** "Got everything you need?": **You have** and **You can get**, side by side. "Looking for your tools" shows during the first scan, and **Scan again** if one fails.
+- [ ] **1.6.3** Clicking gray tools lights them up; "Get Java and continue" installs what is picked in terminals of its own and goes on. **Continue without it** (or **them**) installs nothing.
 - [ ] **1.6.4** **Continue** goes to Home.
 
 ## 1.7 Tutorial bubbles
@@ -113,17 +113,26 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 ## 2.1 Home layout
 - [ ] **2.1.1** Title bar: logo, "Breeze Code", What's new, Update, account picture.
 - [ ] **2.1.2** Left rail: **Home**, **Agent Board**, **Agent**, and **Settings** at the bottom, with a sliding indicator on the current one.
-- [ ] **2.1.3** "© 2026 Breeze Code" at the bottom.
+- [ ] **2.1.3** "© 2026 Breeze Code" at the bottom right of the page.
+- [ ] **2.1.5** One 720px column from the top: greeting, prompt box, Start beside Recent (stacked in a narrow window), then contributions.
 - [ ] **2.1.4** Board button opens the Agent Board, in "No Folder" when no project is open.
 
 ## 2.2 Home: Start
-- [ ] **2.2.1** **New File** (Ctrl+N), **Open File** (Ctrl+K), **Open Folder** (Ctrl+O), **Create Folder** (Ctrl+Shift+N), **Clone Repository**.
-- [ ] **2.2.2** Clone Repository opens an address field over the greeting. Enter picks a folder and clones, Esc cancels. A hint line under it reports progress and errors.
+- [ ] **2.2.1** **Open folder** (Ctrl+O), **New file** (Ctrl+N), **Clone a repository**, **Join a session**, and **More**: **Open file** (Ctrl+K), **New folder** (Ctrl+Shift+N).
+- [ ] **2.2.3** Join a session asks for the invite link, then opens the editor while the host decides.
+- [ ] **2.2.2** Clone a repository opens an address field over the greeting. Enter picks a folder and clones, Esc cancels. A hint line under it reports progress and errors.
 
 ## 2.3 Home: greeting
-- [ ] **2.3.1** "Welcome Back, NAME" with a rotating line under it. Before setup is finished it reads "Ready when you are". With no name it reads "Welcome to Breeze".
+- [ ] **2.3.1** "Welcome back, NAME" with a rotating line under it. Before setup is finished it reads "Ready when you are" over "Open a folder, or just ask." With no name it reads "Welcome to Breeze".
 - [ ] **2.3.2** The greeting types itself in once per launch, after the window is fully visible.
 - [ ] **2.3.3** Signed out, the line invites you to sign in or just open a project.
+
+## 2.6 Home: prompt box
+- [ ] **2.6.1** "What should we build?": sending opens the folder named under the box and starts a new chat there. A message half written in the Agents panel is kept.
+- [ ] **2.6.2** The folder button lists recent folders and **Choose folder…**. With no folder yet, sending asks for one first.
+- [ ] **2.6.3** **Ask first** / **Full access**: the same switch as Full access in Settings.
+- [ ] **2.6.4** "+", "@", "/", files (picked, dropped or pasted), model and effort, and voice typing work as in the Agents panel. Improve prompt is only there.
+- [ ] **2.6.5** The unsent text is kept, also after a restart.
 
 ## 2.4 Home: GitHub contributions
 - [ ] **2.4.1** Shown only when the active account is a GitHub one. Hidden if GitHub doesn't answer.
@@ -481,15 +490,15 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 # 7. Home: Recent, dashboard and agent detection (details)
 
 ## 7.1 Recent folders
-- [ ] **7.1.1** Home lists 10 recent folders, then a **More** button shows the rest.
-- [ ] **7.1.2** Hovering a row shows its path and how long ago it was opened.
+- [ ] **7.1.1** Home lists 4 recent folders, then a **More** button shows the rest.
+- [ ] **7.1.2** A row shows when it was last open (Today, Yesterday, 3d ago); hovering shows its path. Two folders of the same name also say which folder they are in.
 - [ ] **7.1.3** The × on a row removes it from the list only; the folder on disk is untouched.
 - [ ] **7.1.4** A folder that no longer exists shows "Folder not found"; clicking it drops it from the list.
 - [ ] **7.1.5** Up and Down arrows move between rows.
 - [ ] **7.1.6** Empty list text: "Folders you open show up here."
 - [ ] **7.1.7** Opening a folder brings back the page it was last on (editor or Agent Board).
-- [ ] **7.1.8** **New File** on Home asks for a name (placeholder "untitled.txt") and opens an untitled tab that asks where to save later.
-- [ ] **7.1.9** **Open File** uses the file's own folder as the project, unless it is inside the folder already open.
+- [ ] **7.1.8** **New file** on Home asks for a name (placeholder "untitled.txt") and opens an untitled tab that asks where to save later.
+- [ ] **7.1.9** **Open file** uses the file's own folder as the project, unless it is inside the folder already open.
 - [ ] **7.1.10** **Clone** takes a URL in the bar; success toasts "Cloned X", errors stay in the bar, and clicking away with an empty field closes it.
 - [ ] **7.1.11** The contribution graph's header link opens your GitHub profile in the browser.
 

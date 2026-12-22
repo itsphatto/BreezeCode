@@ -65,13 +65,81 @@ async function boot(): Promise<void> {
   // One frame so the last renders are painted before start-up counts as done.
   await new Promise(r => { requestAnimationFrame(() => r(undefined)); setTimeout(r, 100); }); // a hidden window has no frames
 }
+const launch = $('#launch'), welcome = $('.ob-step[data-step="0"]');
+launch.hidden = false; // the desktop app takes it off the page below, before it is ever drawn
+// The app comes out of hiding and the welcome rises in. It has no button: once it has landed (about a second) it stays
+// for a second and a half, then goes on to the name.
+const WELCOME_LANDS = 1100, WELCOME_STAYS = 1500; // ms
+let welcomeTimers: number[] = [];
+const reveal = () => {
+  document.documentElement.removeAttribute('data-launching');
+  welcome.classList.remove('ob-await');
+  welcomeTimers.forEach(clearTimeout); // a replay starts the wait again
+  if (welcome.getClientRects().length) {
+    welcome.classList.add('ob-intro');
+    welcomeTimers = [
+      window.setTimeout(prewarmSteps, WELCOME_LANDS),
+      window.setTimeout(() => { if (step === STEP.welcome && !appState.onboarded) goStep(STEP.name); }, WELCOME_LANDS + WELCOME_STAYS),
+    ];
+  }
+  if (step === STEP.name && !appState.onboarded) nameInput.focus({ preventScroll: true }); // goStep couldn't, the app was hidden
+};
+// The welcome's logo parks exactly where the launch left the swirl (middle of the window, launch.css's size);
+// play() then morphs it into its place on the page. null when Home is up, or for reduced motion: there's nothing to morph.
+const parkLogo = (): Animation | null => {
+  if (!welcome.getClientRects().length || matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+  const logo = $('.ob-logo', welcome), r = logo.getBoundingClientRect();
+  const morph = logo.animate([
+    {
+      opacity: 1,
+      transform: `translate(${innerWidth / 2 - r.left - r.width / 2}px, ${innerHeight / 2 - r.top - r.height / 2}px) scale(${150 / r.width})`,
+    },
+    { opacity: 1, transform: 'none' },
+  ], { duration: 900, easing: 'cubic-bezier(.45, 0, .1, 1)' }); // no spring: overshooting its place read as a rough landing
+  morph.pause();
+  welcome.classList.add('ob-morph');
+  return morph;
+};
+const driftOf = (sky: string) => $(sky).getAnimations({ subtree: true }).filter(a => (a as CSSAnimation).animationName === 'launch-drift');
+// The launch playing in the page lifts as soon as the swirl is at rest; animations only advance while the page
+// draws frames, so a clock-time cap makes sure it never stays up for good.
+async function liftLaunch(intro: HTMLElement): Promise<void> {
+  const logoIn = $('.launch-logo', intro).getAnimations()[0]?.finished.catch(() => undefined) ?? wait(1200); // reduced motion: no pop, just shown
+  await Promise.race([logoIn, wait(6000)]);
+  const morph = parkLogo();
+  // The welcome's sky draws behind the launch first: drawn as the logo sets off, it froze the first tenths of its move.
+  document.documentElement.removeAttribute('data-launching');
+  await settleFrames(500);
+  reveal();
+  // The welcome's sky matches the launch's, its drifting light too, so the parked logo takes over from it without a seam.
+  const now = driftOf('.launch-sky')[0]?.currentTime;
+  if (now != null) driftOf('.ob-sky').forEach(a => { a.currentTime = now; });
+  if (morph) { morph.play(); intro.remove(); return; }
+  intro.classList.add('done');
+  intro.addEventListener('animationend', e => { if (e.target === intro) intro.remove(); });
+  setTimeout(() => intro.remove(), 1500); // the lift-off never got a frame to play in
+}
+// Settings' "onboarding" code: the launch again, over the page, then setup from the welcome.
+async function replayLaunch(): Promise<void> {
+  if ($('#launch', document)) return;
+  const intro = launch.cloneNode(true) as HTMLElement;
+  intro.classList.remove('done');
+  welcomeTimers.forEach(clearTimeout);
+  document.body.prepend(intro);
+  await wait(800); // the sky has popped open over the page and the swirl all but rests (launch.css)
+  document.documentElement.setAttribute('data-launching', '');
+  welcome.classList.remove('ob-intro', 'ob-morph');
+  welcome.classList.add('ob-await');
+  backToOnboarding(STEP.welcome);
+  stopObMotion(); // the swirl is what moves to the welcome, not the pieces of the step it came from
+  await liftLaunch(intro);
+}
 // The program's very first start plays the launch (launch.css), and the welcome rises in on the same sky as it lifts.
 // Every later one opens straight onto Home, or the setup step it was left on. Sounds stay
 // off until your first click or key press (sound.ts lifts data-starting), so nothing chirps on its own at launch.
 {
   if (appState.onboarded) goStep(STEP.home);
   if (reloadedIde) swapScreen('#ide'); // before start-up, so Home never flashes by
-  const welcome = $('.ob-step[data-step="0"]');
   const starting = boot();
   background(starting);
   // "Open with Breeze Code" while Breeze is already running. Start-up opens its own launch path, so this waits for it.
@@ -83,31 +151,6 @@ async function boot(): Promise<void> {
     if (rootInfo?.root !== info.root) await loadWorkspace(info);
     showLaunched(info);
   })()));
-  const launch = $('#launch');
-  const wait = (ms: number) => new Promise(done => setTimeout(done, ms));
-  // The app comes out of hiding and the welcome rises in.
-  const reveal = () => {
-    document.documentElement.removeAttribute('data-launching');
-    welcome.classList.remove('ob-await');
-    if (welcome.getClientRects().length) welcome.classList.add('ob-intro');
-    if (step === STEP.name && !appState.onboarded) nameInput.focus({ preventScroll: true }); // goStep couldn't, the app was hidden
-  };
-  // The welcome's logo parks exactly where the launch left the swirl (middle of the window, launch.css's size);
-  // play() then morphs it into its place on the page. null when Home is up, or for reduced motion: there's nothing to morph.
-  const parkLogo = (): Animation | null => {
-    if (!welcome.getClientRects().length || matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
-    const logo = $('.ob-logo', welcome), r = logo.getBoundingClientRect();
-    const morph = logo.animate([
-      {
-        opacity: 1,
-        transform: `translate(${innerWidth / 2 - r.left - r.width / 2}px, ${innerHeight / 2 - r.top - r.height / 2}px) scale(${150 / r.width})`,
-      },
-      { opacity: 1, transform: 'none' },
-    ], { duration: 700, easing: OB_MOVE });
-    morph.pause();
-    welcome.classList.add('ob-morph');
-    return morph;
-  };
   // Once the app is up: refresh the tool and agent status in the background (the cached result shows meanwhile).
   const launched = () => {
     launching = false;
@@ -118,7 +161,7 @@ async function boot(): Promise<void> {
   };
   if (window.breeze) {
     // Desktop, first start: the intro plays over the desktop in the splash window (main.ts) while this window loads
-    // hidden. Once start-up has finished and the intro has played through (about 3.2s in), this window comes up still
+    // hidden. Once start-up has finished and the intro has played through (1.2s in), this window comes up still
     // see-through, draws the welcome until its frames come steadily, and only then fades in over the splash, so a slow
     // machine doesn't stutter through the fade.
     launch.remove();
@@ -141,10 +184,10 @@ async function boot(): Promise<void> {
       document.documentElement.removeAttribute('data-launching');
       await api.win.launchShow().catch(() => undefined);
       await Promise.all([document.fonts.ready, settleFrames(2500)]);
-      // The welcome sky's drifting light picks up where the splash's is, so the fade between them doesn't jump.
-      const now = ran + performance.now() - since;
-      $('.ob-sky').getAnimations({ subtree: true })
-        .forEach(a => { if ((a as CSSAnimation).animationName === 'launch-drift') a.currentTime = now; });
+      // The welcome sky's drifting light picks up where the splash's is, so the fade between them doesn't jump: at its
+      // start, where the splash's picture was taken, or on a holiday as far as the drawn one has got (launch.css).
+      const now = document.documentElement.dataset.holiday ? ran + performance.now() - since : 0;
+      driftOf('.ob-sky').forEach(a => { a.currentTime = now; });
       // The welcome fades in showing only the parked logo, lined up with the splash's; it morphs once the fade is done.
       const morph = parkLogo();
       // Home's greeting is held until the window is in full view, then types in (once: a later visit just shows it).
@@ -160,19 +203,7 @@ async function boot(): Promise<void> {
       greet();
     })().finally(launched);
   } else {
-    // Browser: the whole intro plays in the page. It lifts 1.15s after the swirl has fully appeared; animations only
-    // advance while the page draws frames, so a clock-time cap makes sure it never stays up for good.
-    const logoIn = $('.launch-logo', launch).getAnimations()[0]?.finished.catch(() => undefined) ?? Promise.resolve();
-    void Promise.race([logoIn.then(() => wait(1150)), wait(6000)]).then(() => {
-      const morph = parkLogo();
-      reveal();
-      holdGreeting()();
-      launched();
-      // The welcome's sky matches the launch's, so the parked logo takes over from it without a seam.
-      if (morph) { morph.play(); launch.remove(); return; }
-      launch.classList.add('done');
-      launch.addEventListener('animationend', e => { if (e.target === launch) launch.remove(); });
-      setTimeout(() => launch.remove(), 1500); // the lift-off never got a frame to play in
-    });
+    // Browser: the whole intro plays in the page.
+    void liftLaunch(launch).then(() => { holdGreeting()(); launched(); });
   }
 }

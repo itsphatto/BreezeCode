@@ -1756,8 +1756,8 @@ function bindSettings(m: HTMLElement, slide = false): void {
   const tryCode = () => {
     const v = codeIn.value.trim().toLowerCase();
     if (!v) return;
-    // For checking and fixing the setup screens: back to the welcome, as on a first launch.
-    if (v === ONBOARDING_CODE) { closeModal(); backToOnboarding(STEP.welcome); return; }
+    // For checking and fixing the setup screens: the launch and the welcome, as on a first start.
+    if (v === ONBOARDING_CODE) { closeModal(); void replayLaunch(); return; }
     if (v !== DEV_CODE) { toast('That code didn’t work'); codeIn.select(); return; }
     appState.devMode = true; saveApp(); applyDevMode();
     toast('Developer unlocked');

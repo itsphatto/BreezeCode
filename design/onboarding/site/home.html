@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Breeze Code home</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="bundle.css">
+<link rel="stylesheet" href="home.css">
+</head>
+<body class="ui">
+<div class="app no-side" style="height:100%;grid-template-rows:44px minmax(0,1fr)"><div class="titlebar"><span class="mark breeze"></span><button class="btn quiet sm">Menu <span class="ico" data-i="chevronDown"></span></button><button class="ib sm" aria-label="Back" ><span class="ico" data-i="arrowLeft"></span></button><button class="ib sm" aria-label="Forward" disabled><span class="ico" data-i="arrowRight"></span></button><div class="find"><label class="input"><span class="ico" data-i="search"></span><input placeholder="Search my-website" aria-label="Search files and commands"><span class="t-small">Ctrl+P</span></label></div><button class="btn quiet sm"><span class="ico" data-i="share"></span>Share</button><button class="ib sm" aria-label="Panel beside the chat" aria-pressed="true" data-toggle><span class="ico" data-i="panelRight"></span></button><span class="person">MK</span><span class="winbtns"><button class="ib sm" aria-label="Minimize" ><span class="ico" data-i="winMinimize"></span></button><button class="ib sm" aria-label="Maximize" ><span class="ico" data-i="winMaximize"></span></button><button class="ib sm" aria-label="Close" ><span class="ico" data-i="winClose"></span></button></span></div><nav class="rail" aria-label="Main" data-one><button class="ib" aria-label="Chats" ><span class="mark claude"></span></button><button class="ib" aria-label="Files" ><span class="ico" data-i="files"></span></button><button class="ib" aria-label="Changes" ><span class="ico" data-i="gitBranch"></span><b>3</b></button><button class="ib" aria-label="Board" ><span class="ico" data-i="layoutGrid"></span></button><span class="grow"></span><button class="ib " aria-label="Settings" ><span class="ico" data-i="gear"></span></button></nav><main style="overflow:auto;padding:36px 24px"><div style="max-width:720px;margin:0 auto;display:grid;gap:24px"><div><h1 class="t-hero"><span id="homeTitle">Ready when you are</span></h1><p class="muted" style="margin-top:6px">Open a folder, or just ask.</p></div><div class="prompt"><textarea rows="1" aria-label="Message" placeholder="What should we build?"></textarea><div class="tools"><button class="ib sm" aria-label="Add" ><span class="ico" data-i="plus"></span></button><button class="btn quiet sm"><span class="ico" data-i="shield"></span>Ask first</button><span class="grow"></span><button class="btn quiet sm">Opus 5.5<span class="ico" data-i="chevronDown"></span></button><button class="ib sm" aria-label="Voice typing" ><span class="ico" data-i="mic"></span></button><button class="ib sm blue" aria-label="Send" disabled><span class="ico" data-i="arrowUp"></span></button></div></div><div class="cols"><div><div class="t-panel" style="padding:0 8px 6px">Start</div><div class="list" ><button class="row  "   ><span class="ico" data-i="folderOpen"></span><span class="grow clip">Open folder</span><span class="end">Ctrl+O</span></button><button class="row  "   ><span class="ico" data-i="filePlus"></span><span class="grow clip">New file</span><span class="end">Ctrl+N</span></button><button class="row  "   ><span class="ico" data-i="gitBranch"></span><span class="grow clip">Clone a repository</span></button><button class="row  "   ><span class="ico" data-i="users"></span><span class="grow clip">Join a session</span></button></div></div><div><div class="t-panel" style="padding:0 8px 6px">Recent</div><div class="list" ><button class="row  "   ><span class="ico" data-i="folder"></span><span class="grow clip">my-website</span><span class="end">Today</span></button><button class="row  "   ><span class="ico" data-i="folder"></span><span class="grow clip">recipe-app</span><span class="end">Yesterday</span></button><button class="row  faint"   ><span class="ico" data-i="folder"></span><span class="grow clip">old-notes</span><span class="end">Folder not found</span></button><button class="row  "   ><span class="ico" data-i="chevronDown"></span><span class="grow clip">More</span></button></div></div></div></div></main></div>
+<script src="bundle.js"></script>
+<script>
+Breeze.mount();
+const greet = () => { // the name comes after the # (renderHome, onboarding.js)
+  const name = decodeURIComponent(location.hash.slice(1));
+  if (!name) return;
+  document.getElementById('homeTitle').textContent = 'Ready when you are, ' + name.split(' ')[0];
+  document.querySelector('.person').textContent = [...name][0].toUpperCase();
+};
+greet();
+addEventListener('hashchange', greet);
+</script>
+</body>
+</html>

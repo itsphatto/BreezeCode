@@ -12,6 +12,7 @@ test('the springs match in breeze.css, launch.css and core.ts', () => {
   const spring = token(css, 'spring'), bounce = token(css, 'spring-bounce');
   assert.ok(spring && bounce);
   assert.equal(token(launch, 'spring'), spring);
+  assert.equal(token(launch, 'spring-bounce'), bounce);
   assert.ok(core.includes(`const SPRING = '${spring}';`));
   assert.ok(core.includes(`const SPRING_BOUNCE = '${bounce}';`));
 });
@@ -25,6 +26,11 @@ test('each spring starts at 0, settles at 1 and overshoots on the way', () => {
   }
 });
 
-test('launch.css only uses the spring it defines', () => {
-  assert.ok(!launch.includes('var(--spring-bounce)'));
+test("the sky's spring is the swirl's without the dip under 1", () => {
+  const up = token(css, 'spring-bounce').slice(7, -1).split(', ').slice(0, 23).join(', ');
+  assert.equal(token(launch, 'spring-fill'), `linear(${up} 55%, 1 57%, 1)`); // stop 22 of 40 is 55%
+});
+
+test('launch.css only uses the springs it defines', () => {
+  for (const [, name] of launch.matchAll(/var\(--(spring[\w-]*)\)/g)) assert.ok(token(launch, name), name);
 });

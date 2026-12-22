@@ -8,7 +8,7 @@
 interface Composer {
   box: HTMLElement;                          // the .composer-box
   meta: HTMLElement;                         // the .cmp-meta line under it
-  surface?: Surface;                         // its chat surface; Home has none (it sends through the Agents panel)
+  surface?: Surface;                         // its chat surface; Home has none (it sends through the Agents panel, homeask.ts)
   agent?: () => string | null | undefined;   // the agent it sends to, whose plan usage the meter shows; the chosen agent by default
   folder?: () => string | null;              // the folder it sends to; the open project by default
   attach: (files: File[]) => void;

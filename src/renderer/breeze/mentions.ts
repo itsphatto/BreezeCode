@@ -1,6 +1,6 @@
 /* ----- "@" mentions in the agents panel's prompt: a menu of installed agents, and a warning for one that is not installed ----- */
 const MENTION_AT_CARET = /(^|\s)@([\w-]*)$/;
-let mentionList: { items: MenuItem[]; ids: string; s: Surface } | null = null;
+let mentionList: { items: MenuItem[]; ids: string; s: SlashTarget } | null = null;
 
 const mentionOpen = (): boolean => !!mentionList && openMenuIdx !== -1 && menuItems === mentionList.items;
 function closeMention(): void {
@@ -9,7 +9,7 @@ function closeMention(): void {
   if (open) closeMenu();
 }
 // Replaces the "@word" before the caret with "@<Short> ".
-function pickMention(s: Surface, a: DetectedAgent): void {
+function pickMention(s: SlashTarget, a: DetectedAgent): void {
   const ta = s.prompt;
   const caret = ta.selectionStart ?? ta.value.length;
   const m = MENTION_AT_CARET.exec(ta.value.slice(0, caret));
@@ -19,7 +19,7 @@ function pickMention(s: Surface, a: DetectedAgent): void {
   ta.dispatchEvent(new Event('input', { bubbles: true }));
 }
 // `taggable`: the agents this prompt can tag (the Agents tab: every installed one; a board box leaves out DeepSeek CLI).
-function updateMentionMenu(s: Surface, taggable: () => DetectedAgent[]): void {
+function updateMentionMenu(s: SlashTarget, taggable: () => DetectedAgent[]): void {
   const ta = s.prompt;
   const m = MENTION_AT_CARET.exec(ta.value.slice(0, ta.selectionStart ?? 0));
   if (m && document.activeElement !== ta) { if (mentionList?.s === s) closeMention(); return; } // a draft restored on start-up
@@ -42,7 +42,7 @@ function updateMentionMenu(s: Surface, taggable: () => DetectedAgent[]): void {
 }
 // The "@" menu on a prompt. Registered before its send handler, so Enter picks instead of sending: while the menu
 // is open, Up, Down, Enter, Tab and Escape belong to it.
-function wireMentions(s: Surface, taggable: () => DetectedAgent[]): void {
+function wireMentions(s: SlashTarget, taggable: () => DetectedAgent[]): void {
   const update = () => updateMentionMenu(s, taggable);
   s.prompt.addEventListener('keydown', e => {
     if (!mentionOpen() || mentionList?.s !== s || e.isComposing) return;
@@ -63,7 +63,7 @@ wireMentions(SURFACES.ide, () => (appState.detect?.agents ?? []).filter(a => a.f
 // A user skill is "/name"; a plugin's is "/plugin:skill", as Claude Code names them. Loaded on the first "/" and
 // again whenever the Skills view refreshes (setSlashSkills).
 interface SlashSkill { cmd: string; desc: string; }
-// What a slash menu can type into: a chat surface's prompt or Home's.
+// What a "/" or "@" menu can type into: a chat surface's prompt or Home's.
 interface SlashTarget { prompt: HTMLTextAreaElement; }
 // Claude Code's own commands, as its `system/init` lists them for a headless run (stream-json): they run through
 // Breeze like any prompt. Shown only where the agent is Claude.

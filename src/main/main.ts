@@ -78,12 +78,7 @@ import type { PowerState } from './power';
 // versions, so it is read defensively and never trusted to have a field.
 type Loose = any;
 
-let autoUpdater: AppUpdater | null = null;
-try {
-  ({ autoUpdater } = require('electron-updater') as typeof import('electron-updater'));
-} catch {
-  // Available when installed; only needed for packaged application updates.
-}
+let autoUpdater: AppUpdater | null = null; // loaded by configureAutoUpdater: at the top it held every start up by 0.15s
 
 
 // Dependencies and build output: not watched, listed or searched. `target` is Rust's and Maven's, `obj` .NET's.
@@ -403,14 +398,30 @@ function handle(channel: string, fn: IpcHandler): void {
   });
 }
 
-// The launch intro (launch.html) plays on the program's very first start only, in its own see-through, click-through window, so the light bubbles over the
-// desktop itself, darkened but sharp. Only a transparent window shows the desktop unblurred, and a transparent window
+// The launch intro (launch.html) plays on the program's very first start only, in its own see-through, click-through window, so the sky pops out
+// over the desktop itself. Only a transparent window shows the desktop unblurred, and a transparent window
 // can't be resized, so the app window is a normal one: it loads hidden behind the splash and takes over at
 // LAUNCH_HANDOFF (win:launchWait, then win:launchShow), fading in straight onto the welcome.
 const SPLASH_PAGE = path.join(ROOT, 'src', 'renderer', 'launch.html');
-const LAUNCH_HANDOFF = 3200; // ms: 0.8s bubbling, 1.2s pushed down and opening, the swirl in by 2.05s, then held
+const LAUNCH_HANDOFF = 900; // ms: popped open and still to the eye (launch.css); the app window gets ready behind it
 // No saved state yet: Breeze has never run here. Read before start-up saves any.
 let firstStart = !fs.existsSync(statePath());
+// Drawing the sky for the first time stalls the splash for about half a second, which would swallow the pop. So it draws
+// too faint to see (launch.css) until that stall is over and two frames have come after it. With no stall (a fast
+// machine) ten good frames in a row do, and 1.5s is the most it waits.
+const SPLASH_GO = `new Promise(done => {
+  const t0 = performance.now();
+  let last = t0, good = 0, stalled = false;
+  requestAnimationFrame(function frame() {
+    const now = performance.now();
+    good = now - last < 40 ? good + 1 : 0;
+    stalled ||= now - last > 120;
+    last = now;
+    if (good < (stalled ? 2 : 10) && now - t0 < 1500) { requestAnimationFrame(frame); return; }
+    document.documentElement.classList.add('go');
+    done();
+  });
+})`;
 let splash: BrowserWindow | null = null;
 let splashStart = 0;
 let splashShown: Promise<void> = Promise.resolve();
@@ -453,9 +464,12 @@ function createSplash(bounds: Electron.Rectangle) {
     });
   }
   sp.on('closed', () => { splash = null; });
-  // The hand-off counts from when the intro first shows; a splash that never paints doesn't hold the app back.
+  // The hand-off counts from when the pop starts; a splash that never paints doesn't hold the app back.
   splashShown = new Promise<void>(done => {
-    sp.once('ready-to-show', () => { splashStart = Date.now(); splash?.show(); done(); });
+    sp.once('ready-to-show', () => {
+      splash?.show();
+      sp.webContents.executeJavaScript(SPLASH_GO).catch(logError('splash')).finally(() => { splashStart = Date.now(); done(); });
+    });
     setTimeout(done, 3000);
   });
   sp.loadFile(SPLASH_PAGE).catch(logError('splash'));

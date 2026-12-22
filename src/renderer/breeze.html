@@ -14,10 +14,9 @@
 </head>
 
 <body>
-  <!-- Launch: a ball of light is pushed down and opens into the sky, the swirl in the middle, then it lifts off the app (init.ts) -->
-  <div class="launch" id="launch" aria-hidden="true">
+  <!-- Launch: the sky and the swirl pop out of the middle, then it lifts off the app (init.ts, which shows it) -->
+  <div class="launch" id="launch" aria-hidden="true" hidden>
     <div class="launch-sky"></div>
-    <div class="launch-glint"></div>
     <span class="launch-logo"></span>
   </div>
   <!-- Filters for the liquid on/off switch (breeze.css "liquid switch"). Not display:none, or they stop applying. -->
@@ -215,27 +214,26 @@
     <div class="ob-sky" aria-hidden="true"></div>
     <div class="ob-bloom" aria-hidden="true"></div>
     <canvas class="home-fireworks hidden" id="homeFireworks" aria-hidden="true"></canvas>
-    <!-- Welcome -->
+    <!-- Welcome: a title card that goes on to the name step by itself (init.ts reveal) -->
     <section class="ob-step ob-setup ob-await" data-step="0">
       <span class="ob-logo" aria-hidden="true"></span>
       <h1 class="ob-hero" tabindex="-1">Breeze Code</h1>
       <p class="ob-lead">Imagination to Reality.</p>
-      <button class="ob-btn primary lg ob-start" type="button" data-next>Get started</button>
     </section>
 
-    <!-- 1 · Name: straight on the sky; Enter or the arrow goes on -->
+    <!-- 1 · Name: as large as the window lets it be (placeName, onboarding.ts); Enter goes on -->
     <section class="ob-step ob-setup hidden" data-step="1" aria-labelledby="nameHeading">
       <div class="ob-sheet">
-        <span class="ob-logo" aria-hidden="true"></span>
-        <h2 class="ob-title" id="nameHeading">What should we call you?</h2>
+        <h2 class="ob-title" id="nameHeading">So what's your name?</h2>
         <form id="obNameForm" autocomplete="off">
           <div class="ob-field">
-            <input class="ob-input" id="obName" type="text" maxlength="40" placeholder=" " spellcheck="false" enterkeyhint="go">
-            <label for="obName">Name</label>
-            <button class="ob-go" type="submit" aria-label="Continue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></button>
+            <textarea class="ob-input" id="obName" rows="1" maxlength="40" dir="auto" aria-label="Name" spellcheck="false" enterkeyhint="go"></textarea>
+            <div class="ob-ruler" id="obRuler" dir="auto" aria-hidden="true"></div>
+            <span class="ob-caret" id="obCaret" aria-hidden="true"></span>
           </div>
         </form>
       </div>
+      <p class="ob-hint">Press <kbd>Enter</kbd> to continue</p>
     </section>
 
     <!-- 2 · Account -->
@@ -249,7 +247,7 @@
           <div id="obSignin" aria-live="polite">
             <div class="ob-choices" data-si="choices">
               <div class="ob-note hidden" data-si="error" role="alert"><svg data-i="obAlert"></svg><div data-si="errorText"></div></div>
-              <button class="ob-btn lg" type="button" data-signin="GitHub"><svg width="18" height="18" aria-hidden="true"><use href="#i-gh" /></svg>Continue with GitHub</button>
+              <button class="ob-btn lg" type="button" data-signin="GitHub"><svg width="18" height="18" viewBox="1.67 1.5 20 20" aria-hidden="true"><use width="24" height="24" href="#i-gh" /></svg>Continue with GitHub</button>
               <button class="ob-btn lg" type="button" data-signin="Google"><img src="../../assets/icons/google.png" width="18" height="18" alt="">Continue with Google</button>
             </div>
             <div class="ob-wait hidden" data-si="wait">
@@ -273,28 +271,37 @@
             </svg></span>
           <span>I have read the <a class="ob-link" href="https://breezecode.site/terms.html">Terms of Service</a> and <a class="ob-link" href="https://breezecode.site/privacy.html">Privacy Policy</a></span>
         </label>
-        <button class="ob-btn primary lg ob-start ob-guest" id="obAccountNext" type="button" disabled><span id="obAccountNextLabel">Continue as guest</span></button>
+        <button class="ob-btn primary lg ob-start ob-guest ob-link" id="obAccountNext" type="button" disabled><span id="obAccountNextLabel">Continue as guest</span></button>
       </div>
     </section>
 
-    <!-- 3 · Agents and build tools, each with a one-click install, and the default agent (setup.ts drawObTools) -->
-    <section class="ob-step ob-setup tools hidden" data-step="3" aria-labelledby="toolsHeading">
+    <!-- 3 · The main agent, one of a row of logos (setup.ts drawObTools) -->
+    <section class="ob-step ob-setup tools hidden" data-step="3" aria-labelledby="agentHeading">
       <div class="ob-sheet">
+        <span class="ob-logo" aria-hidden="true"></span>
         <div class="ob-words">
-          <h2 class="ob-title" id="toolsHeading" tabindex="-1">Set up your tools</h2>
-          <p class="ob-muted">Install what you need now, or later in Settings.</p>
+          <h2 class="ob-title ob-big" id="agentHeading" tabindex="-1">Who's coding with you?</h2>
         </div>
-        <div class="ob-apart">
-          <div class="ob-seg" id="obKind" role="group" aria-label="What to set up"><span class="ob-thumb"></span><button type="button" data-kind="agents" aria-pressed="true">Agents</button><button type="button" data-kind="tools" aria-pressed="false">Build tools</button></div>
-          <button class="ob-ib" id="rescan" type="button" aria-label="Scan again"><svg data-i="obRefresh"></svg></button>
-        </div>
-        <div class="ob-tool-list" id="obToolList" aria-live="polite"></div>
-        <button class="ob-btn primary lg ob-start" type="button" data-next>Continue</button>
+        <div class="ob-tool-list" id="obAgentList" role="group" aria-labelledby="agentHeading"></div>
+        <button class="ob-btn lg ob-start" id="obAgentNext" type="button"><span>Continue</span></button>
       </div>
     </section>
 
-    <!-- 4 · Home: where every launch lands, and the last step of first-run setup -->
-    <section class="ob-step home-step hidden" data-step="4" aria-labelledby="homeTitle">
+    <!-- 4 · Build tools: the ones already here, and the ones to install (setup.ts drawObTools) -->
+    <section class="ob-step ob-setup tools hidden" data-step="4" aria-labelledby="toolsHeading">
+      <div class="ob-sheet">
+        <span class="ob-logo" aria-hidden="true"></span>
+        <div class="ob-words">
+          <h2 class="ob-title ob-big" id="toolsHeading" tabindex="-1">Got everything you need?</h2>
+        </div>
+        <div class="ob-tool-list" id="obToolList"></div>
+        <button class="ob-btn lg ob-start" id="obToolsNext" type="button"><span>Continue</span></button>
+        <button class="ob-btn ob-link ob-skip" id="obToolsSkip" type="button" data-next><span>Continue without it</span></button>
+      </div>
+    </section>
+
+    <!-- 5 · Home: where every launch lands, and the last step of first-run setup -->
+    <section class="ob-step home-step hidden" data-step="5" aria-labelledby="homeTitle">
       <!-- Laid out like the IDE (title bar, a rail of views, one panel), without its menus, layout buttons or status bar. -->
       <header class="titlebar home-bar">
         <span class="logo"><img src="../../assets/brand/BreezeCode.png" alt="Breeze Code"></span>
@@ -331,17 +338,33 @@
                 <p class="clone-hint" id="homeCloneHint" aria-live="polite">Press Enter to pick a folder and clone, or Esc to cancel.</p>
               </form>
               <header class="home-head">
-                <h2 id="homeTitle" tabindex="-1"><span id="homeGreet">Welcome Back</span> <span id="homeName"></span></h2>
+                <h2 id="homeTitle" tabindex="-1"><span id="homeGreet">Welcome back</span> <span id="homeName"></span></h2>
                 <p class="lead" id="homeLead">Pick up where you left off, or start something new.</p>
               </header>
+              <!-- Ask an agent from Home: opens the folder named under the box and starts a new chat there (homeask.ts). -->
+              <form class="home-ask" id="homeAsk" autocomplete="off">
+                <div class="composer-box cmp" id="homeAskBox">
+                  <div class="composer-attachments hidden" id="homeAskFiles"></div>
+                  <textarea id="homeAskInput" rows="1" spellcheck="true" aria-label="Message to the agent" placeholder="What should we build?"></textarea>
+                  <div class="row cmp-row">
+                    <button class="icon-btn cmp-plus" type="button" title="Add files, mentions and more" aria-label="Add files, mentions and more" aria-haspopup="menu"><svg data-i="plus" data-size="16"></svg><span class="spinner sm" aria-hidden="true"></span></button><input class="cmp-attach-pick" type="file" multiple hidden>
+                    <button class="cmp-perm" type="button" id="homeAccess" title="How much agents may do without asking" aria-haspopup="menu"><svg data-i="shield" data-size="15"></svg><span>Ask first</span></button>
+                    <span class="flex-1"></span>
+                    <span class="prompt-models" id="homeAskModels"></span>
+                    <button class="icon-btn cmp-mic" type="button" title="Voice typing" aria-label="Voice typing" aria-pressed="false"><svg data-i="mic" data-size="15"></svg><span class="spinner sm" aria-hidden="true"></span></button>
+                    <button type="submit" class="cmp-send" title="Send (Enter)" aria-label="Send"><svg data-i="arrowUp" data-size="15"></svg></button>
+                  </div>
+                </div>
+                <div class="cmp-meta"><button type="button" class="cmp-folder cmp-folder-btn" id="homeAskDir" aria-haspopup="menu"><svg data-i="folder" data-size="13"></svg><span id="homeAskDirName">Choose a folder</span><svg data-i="chevronDown" data-size="11"></svg></button><span class="cmp-branch hidden"><svg data-i="gitBranch" data-size="13"></svg><span class="cmp-branch-name"></span></span><span class="flex-1"></span><span class="cmp-ctx hidden" role="meter" aria-label="Usage limit used" aria-valuemin="0" aria-valuemax="100"><span class="cmp-ctx-lbl"></span><span class="cmp-ctx-bar"><i></i></span><span class="cmp-ctx-pct"></span></span></div>
+              </form>
               <div class="home-cols">
                 <section class="home-start" aria-labelledby="homeStartTitle">
                   <h3 id="homeStartTitle">Start</h3>
-                  <button class="home-link" id="createFile" aria-keyshortcuts="Control+N" title="Ctrl+N"><svg data-i="filePlus" data-size="16"></svg><span class="get-label">New File</span></button>
-                  <button class="home-link" id="pickFile" aria-keyshortcuts="Control+K" title="Ctrl+K"><svg data-i="file" data-size="16"></svg><span class="get-label">Open File</span></button>
-                  <button class="home-link" id="pickFolder" aria-keyshortcuts="Control+O" title="Ctrl+O"><svg data-i="folder" data-size="16"></svg><span class="get-label">Open Folder</span></button>
-                  <button class="home-link" id="createFolder" aria-keyshortcuts="Control+Shift+N" title="Ctrl+Shift+N"><svg data-i="folderPlus" data-size="16"></svg><span class="get-label">Create Folder</span></button>
-                  <button class="home-link" id="cloneRepo" aria-controls="homeClone"><svg data-i="gitBranch" data-size="16"></svg><span class="get-label">Clone Repository</span></button>
+                  <button class="home-row" id="pickFolder" aria-keyshortcuts="Control+O"><svg data-i="folder" data-size="16"></svg><span class="nm">Open folder</span><span class="end">Ctrl+O</span></button>
+                  <button class="home-row" id="createFile" aria-keyshortcuts="Control+N"><svg data-i="filePlus" data-size="16"></svg><span class="nm">New file</span><span class="end">Ctrl+N</span></button>
+                  <button class="home-row" id="cloneRepo" aria-controls="homeClone"><svg data-i="gitBranch" data-size="16"></svg><span class="nm">Clone a repository</span></button>
+                  <button class="home-row" id="homeJoin"><svg data-i="users" data-size="16"></svg><span class="nm">Join a session</span></button>
+                  <button class="home-row" id="homeMore" aria-haspopup="menu"><svg data-i="more" data-size="16"></svg><span class="nm">More</span></button>
                 </section>
                 <section class="home-recent" aria-labelledby="homeRecentTitle">
                   <h3 id="homeRecentTitle">Recent</h3>
@@ -350,8 +373,9 @@
               </div>
               <!-- Signed in with GitHub: that account's last year of contributions (renderHomeContrib, onboarding.ts). -->
               <section class="home-contrib hidden" id="homeContrib" aria-labelledby="homeContribTitle">
-                <h3 id="homeContribTitle"></h3>
-                <div class="contrib-body">
+                <header><h3 id="homeContribTitle"></h3>
+                  <!-- One button per year the account has contributions in, as on a GitHub profile (drawContribYears). -->
+                  <div class="contrib-years" id="homeContribYears" role="group" aria-label="Contribution year"></div></header>
                   <div class="contrib-box">
                     <div class="contrib-scroll"><div class="contrib-graph" id="homeContribGraph" role="img"></div></div>
                     <div class="contrib-foot">
@@ -359,11 +383,9 @@
                       <span class="contrib-legend" aria-hidden="true">Less<i data-l="0"></i><i data-l="1"></i><i data-l="2"></i><i data-l="3"></i><i data-l="4"></i>More</span>
                     </div>
                   </div>
-                  <!-- One button per year the account has contributions in, as on a GitHub profile (drawContribYears). -->
-                  <div class="contrib-years" id="homeContribYears" role="group" aria-label="Contribution year"></div>
-                </div>
               </section>
             </div>
+            <small class="home-copyright">© 2026 Breeze Code</small>
             </div>
           </div>
           <!-- Agent: one agent's token use (picked in the tabs or the table), and the other agents below (agentdash, setup.ts). -->
@@ -394,7 +416,6 @@
             </div>
           </div>
         </main>
-        <small class="home-copyright">© 2026 Breeze Code</small>
       </div>
     </section>
 
@@ -914,6 +935,7 @@
   <script src="breeze/subchat.js" defer></script>
   <script src="breeze/teams.js" defer></script>
   <script src="breeze/composerui.js" defer></script>
+  <script src="breeze/homeask.js" defer></script>
   <script src="breeze/boardrelay.js" defer></script>
   <script src="breeze/boardlayout.js" defer></script>
   <script src="breeze/board.js" defer></script>
