@@ -669,7 +669,7 @@ function showContribYear(year: number | null): void {
   background(api.gh.contributions(year).then(r => {
     if (seq !== contribSeq) return;
     if (r.ok) { const data = r.data; morphContribYear(() => drawContrib(data)); }
-    else toast(r.message ?? 'Could not load that year from GitHub');
+    else toastError(r.message ?? 'Could not load that year from GitHub');
   }));
 }
 // The squares cross-fade into the new year's (a view transition, .contrib-morph in breeze.css) while the blue pill

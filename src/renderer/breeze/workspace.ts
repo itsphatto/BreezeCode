@@ -90,7 +90,7 @@ async function toggleLiveShare(): Promise<void> {
     await refreshLiveShare();
     toast(`Live Share opened at ${live.url}`);
   } catch (e) {
-    toast(errMsg(e));
+    toastError(errMsg(e));
   }
 }
 

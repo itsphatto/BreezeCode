@@ -175,6 +175,7 @@ const activeTabId: Record<string, string> = { ide: '' };
 // An Agent board box: a surface of its own with one chat.
 function registerSurface(s: Surface): void {
   SURFACES[s.name] = s;
+  watchChatScroll(s.chat);
   surfaceTabs[s.name] ??= [];
   activeTabId[s.name] ??= '';
   attachmentsMap[s.name] ??= [];
@@ -338,7 +339,7 @@ function switchAgentTab(s: Surface, tid: string): void {
 
   updateTabBusyState(s, next);
   paintChatMore(s);
-  scrollChat(s);
+  scrollChat(s, true);
   s.prompt.focus();
   updateScmGenBtn();
 }
@@ -392,9 +393,44 @@ function useSurface(name: SurfaceName): void {
   msgSurface = surface;
 }
 
-function scrollChat(s: Surface): void {
-  if (s.chat.querySelector(':scope > .agent-tab-panel.active.viewing-sub')) return; // a subagent's chat is open: it scrolls itself
+// Chats someone scrolled up in: new messages don't pull them back down. Only moving up counts as leaving the end, since
+// a chat that grew is also away from its end until scrollChat runs. `latest`: the button that goes back there.
+const chatLeft = new WeakMap<HTMLElement, { top: number; left: boolean; latest?: HTMLElement }>();
+function watchChatScroll(chat: HTMLElement): void {
+  const st: { top: number; left: boolean; latest?: HTMLElement } = { top: chat.scrollTop, left: false };
+  chatLeft.set(chat, st);
+  chat.addEventListener('scroll', () => {
+    const top = chat.scrollTop;
+    if (chat.scrollHeight - top - chat.clientHeight < 40) st.left = false;
+    else if (top < st.top - 1) st.left = true;
+    st.top = top;
+    paintLatest(chat);
+  }, { passive: true });
+}
+function paintLatest(chat: HTMLElement): void {
+  const st = chatLeft.get(chat);
+  const show = !!st?.left && !chat.querySelector(':scope > .agent-tab-panel.active.viewing-sub');
+  if (!st || (!show && !st.latest)) return;
+  if (show && !st.latest?.isConnected) {
+    st.latest = document.createElement('button');
+    st.latest.className = 'chat-latest';
+    (st.latest as HTMLButtonElement).type = 'button';
+    st.latest.innerHTML = `${svgIcon('chevronDown', 14)}<span>Jump to latest</span>`;
+    st.latest.onclick = () => { const s = Object.values(SURFACES).find(x => x.chat === chat); if (s) scrollChat(s, true); };
+    chat.append(st.latest);
+  }
+  st.latest?.classList.toggle('on', show);
+  if (st.latest) st.latest.inert = !show;
+}
+// To the newest message. `force`: even if the person had scrolled up (they sent something, or opened the chat).
+function scrollChat(s: Surface, force = false): void {
+  if (s.chat.querySelector(':scope > .agent-tab-panel.active.viewing-sub')) { paintLatest(s.chat); return; } // a subagent's chat is open: it scrolls itself
+  const st = chatLeft.get(s.chat);
+  if (st?.left && !force) return;
+  if (st) st.left = false;
   s.chat.scrollTop = s.chat.scrollHeight;
+  if (st) st.top = s.chat.scrollTop;
+  paintLatest(s.chat);
 }
 
 function addMsg(html: string, tab?: AgentTabState): HTMLElement {
@@ -415,11 +451,13 @@ function addMsg(html: string, tab?: AgentTabState): HTMLElement {
     t.panel.appendChild(el);
   }
   if (t.id === activeTabId[t.surfaceName]) {
-    scrollChat(SURFACES[t.surfaceName]);
+    scrollChat(SURFACES[t.surfaceName], el.matches('.msg.user'));
   }
   saveChat(t);
   return el;
 }
+
+watchChatScroll(SURFACES.ide.chat);
 
 const clockTime = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -535,7 +573,6 @@ const MORPH_MS = 510;
 const MORPH_EASE = 'cubic-bezier(.23, 1, .32, 1)'; // strong ease-out: a word arriving
 const MORPH_MOVE = 'cubic-bezier(.65, 0, .35, 1)'; // ease-in-out: dots moving from one place on screen to another
 const DOT_STYLES = ['jump', 'pulse', 'fade', 'bars', 'orbit', 'glide', 'atom', 'helix', 'flip', 'pop'];
-const stillMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* Text morph, for text that cycles (status words, headings, greetings, placeholders): letters the old and new text
    share (in order, a longest common subsequence) slide from where they stood to where they land; the others blur out
@@ -1004,7 +1041,7 @@ document.addEventListener('click', e => {
     navigator.clipboard.writeText(code).then(() => {
       void setIcon(btn, 'check');
       setTimeout(() => void setIcon(btn, 'copy'), 1400);
-    }, () => toast('Couldn’t copy to the clipboard'));
+    }, () => toastError('Couldn’t copy to the clipboard'));
     return;
   }
   const url = URL.createObjectURL(new Blob([code], { type: 'text/plain' }));

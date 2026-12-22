@@ -103,7 +103,7 @@ async function sendFromHome(): Promise<void> {
     s.prompt.dispatchEvent(new Event('input', { bubbles: true }));
     surface = s;
     await sendPrompt();
-  } catch (e) { toast(errMsg(e)); } finally { homeSending = false; }
+  } catch (e) { toastError(errMsg(e)); } finally { homeSending = false; }
 }
 const homeAskFiles: File[] = [];
 function renderHomeAskFiles(): void {

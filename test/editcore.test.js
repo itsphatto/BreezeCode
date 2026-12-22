@@ -425,3 +425,14 @@ test('indentStyle finds tabs, 2 and 4 spaces, and falls back when nothing is ind
   assert.deepEqual(plain(indentStyle('a\n\tb\n\t\tc\n', 2)), { tabSize: 4, insertSpaces: false });
   assert.deepEqual(plain(indentStyle('a\nb\n', 2)), { tabSize: 2, insertSpaces: true });
 });
+
+test('replaceInText works line by line, keeps line endings, and takes plain text as typed', () => {
+  const [replaceInText, searchRegex] = vm.runInContext('[replaceInText, searchRegex]', ctx);
+  const go = (text, q, rep, { cs = false, re = false } = {}) => { const r = replaceInText(text, searchRegex(q, cs, re), rep, re); return [r.text, r.count]; };
+  assert.deepEqual(go('\ufeffFoo foo\r\nbar\nfoo', 'foo', 'x'), ['\ufeffx x\r\nbar\nx', 3]);
+  assert.deepEqual(go('Foo foo', 'foo', 'x', { cs: true }), ['Foo x', 1]);
+  assert.deepEqual(go('a.b axb', 'a.b', '$& $1 $$'), ['$& $1 $$ axb', 1]);
+  assert.deepEqual(go('ab\r\nab', '(a)(b)$', '$2$1', { re: true }), ['ba\r\nba', 2]);
+  assert.deepEqual(go('a\r\nb', String.raw`\s`, '', { re: true }), ['a\r\nb', 0]);
+  assert.deepEqual(go('none', 'zz', 'x'), ['none', 0]);
+});

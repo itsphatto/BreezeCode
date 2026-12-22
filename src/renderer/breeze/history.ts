@@ -1,8 +1,9 @@
 /* ----- Chat history: "New chat" files the current conversation away; the clock button brings one back ----- */
 // `sessions` is the current shape; an older entry has `session` (+ `agent`) instead, and openChat turns that into `sessions`.
 // `folder`: the project open when the chat began, so the Agent board's side bar can group chats by folder.
+// `old`: one of the older chats (oldchats.ts): its messages are read when it is opened.
 // `log`: a chat from Claude Code's or Codex's own logs (the Agent Board lists them); its messages are read when it is opened.
-interface ChatEntry { id: string; title: string; at: number; html: string; agent: string | null; session: string | null; sessions?: Record<string, string>; folder?: string | null; log?: { agent: string; session: string }; }
+interface ChatEntry { id: string; title: string; at: number; html: string; agent: string | null; session: string | null; sessions?: Record<string, string>; folder?: string | null; log?: { agent: string; session: string }; old?: boolean; }
 const historyKey = (s: ChatStore) => `breeze.history:${chatScope(s)}`;
 const chatIdKey = (s: ChatStore) => `breeze.chatId:${chatScope(s)}`;
 const HISTORY_MAX = 30, HISTORY_BYTES = 1_500_000;
@@ -92,8 +93,11 @@ function archiveChatTab(s: Surface, tab: AgentTabState): void {
   const entry: ChatEntry = { id, title, at: unchanged ? prev?.at ?? base?.at ?? Date.now() : Date.now(), html, agent, session: tab.sessions[tab.agentId] ?? null, sessions: { ...tab.sessions }, folder };
   // Unchanged, it keeps its place in the list too (the history menus show the list as kept); a new message brings it first.
   const kept = unchanged && prev ? old.map(e => (e.id === id ? entry : e)) : [entry, ...old.filter(e => e.id !== id)];
-  const list = trimHistory(kept, id);
-  store.set(historyKey(s), list);
+  const list = trimHistory(kept, id), key = historyKey(s);
+  const stored = store.set(key, list);
+  if (stored) dropOldChats([id]); // an older chat carried on is back in the list
+  // What doesn't fit goes to the older chats; when the storage is full, this chat does.
+  background(keepOldChats(key, stored ? kept.filter(e => !list.includes(e)) : [entry]));
   // All of them (the older ones were filed before this was kept), except a log chat's own session: that log is the chat
   // itself, and has to be listed again if the chat falls off the end.
   rememberSessions(old.concat(entry).flatMap(e => [...(e.session ? [e.session] : []), ...Object.values(e.sessions ?? {})].filter(x => !e.id.endsWith(`:${x}`))));
@@ -124,6 +128,7 @@ function moveFolderStorage(from: string, to: string): void {
   const plan = planFolderMove(items, from, to);
   for (const [k, v] of plan.set) store.set(k, v);
   for (const k of plan.del) store.del(k);
+  moveOldChats(from, to);
   const moves = store.get<[string, string][]>(FOLDER_MOVES_KEY, []).filter(m => Array.isArray(m) && m[0] !== from);
   store.set(FOLDER_MOVES_KEY, [...moves, [from, to]].slice(-50));
 }
@@ -151,16 +156,24 @@ function chatHtml(s: Surface): string {
   if (t.panel.querySelector('.empty')) return '';
   return [...t.panel.children].filter(c => !c.classList.contains('thinking') && !c.classList.contains('team-strip') && !c.classList.contains('followup-card')).map(c => c.outerHTML).join('');
 }
-let chatTimer: TimeoutId | undefined;
+// Each chat waits on its own: saved 0.4 s after it stops changing, and every 10 s while it keeps changing (a long reply
+// streaming in), as filing rewrites the whole history.
+const chatTimers = new Map<AgentTabState, { timer: TimeoutId; since: number }>();
 function saveChat(tab?: AgentTabState): void {
-  clearTimeout(chatTimer);
   const t = tab || getActiveTab(msgSurface);
-  chatTimer = setTimeout(() => {
-    if (t.surfaceName === 'ide' && !rootInfo) return;
-    const s = SURFACES[t.surfaceName];
-    archiveChatTab(s, t);
-  }, 400);
+  const was = chatTimers.get(t), since = was?.since ?? Date.now();
+  clearTimeout(was?.timer);
+  chatTimers.set(t, { since, timer: setTimeout(() => saveChatNow(t), clamp(since + 10_000 - Date.now(), 0, 400)) });
 }
+function saveChatNow(t: AgentTabState): void {
+  clearTimeout(chatTimers.get(t)?.timer);
+  chatTimers.delete(t);
+  const s = SURFACES[t.surfaceName];
+  if (s) archiveChatTab(s, t);
+}
+// Before the folder changes (a chat is filed under the open one) and before the page goes.
+function flushChats(): void { for (const t of [...chatTimers.keys()]) saveChatNow(t); }
+addEventListener('pagehide', flushChats);
 function restoreChat(s: Surface = SURFACES.ide): void {
   const html = store.get<string>(chatKey(s), '');
   // If an earlier session was stored in chatKey, archive it into chat history so it is never lost
@@ -180,8 +193,10 @@ function restoreChat(s: Surface = SURFACES.ide): void {
     let bytes = 0;
     const existing = chatHistory(s);
     if (!existing.some(e => e.title === title && Math.abs(e.at - entry.at) < 60000)) {
-      const list = [entry, ...existing.filter(e => e.id !== entry.id)].filter(e => (bytes += e.html.length) < HISTORY_BYTES).slice(0, HISTORY_MAX);
+      const all = [entry, ...existing.filter(e => e.id !== entry.id)];
+      const list = all.filter(e => (bytes += e.html.length) < HISTORY_BYTES).slice(0, HISTORY_MAX);
       store.set(historyKey(s), list);
+      background(keepOldChats(historyKey(s), all.filter(e => !list.includes(e))));
     }
   }
   // Clear lingering chatKey so startup is always clean and never resurrects ghost chats
@@ -194,7 +209,7 @@ function restoreChat(s: Surface = SURFACES.ide): void {
   activeTabId[s.name] = initial.id;
   initial.panel.classList.add('active');
   paintChatMore(s);
-  scrollChat(s);
+  scrollChat(s, true);
   restoreDraft(s.prompt); // the message this folder's box held when it was last open
   void reattachRuns(s);
 }
@@ -260,11 +275,11 @@ function timeAgo(at: number): string {
 function showHistory(s: Surface, anchor: HTMLElement): void {
   if (menuWasOpen(anchor)) { closeMenu(); return; }
   closeMenu();
-  const list = chatHistory(s);
-  const items: MenuItem[] = list.length
-    ? list.map(e => ({ label: e.title, key: timeAgo(e.at), run: () => openChat(s, e) }))
+  const list = chatHistory(s), older = oldEntries(historyKey(s));
+  const items: MenuItem[] = list.length || older.length
+    ? [{ label: 'Search all chats', run: () => searchChats(s) }, { sep: true }, ...list.map(e => ({ label: e.title, key: timeAgo(e.at), run: () => openChat(s, e) }))]
     : [{ label: 'No earlier chats yet', enabled: () => false }];
-  if (list.length) items.push({ sep: true }, { label: 'Clear chat history', run: () => { store.del(historyKey(s)); background(api.brain.forgetChats(list.map(e => e.id))); toast('Chat history cleared'); } });
+  if (list.length || older.length) items.push({ sep: true }, { label: 'Clear chat history', run: () => { const ids = [...list, ...older].map(e => e.id); store.del(historyKey(s)); dropOldChats(ids); background(api.brain.forgetChats(ids)); toast('Chat history cleared'); } });
   const r = anchor.getBoundingClientRect();
   anchor.classList.add('open');
   popupMenu(r.right - 300, r.bottom + 4, items, () => anchor.classList.remove('open'), anchor);
@@ -299,6 +314,7 @@ async function openChatFolder(e: ChatEntry): Promise<boolean> {
 }
 function renameChatEntry(s: ChatStore, id: string, title: string): void {
   store.set(historyKey(s), chatHistory(s).map(e => (e.id === id ? { ...e, title } : e)));
+  editOldChats(m => (m.id === id ? { ...m, title } : null));
 }
 
 function renderAttachments(s: Surface): void {
@@ -536,7 +552,7 @@ async function attachFilesToAgent(files: File[], s: Surface, tab?: AgentTabState
       // A file with no place on disk (a clipboard blob): its bytes go to the temp folder so the agent has a real path.
       if (!filePath) {
         try { filePath = (await api.fs.stashAttachment(file.name || 'attachment', new Uint8Array(await file.arrayBuffer()))).path; }
-        catch (e) { toast(`Couldn't attach ${file.name || 'the file'}: ${errMsg(e)}`); continue; }
+        catch (e) { toastError(`Couldn't attach ${file.name || 'the file'}: ${errMsg(e)}`); continue; }
       }
       await attachPathToAgent(filePath, false, s, targetTab);
     }

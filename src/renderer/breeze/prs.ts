@@ -6,17 +6,8 @@ let scmPageOpen = false;
 // The side-bar view to go back to when the page closes (never 'git': that is the page itself).
 let scmPrevView = 'files';
 
-// Swapping the page in or out snaps the columns instead of sliding them: applyLayout sizes the preview from the width
-// the work area has right then, which mid-slide is not the width it ends at, and the editor would come back squeezed.
-function snapMain(): void {
-  const main = $('#main');
-  main.classList.add('scm-snap');
-  setTimeout(() => main.classList.remove('scm-snap'), 80);
-}
-
 function openScmPage(): void {
   if (scmPageOpen) return;
-  snapMain();
   scmPrevView = layout.view === 'git' ? 'files' : layout.view;
   scmPageOpen = true;
   $('#main').classList.add('scm-page');
@@ -29,7 +20,6 @@ function openScmPage(): void {
 // `morph`: the header's icons morph into the side bar's (a click; see showView).
 function closeScmPage(restore = true, morph = false): void {
   if (!scmPageOpen) return;
-  snapMain();
   scmPageOpen = false;
   $('#main').classList.remove('scm-page', 'scm-detail-on');
   $('#scmDetail').innerHTML = '';
@@ -205,13 +195,14 @@ const prFileSets = new WeakMap<Element, { files: GhFile[]; url: string }>();
 
 // One file's diff: a gutter of old and new line numbers, then the line. A file GitHub sent no patch for (too big, binary)
 // says so and links to it there.
-function patchHtml(patch: string | null, url: string): string {
-  if (patch === null) return `<div class="pr-nopatch">This file's diff isn't available here<button class="btn btn-sm" data-ext="${escAttr(url)}">Open on GitHub</button></div>`;
-  const rows = parsePatch(patch);
-  if (!rows.length) return '<div class="pr-nopatch">No textual changes</div>';
+function drawPatch(el: HTMLElement, patch: string | null, url: string): void {
+  const rows = patch === null ? [] : parsePatch(patch);
+  if (patch === null) el.innerHTML = `<div class="pr-nopatch">This file's diff isn't available here<button class="btn btn-sm" data-ext="${escAttr(url)}">Open on GitHub</button></div>`;
+  else if (!rows.length) el.innerHTML = '<div class="pr-nopatch">No textual changes</div>';
+  if (!rows.length) return;
   const sign = { add: '+', del: '-', ctx: ' ', hunk: '', note: '' };
-  const body = rows.map(r => `<div class="dl ${r.kind === 'ctx' ? '' : r.kind}"><span class="ln ln-old">${r.old ?? ''}</span><span class="ln ln-new">${r.new ?? ''}</span><span class="tx">${esc(sign[r.kind] + r.text) || ' '}</span></div>`).join('');
-  return `<div class="diff pr-diff">${body}</div>`;
+  el.innerHTML = '<div class="diff pr-diff"></div>';
+  fillDiff(el.firstElementChild as HTMLElement, rows.map(r => `<div class="dl ${r.kind === 'ctx' ? '' : r.kind}"><span class="ln ln-old">${r.old ?? ''}</span><span class="ln ln-new">${r.new ?? ''}</span><span class="tx">${esc(sign[r.kind] + r.text) || ' '}</span></div>`));
 }
 
 function prFilesHtml(files: GhFile[]): string {
@@ -233,7 +224,7 @@ function mountPrFiles(box: HTMLElement, files: GhFile[], url: string): void {
 function fillPrFile(box: Element, blk: HTMLElement): void {
   const set = prFileSets.get(box);
   const body = blk.querySelector<HTMLElement>('.pr-file-body');
-  if (set && body && !body.firstChild) body.innerHTML = patchHtml(set.files[Number(blk.dataset.i)].patch, set.url);
+  if (set && body && !body.firstChild) drawPatch(body, set.files[Number(blk.dataset.i)].patch, set.url);
 }
 
 /* ----- Pull requests: merging on GitHub ----- */
@@ -315,7 +306,7 @@ async function mergePr(pr: GhPull, method: PrMergeMethod): Promise<void> {
   // The branch the pull request went into now has new commits on GitHub: bring them in when that's the branch checked out.
   if (rootInfo?.root === root && gitState.branch === pr.base) {
     // Only with the repository trusted: a pull runs its hooks and filters (ensureGitTrust, git.ts).
-    if (await ensureGitTrust()) try { await api.git.sync('pull'); } catch (e) { toast(`Merged #${n}, but pulling ${pr.base} failed: ${errMsg(e)}`); }
+    if (await ensureGitTrust()) try { await api.git.sync('pull'); } catch (e) { toastError(`Merged #${n}, but pulling ${pr.base} failed: ${errMsg(e)}`); }
     await refreshGit();
   }
 }
@@ -560,7 +551,7 @@ async function openPr(n: number): Promise<void> {
     syncComposer('');
     const r = await ghSafe(api.gh.comment(n, text));
     sending = false;
-    if (!shown()) { if (!r.ok) toast('Couldn\'t post your comment'); return; }
+    if (!shown()) { if (!r.ok) toastError('Couldn\'t post your comment'); return; }
     if (!r.ok) {
       const btn = view.querySelector<HTMLButtonElement>('#prCommentSend'); // the tab may have been redrawn meanwhile
       if (btn) btn.textContent = 'Comment';

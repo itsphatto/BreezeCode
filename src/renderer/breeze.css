@@ -2088,7 +2088,6 @@ textarea:focus-visible {
   display: grid;
   grid-template-columns: 44px var(--side-w) minmax(0, 1fr) var(--agents-w);
   min-height: 0;
-  transition: grid-template-columns .33s var(--spring);
 }
 
 .main.no-side {
@@ -2099,17 +2098,21 @@ textarea:focus-visible {
   --agents-w: 0px;
 }
 
-body.resizing .main,
-body.resizing .work {
-  transition: none;
-}
-
 .main.no-side .sidebar,
 .main.no-agents .agents {
   visibility: hidden;
   overflow: hidden;
-  border-color: transparent;
-  transition: visibility 0s .22s;
+}
+
+/* A panel on its way open or shut (applyLayoutAnimated, layout.ts): it keeps its edge and its contents until it has gone. */
+.sliding {
+  visibility: visible !important;
+  border: 1px solid var(--line) !important;
+}
+
+.center:not(.term-side) > .terminal.shutting .term-body {
+  height: var(--term-h);
+  padding-block: 6px;
 }
 
 body.resizing,
@@ -2995,6 +2998,28 @@ pre.skill-view-body {
   outline-offset: -1px;
 }
 
+/* Where the arrow keys are, while the tree is worked with the keyboard (explorer.ts). */
+#tree {
+  overflow-anchor: none; /* only the rows near the view are drawn; they keep their own place */
+  outline: none;
+}
+
+#tree::before,
+#tree::after {
+  content: '';
+  display: block;
+  height: var(--tree-above, 0);
+}
+
+#tree::after {
+  height: var(--tree-below, 0);
+}
+
+#tree.by-key #treeCursor {
+  outline: 1px solid var(--blue);
+  outline-offset: -1px;
+}
+
 /* The in-place name box for a new entry or a rename. */
 /* Renaming in place: Explorer rows, agent tabs, chats and debugger values all draw this one box. */
 .tree-input,
@@ -3170,12 +3195,6 @@ svg.ico-svg:active {
   color: #1d1d1f;
 }
 
-/* The window itself resizing: the panels take their new widths at once (layout.ts). */
-.win-resizing :is(.main),
-.win-resizing :is(.work) {
-  transition: none;
-}
-
 .center {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
@@ -3188,7 +3207,6 @@ svg.ico-svg:active {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--preview-w);
   min-height: 0;
-  transition: grid-template-columns .33s var(--spring);
 }
 
 .work.no-preview {
@@ -3198,8 +3216,6 @@ svg.ico-svg:active {
 .work.no-preview .preview {
   visibility: hidden;
   overflow: hidden;
-  border-color: transparent;
-  transition: visibility 0s .22s;
 }
 
 .pane {
@@ -5084,7 +5100,7 @@ body.preview-full #winControls {
   display: none;
 }
 
-.terminal.show-ports.open .ports-pane {
+.terminal.show-ports:is(.open, .shutting) .ports-pane {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -5198,10 +5214,6 @@ body.term-popout > .terminal.show-ports .ports-pane {
   height: auto;
 }
 
-body.layout-animating .center.term-side > .terminal > .term-main {
-  min-width: calc(var(--term-w, 420px) - var(--gap, 6px) - 2px);
-}
-
 .term-out-pane {
   min-height: 0;
 }
@@ -5220,11 +5232,6 @@ body.layout-animating .center.term-side > .terminal > .term-main {
   color: var(--text-2);
   border-top: 1px solid var(--line);
   cursor: text;
-  transition: height .33s var(--spring), padding .33s var(--spring);
-}
-
-body.resizing-h .term-body {
-  transition: none;
 }
 
 /* ---------- Terminal ANSI Colors, Powerline Prompt & CLI Highlights ---------- */
@@ -5561,6 +5568,80 @@ body.resizing-h .term-body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* Search all chats (oldchats.ts): the title, then the words around the match. */
+.qo-item.chat-find-row {
+  display: block;
+  flex: none;
+  min-height: 0;
+  padding: 8px 10px;
+  line-height: 1.4;
+}
+
+.qo-item.chat-find-row.on,
+.qo-item.chat-find-row mark {
+  color: var(--text);
+}
+
+.chat-find-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.chat-find-title > span,
+.chat-find-bit {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-find-title > small {
+  flex: none;
+}
+
+.chat-find-bit {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* "Jump to latest", over the chat's lower edge while someone has scrolled up. It takes no room of its own. */
+.chat-latest {
+  position: sticky;
+  bottom: 4px;
+  z-index: 2;
+  order: 1;
+  align-self: center;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin-top: -38px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-2);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .25);
+  color: var(--text);
+  font: 500 12px var(--font-ui);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition: opacity .15s ease, transform .35s cubic-bezier(.32, .72, 0, 1), background-color .15s ease;
+}
+
+.chat-latest.on {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.chat-latest:hover {
+  background: var(--bg-3);
 }
 
 .chat .empty img {
@@ -7279,8 +7360,18 @@ textarea:not(:placeholder-shown) + .ph-rot {
 /* ---------- search & quick open ---------- */
 .search-box {
   display: flex;
-  gap: 4px;
-  padding: 0 10px 8px;
+  gap: 2px;
+  padding: 0 10px 8px 4px;
+}
+
+.search-box .find-rows,
+.search-box .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.search-box .btn {
+  flex: none;
 }
 
 .search-box .input {
@@ -8189,14 +8280,51 @@ body.vibing .ide {
   backdrop-filter: var(--glass-blur);
 }
 
-.toast {
+#toastRoot {
   position: fixed;
   left: 50%;
   bottom: 40px;
   transform: translateX(-50%);
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 32px));
+}
+
+/* An error stays until it is closed. */
+.toast.error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+}
+
+.toast.error > .ico-svg {
+  flex: none;
+  margin-top: 4px;
+  color: var(--err-text);
+}
+
+.toast-text {
+  min-width: 0;
+  max-height: 120px;
+  margin: 2px 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.toast.error .icon-btn {
+  flex: none;
+}
+
+.toast {
   border-radius: 10px;
   padding: 8px 14px;
-  z-index: 80;
   animation: toastIn .375s var(--spring);
 }
 
@@ -9986,14 +10114,14 @@ body.vibing .ide {
 @keyframes toastIn {
   from {
     opacity: 0;
-    transform: translate(-50%, 10px) scale(.96);
+    transform: translateY(10px) scale(.96);
   }
 }
 
 @keyframes toastOut {
   to {
     opacity: 0;
-    transform: translate(-50%, 8px);
+    transform: translateY(8px);
   }
 }
 
@@ -13491,18 +13619,6 @@ body:is(.resizing, .resizing-h) .sash-line.on {
   transition: none;
 }
 
-/* Opening and closing beside the editor slides like it does below it, on the width instead of the height: the column
-   eases open or shut, and the panel's contents keep their full width meanwhile, so they're uncovered or cut off at the
-   edge rather than rewrapping. */
-body.layout-animating .center.term-side {
-  transition: grid-template-columns .42s var(--spring);
-}
-
-body.layout-animating .center.term-side > .terminal > :is(.term-head),
-body.layout-animating .center.term-side > .terminal > :is(.term-body) {
-  min-width: calc(var(--term-w, 420px) - var(--gap, 6px) - 2px);
-}
-
 /* Terminal → ... → New Window: the same terminal, moved into a window of its own (popOutTerminal, layout.ts). */
 body.term-popout {
   display: flex;
@@ -14299,18 +14415,6 @@ button.pill:active, .pill-btn:active {
   border-bottom-color: transparent !important;
   transition: opacity .22s ease, max-height .42s var(--spring), padding .42s var(--spring), margin .42s var(--spring), border-color .22s ease !important;
   overflow: hidden !important;
-}
-
-/* Layout undo animation */
-body.layout-animating,
-body.layout-animating .main,
-body.layout-animating .work,
-body.layout-animating .sidebar,
-body.layout-animating .agents,
-body.layout-animating .terminal,
-body.layout-animating .term-body,
-body.layout-animating #previewPane {
-  transition: all .42s var(--spring);
 }
 
 /* Explorer tree undo highlight */
@@ -18968,10 +19072,6 @@ html::view-transition-new(scm-side) {
   grid-template-columns: 44px 0px minmax(0, 1fr) var(--agents-w);
 }
 
-.main.scm-snap {
-  transition: none;
-}
-
 .main.scm-page .sidebar {
   visibility: hidden;
   overflow: hidden;
@@ -20305,6 +20405,15 @@ html::view-transition-new(scm-side) {
     transition-duration: 1ms !important;
     transition-delay: 0s !important;
     scroll-behavior: auto !important;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-image-pair(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
   }
 
   .shimmer-text {
@@ -22703,15 +22812,6 @@ body > .board-preview.full {
 }
 /* Slides that re-lay out or re-filter a large part of the window every frame end at once (1ms, not none: the
    transitionend the layout code waits on still fires). Small hover fades stay as they are. */
-:root[data-power="saver"] body.layout-animating,
-:root[data-power="saver"] body.layout-animating .main,
-:root[data-power="saver"] body.layout-animating .sidebar,
-:root[data-power="saver"] body.layout-animating .agents,
-:root[data-power="saver"] body.layout-animating .terminal,
-:root[data-power="saver"] body.layout-animating #previewPane,
-:root[data-power="saver"] body.layout-animating .center.term-side,
-:root[data-power="saver"] .work,
-:root[data-power="saver"] .term-body,
 :root[data-power="saver"] .box-live,
 :root[data-power="saver"] .skill-group-body,
 :root[data-power="saver"] .plugin-skills,

@@ -278,7 +278,7 @@ class PreviewView {
       const line = mdSourceLine(b.text, chain[0].text ?? '');
       at = line == null ? null : { line, col: 0, len: 0 };
     } else if (b) at = findInspectedSource(b.text, chain);
-    if (b && !at) toast(`Couldn't find that ${chain[0].tag} in ${baseName(path)}`);
+    if (b && !at) toastError(`Couldn't find that ${chain[0].tag} in ${baseName(path)}`);
     this.host.openSource(path, at ?? undefined);
   }
   private askAbout(el: InspectedEl): void {
@@ -290,7 +290,7 @@ class PreviewView {
   /* ----- Text edits made in the page, written back to its source ----- */
   // One at a time: each reads the file the last one wrote, so held-down Ctrl+Z doesn't race itself.
   private queueEdit(run: () => Promise<void>): void {
-    this.editQueue = this.editQueue.then(run).catch(e => toast(errMsg(e)));
+    this.editQueue = this.editQueue.then(run).catch(e => toastError(errMsg(e)));
   }
   // Saves `text` as the page's source. Open in the editor, it goes in as one undoable step there and the file is saved
   // (anything else unsaved in it too, as Ctrl+S would); not open, it's written straight to the file. The page reloads
@@ -298,7 +298,7 @@ class PreviewView {
   private async writeSource(path: string, src: { text: string; crlf: boolean }, text: string, reload: boolean): Promise<boolean> {
     const open = buffers.get(path);
     if (!(open?.kind === 'text' && open.ta)) {
-      try { await api.fs.writeFile(path, src.crlf ? text.replaceAll('\n', '\r\n') : text); } catch (e) { toast(`Couldn't save ${baseName(path)}: ${errMsg(e)}`); return false; }
+      try { await api.fs.writeFile(path, src.crlf ? text.replaceAll('\n', '\r\n') : text); } catch (e) { toastError(`Couldn't save ${baseName(path)}: ${errMsg(e)}`); return false; }
       if (reload) void this.reload();
       return true;
     }
@@ -317,7 +317,7 @@ class PreviewView {
     if (!isPage(path)) return;
     const src = await readPreviewSource(path);
     const next = src && (isMdPage(path) ? applyMdEdit(src.text, changes) : applyInspectedEdit(src.text, chain, changes));
-    if (!src || next == null) { toast(`Couldn't find that text in ${baseName(path)}`); void this.reload(); return; }
+    if (!src || next == null) { toastError(`Couldn't find that text in ${baseName(path)}`); void this.reload(); return; }
     if (!(await this.writeSource(path, src, next, false))) { void this.reload(); return; }
     this.undo.push({ path, before: src.text, after: next });
     this.redo.length = 0;
@@ -345,7 +345,7 @@ class PreviewView {
   private toggleFull(): void {
     if (document.fullscreenElement) { void document.exitFullscreen(); return; }
     this.wantFull = true;
-    document.documentElement.requestFullscreen().catch(e => { this.wantFull = false; toast(`Couldn't go fullscreen: ${errMsg(e)}`); });
+    document.documentElement.requestFullscreen().catch(e => { this.wantFull = false; toastError(`Couldn't go fullscreen: ${errMsg(e)}`); });
   }
   syncFull(): void {
     const on = !!document.fullscreenElement && this.wantFull;
@@ -497,11 +497,11 @@ const idePreview = new PreviewView({
 }, {
   target: previewTarget,
   ask: text => {
-    if (!layout.agentsOpen) { layout.agentsOpen = true; applyLayout(); }
+    if (!layout.agentsOpen) { layout.agentsOpen = true; applyLayoutAnimated(); }
     insertAtPrompt(SURFACES.ide.prompt, text);
   },
   openSource: (path, at) => openFile(path, at),
-  started: () => { layout.previewOpen = true; applyLayout(); },
+  started: () => { layout.previewOpen = true; applyLayoutAnimated(); },
 });
 function renderPreview(): void { idePreview.render(); }
 function renderPreviewEmpty(): void { void idePreview.renderEmpty(); }

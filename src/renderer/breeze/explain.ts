@@ -105,7 +105,7 @@ explainEl.addEventListener('click', e => {
     navigator.clipboard.writeText(explainText).then(() => {
       void setIcon(btn, 'check');
       setTimeout(() => void setIcon(btn, 'copy'), 1400);
-    }, () => toast('Couldn’t copy to the clipboard'));
+    }, () => toastError('Couldn’t copy to the clipboard'));
   }
 });
 // A click anywhere else, or Esc, closes it. Capture: the editor stops some events before they bubble.

@@ -361,3 +361,10 @@ test('idleTools leaves out the tools that cannot do anything in this run', () =>
   assert.deepEqual(brain.idleTools('ask', ['main.py', 'README.md'], false), ['propose_plan', 'second_brain_search', 'web_search', 'capture_preview', 'show_image']);
   assert.deepEqual(brain.idleTools('build', [], true, true), ['show_image']); // an empty project may get a page to preview
 });
+
+test('searchFilter: several patterns by commas, ! leaves files out', () => {
+  const f = brain.searchFilter('*.{ts,js}, docs , !*.test.ts');
+  assert.deepEqual(['src/a.ts', 'b.js', 'docs/x.md', 'src/a.test.ts', 'c.css'].map(f), [true, true, true, false, false]);
+  assert.equal(brain.searchFilter('!dist')('src/a.ts'), true);
+  assert.equal(brain.searchFilter(' , !')('anything'), true);
+});

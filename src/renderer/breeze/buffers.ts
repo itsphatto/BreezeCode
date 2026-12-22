@@ -52,7 +52,7 @@ function nameTreeRows(): void {
   }
 }
 async function swapWorkspace(info: RootInfo): Promise<void> {
-  if (rootInfo) { flushSession(); resetWorkspace(); }
+  if (rootInfo) { flushChats(); flushSession(); resetWorkspace(); }
   // Renamed or moved since it was last open: what was saved under the old path comes along before anything is read.
   for (const from of info.movedFrom ?? []) moveFolderStorage(from, info.root);
   rootInfo = info;
@@ -86,6 +86,7 @@ async function swapWorkspace(info: RootInfo): Promise<void> {
 function resetWorkspace(): void {
   for (const b of buffers.values()) { b.ta?.remove(); b.big?.surface.remove(); }
   lspOn.clear(); // the main process stops the servers with the folder
+  closedTabs = []; // another folder's
   buffers.clear(); dirCache.clear(); expanded.clear(); loadingBuffers.clear();
   treeOrder = {};
   openTabs = []; active = null; rootInfo = null;
@@ -124,7 +125,7 @@ function loadBuffer(path: string): Promise<EditorBuffer | null> {
 }
 async function readBuffer(path: string): Promise<EditorBuffer | null> {
   let r: FileRead;
-  try { r = await api.fs.readFile(path); } catch (e) { toast(`Couldn't open ${baseName(path)}: ${errMsg(e)}`); return null; }
+  try { r = await api.fs.readFile(path); } catch (e) { toastError(`Couldn't open ${baseName(path)}: ${errMsg(e)}`); return null; }
   const kind = kindOf(r), read = r.text ?? '';
   // The engine keeps a leading byte order mark out of its text (and writes it back), so line 1 matches the page's.
   const raw = kind === 'text' ? stripBom(read) : read;

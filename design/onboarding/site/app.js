@@ -66,8 +66,14 @@ const MORPH_MS = 510;
 const MORPH_EASE = 'cubic-bezier(.23, 1, .32, 1)'; // strong ease-out: a word arriving
 const MORPH_MOVE = 'cubic-bezier(.65, 0, .35, 1)'; // ease-in-out: dots moving from one place on screen to another
 
-
-const stillMotion = ()          => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const stillQuery = matchMedia('(prefers-reduced-motion: reduce)');
+const stillMotion = ()          => stillQuery.matches;
+const smoothScroll = ()                 => (stillMotion() ? 'instant' : 'smooth');
+const animateEl = Element.prototype.animate;
+Element.prototype.animate = function (frames, options) {
+  if (!stillMotion()) return animateEl.call(this, frames, options);
+  return animateEl.call(this, frames, { ...(typeof options === 'number' ? {} : options), duration: 1, delay: 0, endDelay: 0, iterations: 1 });
+};
 
 const textMorphs = new WeakMap                         ();
 function stopTextMorph(el             )       { textMorphs.get(el)?.(); }

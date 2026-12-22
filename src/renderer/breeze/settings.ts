@@ -1426,7 +1426,7 @@ function showSettingsPart(m: HTMLElement, i: number): void {
   const main = $('.set-main', m);
   if (!h || !main) return;
   const top = h.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - 16;
-  main.scrollTo({ top, behavior: 'smooth' });
+  main.scrollTo({ top, behavior: smoothScroll() });
 }
 
 // slide: a section picked in the side tab, which slides the whole pane in (switchTab), so its rows don't stagger in too.
@@ -1620,7 +1620,7 @@ function bindSettings(m: HTMLElement, slide = false): void {
     try {
       if (await api.sys.runCommand(ag.install)) toast(`Installing ${ag.name} in a terminal. It shows up here once it's done.`);
       else { toast(`Run this to install ${ag.name}: ${ag.install}`); background(api.sys.openExternal(ag.url)); }
-    } catch (err) { toast(`Couldn't start the install: ${errMsg(err)}`); }
+    } catch (err) { toastError(`Couldn't start the install: ${errMsg(err)}`); }
     finally { setTimeout(refreshSettings, 2500); }
   });
   const connectApi = async (target: DetectedAgent, key: string) => {
@@ -1640,7 +1640,7 @@ function bindSettings(m: HTMLElement, slide = false): void {
     catch (err) {
       b.disabled = false;
       swapText(b, 'Reconnect');
-      toast(`Couldn't reconnect ${ag.name}: ${errMsg(err)}`);
+      toastError(`Couldn't reconnect ${ag.name}: ${errMsg(err)}`);
     }
   });
   // The key field lives here, not in a pop-up: keyProvider (setup.ts) picks the agent from the key, and it joins the API keys list below.
@@ -1657,7 +1657,7 @@ function bindSettings(m: HTMLElement, slide = false): void {
       } catch (err) {
         llmKey.disabled = llmConnect.disabled = false;
         swapText(llmConnect, 'Add');
-        toast(`Couldn't add the key: ${errMsg(err)}`);
+        toastError(`Couldn't add the key: ${errMsg(err)}`);
       }
     };
     llmConnect.onclick = () => background(save());
@@ -1681,7 +1681,7 @@ function bindSettings(m: HTMLElement, slide = false): void {
       try {
         braveKeySaved = await api.web.setSearchKey(braveKey.value);
         toast('Brave Search key saved. Local agents can search the web.');
-      } catch (err) { toast(`Couldn't save the key: ${errMsg(err)}`); }
+      } catch (err) { toastError(`Couldn't save the key: ${errMsg(err)}`); }
       refreshSettings();
     };
     braveKey.oninput = () => { braveSave.disabled = !braveKey.value.trim(); };
@@ -1974,7 +1974,7 @@ function openSettings(gear: HTMLElement, tab?: SettingsTab): void {
       if (h.sel === '.kb-row' && kb) { kb.value = h.title; kb.dispatchEvent(new Event('input')); }
       const el = h.sel === '.kb-row' ? pane.querySelector<HTMLElement>('.kb-row') : $$<HTMLElement>(h.sel, pane)[h.n];
       if (!el) return;
-      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.scrollIntoView({ block: 'center', behavior: smoothScroll() });
       el.classList.remove('set-found');
       void el.offsetWidth; // restart the glow
       el.classList.add('set-found');

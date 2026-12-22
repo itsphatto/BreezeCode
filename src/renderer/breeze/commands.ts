@@ -30,7 +30,7 @@ function searchSelection(): void {
   const i = $<HTMLInputElement>('#searchInput');
   const b = activeText();
   const s = b ? b.ta.value.slice(b.ta.selectionStart, b.ta.selectionEnd) : '';
-  if (s && !s.includes('\n')) i.value = s;
+  if (s && !s.includes('\n') && s !== i.value) { i.value = s; void runSearch(); }
   i.focus(); i.select();
 }
 function backToOnboarding(n: number): void {
@@ -54,6 +54,7 @@ const commands: Record<string, () => unknown> = {
   },
   'file.saveAll': saveAll,
   'file.closeEditor': () => { if (active) closeTab(active); },
+  'file.reopenEditor': () => reopenClosed(),
   'file.closeFolder': closeFolderCmd,
   'file.exit': () => api.win.quit(),
   'edit.undo': () => editRole('undo'),
@@ -156,14 +157,14 @@ const commands: Record<string, () => unknown> = {
       const live = await api.live.start();
       await refreshLiveShare();
       toast(`Live Share opened at ${live.url}`);
-    } catch (e) { toast(errMsg(e)); }
+    } catch (e) { toastError(errMsg(e)); }
   })()),
   'live.stop': () => background((async () => {
     try {
       await api.live.stop();
       await refreshLiveShare();
       toast('Live Share turned off');
-    } catch (e) { toast(errMsg(e)); }
+    } catch (e) { toastError(errMsg(e)); }
   })()),
   'term.toggle': () => {
     if (termPopped()) { termPopup?.focus(); termInput.focus(); return; } // it lives in its own window: bring that up
@@ -173,7 +174,7 @@ const commands: Record<string, () => unknown> = {
     layout.termOpen = !showing;
     sfx.play('whoosh');
     pushAppAction({ type: 'layout', prev, next: { ...layout } });
-    applyLayoutAnimated(); // below the editor it slides its height; beside it, its width (breeze.css)
+    applyLayoutAnimated();
     if (layout.termOpen) termInput.focus();
   },
   'term.focus': () => { if (termPopped()) termPopup?.focus(); terminalHere(); layout.termOpen = true; applyLayoutAnimated(); termInput.focus(); },
@@ -231,7 +232,7 @@ async function showMemory(): Promise<void> {
 }
 function run(act: string): void {
   const fn = commands[act];
-  if (fn) Promise.resolve(fn()).catch((e: unknown) => toast(errMsg(e)));
+  if (fn) Promise.resolve(fn()).catch((e: unknown) => toastError(errMsg(e)));
 }
 // Undo and redo in the code editor use its own history; everything else goes to the focused field.
 function editRole(role: string): void {
@@ -309,11 +310,11 @@ async function openFolderCmd(): Promise<void> {
   try {
     const r = await api.fs.openFolder();
     if (r) await loadWorkspace(r);
-  } catch (e) { toast(errMsg(e)); }
+  } catch (e) { toastError(errMsg(e)); }
 }
 async function openRecentFolder(dir: string): Promise<void> {
   if (!(await confirmDiscard())) return;
-  try { await loadWorkspace(await api.fs.openRecent(dir)); } catch (e) { toast(errMsg(e)); }
+  try { await loadWorkspace(await api.fs.openRecent(dir)); } catch (e) { toastError(errMsg(e)); }
 }
 async function openRecentPicker(): Promise<void> {
   const recent = await api.fs.recent();
@@ -331,6 +332,7 @@ async function closeFolderCmd(): Promise<void> {
   if (!rootInfo || !(await confirmDiscard())) return;
   if (!(await api.fs.closeFolder())) return; // hosting a session, and chose to stay
   store.del(hotExitKey());
+  flushChats();
   resetWorkspace();
   renderTree(); renderTabs(); renderEditor();
 }
@@ -379,6 +381,7 @@ const MENUS: Menu[] = [
       { label: 'Save All', act: 'file.saveAll', key: 'Ctrl+Alt+S', enabled: () => [...buffers.values()].some(isDirty) },
       { sep: true },
       { label: 'Close Editor', act: 'file.closeEditor', key: 'Ctrl+W', enabled: () => !!active },
+      { label: 'Reopen Closed Editor', act: 'file.reopenEditor', key: 'Ctrl+Shift+T', enabled: () => !!lastClosed() },
       { label: 'Close Folder', act: 'file.closeFolder', enabled: () => !!rootInfo },
       { sep: true },
       { label: 'Exit', act: 'file.exit' },
@@ -526,7 +529,10 @@ const MENUS: Menu[] = [
 const BAR_MENUS = MENUS.filter(m => !['Go', 'Run', 'Help'].includes(m.name));
 // Shortcuts handled by the editor itself or by keydown elsewhere, but listed for discoverability.
 const EXTRA_KEYS: [string, string][] = [['F2', 'explorer.rename']];
-commands['explorer.rename'] = () => { if (active) return renameEntry(active); };
+commands['explorer.rename'] = () => {
+  const p = focused()?.id === 'tree' ? treeSel ?? active : active;
+  if (p) return renameEntry(p);
+};
 commands['sound.toggle'] = () => sfx.toggle();
 
 const canonKey = (combo: string): string => {

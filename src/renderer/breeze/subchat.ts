@@ -128,7 +128,7 @@ function openSubChat(panel: HTMLElement, sub: SubChat): void {
   const close = () => {
     removeSubView(panel);
     const s = Object.values(SURFACES).find(x => x.chat === panel.parentElement);
-    if (s) scrollChat(s);
+    if (s) scrollChat(s, true);
     panel.querySelector<HTMLElement>(`[data-sub-open="${CSS.escape(sub.id)}"]`)?.focus({ preventScroll: true });
   };
   back.onclick = close;

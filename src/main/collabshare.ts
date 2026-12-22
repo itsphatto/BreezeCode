@@ -1,7 +1,7 @@
 // Which of the host's files a collaborative session shares, and the guard every guest request for a path goes through.
-// Every file the Explorer shows is shared, gitignored ones too. Left out: .env files (any folder), .git/, .claude/
-// (Claude Code settings and history), and the Explorer's skipped folders (node_modules, dist...). Big, media and
-// binary files are listed but can't be opened.
+// Every file the Explorer shows is shared, gitignored ones too. Left out: files that usually hold keys or passwords
+// (SECRET_FILE, SECRET_DIR), .git/, .claude/ (Claude Code settings and history), and the Explorer's skipped folders
+// (node_modules, dist...). Big, media and binary files are listed but can't be opened.
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 
@@ -15,10 +15,16 @@ export const MAX_SHARED_FILES = 30000;
 // Files the text editor doesn't open, told by name (a binary file with a text name is refused when it's opened).
 const MEDIA = /\.(png|jpe?g|gif|webp|bmp|ico|icns|avif|svgz|mp4|webm|mov|mkv|avi|mp3|wav|ogg|flac|pdf|zip|gz|tgz|7z|rar|exe|dll|so|dylib|bin|wasm|class|jar|pyc|docx?|pptx?|xlsx?|woff2?|ttf|otf)$/i;
 
+// Told by name, in any folder: .env files, package and git logins, private keys and key stores.
+// shortcut: a secret in an ordinary file (config.json) is still shared, read contents if that ever matters.
+const SECRET_FILE = /^(\.env(\..*)?|\.npmrc|\.pypirc|[._]netrc|\.pgpass|\.git-credentials|id_(rsa|dsa|ecdsa|ed25519)(_sk)?|.*\.(pem|key|ppk|p8|p12|pfx|jks|keystore|kdbx))$/;
+const SECRET_DIR = /^\.(git|claude|ssh|aws|azure|gnupg)$/;
+
 /** True for a path (forward slashes, relative) a guest must never see. */
 export function excluded(rel: string): boolean {
-  const parts = rel.split('/');
-  return parts.some(p => p === '.git' || p === '.claude') || /^\.env(\..*)?$/i.test(parts[parts.length - 1]);
+  // As Windows reads a name: letter case, dots and spaces at the end, and a ":stream" don't count, and GIT~1 is .git.
+  const parts = rel.split('/').map(p => p.toLowerCase().split(':')[0].replace(/[. ]+$/, '').replace(/^(git|claude|env|ssh|aws|azure|gnupg)~\d+/, '.$1'));
+  return parts.some(p => SECRET_DIR.test(p)) || SECRET_FILE.test(parts[parts.length - 1]);
 }
 
 async function walk(root: string, ignoredDirs: ReadonlySet<string>): Promise<{ files: string[]; empty: string[] }> {

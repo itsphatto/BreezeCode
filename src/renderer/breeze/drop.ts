@@ -1039,7 +1039,23 @@ interface TreeDeleteAction {
   name: string;
 }
 
-type AppUndoAction = LayoutAction | TreeOrderAction | TreeMoveAction | TreeImportAction | RemoveAttachmentAction | TreeDeleteAction;
+// Replace All in the Search panel: the files it wrote (those open in an editor undo there).
+interface ReplaceAction { type: 'replace'; files: { path: string; before: string; after: string }[] }
+// Puts each file back (or forward again), unless it has changed since.
+async function swapReplaced(files: ReplaceAction['files'], undo: boolean): Promise<void> {
+  const left: string[] = [];
+  for (const f of files) {
+    const [now, next] = undo ? [f.after, f.before] : [f.before, f.after];
+    try {
+      if (isDirty(buffers.get(f.path)) || (await api.fs.readFile(f.path)).text !== now) left.push(baseName(f.path));
+      else await api.fs.writeFile(f.path, next);
+    } catch { left.push(baseName(f.path)); }
+  }
+  if (left.length) toastError(`Changed since, so left as it is: ${left.join(', ')}`);
+  if (left.length < files.length) toast(`${undo ? 'Undid' : 'Redid'} replace in ${plural(files.length - left.length, 'file')}`);
+}
+
+type AppUndoAction = ReplaceAction | LayoutAction | TreeOrderAction | TreeMoveAction | TreeImportAction | RemoveAttachmentAction | TreeDeleteAction;
 
 const actionUndoStack: AppUndoAction[] = [];
 const actionRedoStack: AppUndoAction[] = [];
@@ -1062,28 +1078,11 @@ function flashUndoItem(path: string): void {
   setTimeout(() => row.classList.remove('undo-target'), 800);
 }
 
-// Panels opening or closing (the terminal, side bar, agents) slide for .42s (body.layout-animating, breeze.css). The
-// class comes off once the slide is over: taken off at 350 ms it cut the transitions short, and the panels snapped
-// the last part of the way. Meanwhile the editor's room changes every frame, so the observers that redraw the minimap
-// and re-place the sashes wait (layoutSliding) and run once at the end ('layoutslideend').
-const LAYOUT_SLIDE_MS = 460;
-let layoutAnimTimer: TimeoutId | undefined;
-const layoutSliding = (): boolean => document.body.classList.contains('layout-animating');
-function applyLayoutAnimated(): void {
-  clearTimeout(layoutAnimTimer);
-  document.body.classList.add('layout-animating');
-  applyLayout();
-  // Under the power saver the slide ends at once (1ms, breeze.css), so nothing should wait for it.
-  layoutAnimTimer = setTimeout(() => {
-    document.body.classList.remove('layout-animating');
-    dispatchEvent(new Event('layoutslideend'));
-  }, powerSaver() ? 30 : LAYOUT_SLIDE_MS);
-}
-
 async function undoAppAction(): Promise<boolean> {
   const action = actionUndoStack.pop();
   if (!action) return false;
   actionRedoStack.push(action);
+  if (action.type === 'replace') { await swapReplaced(action.files, true); return true; }
 
   if (action.type === 'tree-order') {
     if (action.dir) expanded.add(action.dir);
@@ -1149,7 +1148,7 @@ async function undoAppAction(): Promise<boolean> {
       await api.fs.untrash(action.stash, action.path);
     } catch (e) {
       actionRedoStack.pop(); // nothing came back, so there's nothing to redo
-      toast(`Couldn't restore ${action.name}: ${errMsg(e)}`);
+      toastError(`Couldn't restore ${action.name}: ${errMsg(e)}`);
       return false;
     }
     const dir = dirName(action.path);
@@ -1187,6 +1186,7 @@ async function redoAppAction(): Promise<boolean> {
   const action = actionRedoStack.pop();
   if (!action) return false;
   actionUndoStack.push(action);
+  if (action.type === 'replace') { await swapReplaced(action.files, false); return true; }
 
   if (action.type === 'tree-order') {
     if (action.dir) expanded.add(action.dir);
@@ -1230,7 +1230,7 @@ async function redoAppAction(): Promise<boolean> {
   }
 
   if (action.type === 'tree-delete') {
-    try { action.stash = await trashEntry(action.path); } catch (e) { actionUndoStack.pop(); toast(errMsg(e)); return false; }
+    try { action.stash = await trashEntry(action.path); } catch (e) { actionUndoStack.pop(); toastError(errMsg(e)); return false; }
     toast(`Moved ${action.name} to the ${binName()}`);
     return true;
   }

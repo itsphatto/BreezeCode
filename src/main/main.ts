@@ -1323,9 +1323,13 @@ handle('fs:listFiles', async () => {
   catch { return (await listFiles(base)).map(toRel); }
 });
 
-handle('fs:search', async (_e, query, matchCase) => {
+handle('fs:search', async (_e, query, matchCase, regex, filter) => {
   const base = resolveIn('');
   if (!query) return [];
+  if (regex || filter) {
+    const inFilter = brain.searchFilter(filter);
+    return agentSearch(String(query), !!matchCase, !!regex, brain.lineMatcher(query, { regex: !!regex, caseSensitive: !!matchCase }), base, rel => !inFilter(rel));
+  }
   if (typeof query === 'string') {
     try { return await searchEngine().grep(base, [...IGNORED_DIRS], MAX_LISTED_FILES, query, !!matchCase, MAX_SEARCH_RESULTS); }
     catch { /* fall back to the JS search */ }

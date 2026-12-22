@@ -270,7 +270,7 @@ interface BreezeApi {
     trash(rel: string, keep?: boolean): Promise<string | null>;
     untrash(id: string, rel: string): Promise<void>;
     listFiles(): Promise<string[]>;
-    search(query: string, matchCase: boolean): Promise<SearchHit[]>;
+    search(query: string, matchCase: boolean, regex?: boolean, filter?: string): Promise<SearchHit[]>;
     fileUrl(rel: string): Promise<string>;
     previewUrl(rel: string): Promise<string>;
     // An Office file's pictures, for its document view: part name → data URL.
@@ -651,10 +651,41 @@ const byDirThenName = (a: DirEntry, b: DirEntry): number => {
 function toast(text: string): void {
   const t = document.createElement('div');
   t.className = 'toast'; t.textContent = text;
-  $('#toastRoot').replaceChildren(t);
+  $('#toastRoot .toast:not(.error)')?.remove();
+  $('#toastRoot').append(t);
   sfx.play('ping');
-  setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 200); }, 2600);
+  setTimeout(() => closeToast(t), 2600);
 }
+function closeToast(t: HTMLElement): void { t.classList.add('out'); setTimeout(() => t.remove(), 200); }
+// Something went wrong: it stays until closed, and can be copied. The same one again isn't shown twice; the oldest goes
+// once there are more than three.
+function toastError(text: string): void {
+  const root = $('#toastRoot');
+  $$('.toast.error:not(.out)', root).find(x => x.dataset.text === text)?.remove();
+  const t = document.createElement('div');
+  t.className = 'toast error';
+  t.setAttribute('role', 'alert');
+  t.dataset.text = text;
+  t.innerHTML = `${svgIcon('alert', 14)}<span class="toast-text">${esc(text)}</span><button class="icon-btn" type="button" data-t="copy" title="Copy" aria-label="Copy the message">${svgIcon('copy', 14)}</button><button class="icon-btn" type="button" data-t="close" title="Close" aria-label="Close the message">${svgIcon('x', 14)}</button>`;
+  t.onclick = e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-t]');
+    if (b?.dataset.t === 'close') closeToast(t);
+    else if (b) void navigator.clipboard.writeText(text).then(() => setIcon(b, 'check'), () => { /* it can still be selected */ });
+  };
+  root.prepend(t);
+  $$('.toast.error:not(.out)', root)[3]?.remove();
+  sfx.play('ping');
+}
+// Windows' "Animation effects" is off. breeze.css cuts its own animations to 1ms; the ones made here go the same way, so
+// their onfinish still comes, and a loop plays once.
+const stillQuery = matchMedia('(prefers-reduced-motion: reduce)');
+const stillMotion = (): boolean => stillQuery.matches;
+const smoothScroll = (): ScrollBehavior => (stillMotion() ? 'instant' : 'smooth');
+const animateEl = Element.prototype.animate;
+Element.prototype.animate = function (frames, options) {
+  if (!stillMotion()) return animateEl.call(this, frames, options);
+  return animateEl.call(this, frames, { ...(typeof options === 'number' ? {} : options), duration: 1, delay: 0, endDelay: 0, iterations: 1 });
+};
 // Springs for el.animate(), which can't read a CSS variable: the same curves as --spring and --spring-bounce in
 // breeze.css (test/springs.test.js keeps them in step).
 const SPRING = 'linear(0, .024, .084, .169, .268, .372, .476, .575, .665, .746, .816, .875, .923, .962, .991, 1.013, 1.029, 1.039, 1.044, 1.046, 1.045, 1.043, 1.039, 1.035, 1.03, 1.025, 1.021, 1.016, 1.012, 1.009, 1.006, 1.004, 1.002, 1.001, 1, .999, .998, .998, .998, .998, 1)';
@@ -705,9 +736,9 @@ function rollCount(el: HTMLElement, text: string): void {
   const to = el.getBoundingClientRect().width;
   if (Math.abs(from - to) >= 1 && getComputedStyle(el).display !== 'inline') el.animate([{ width: `${from}px` }, { width: `${to}px` }], { duration: 320, easing: SPRING });
 }
-// Starts async work without waiting for it; a failure shows as a toast.
+// Starts async work without waiting for it; a failure shows until it is closed.
 function background(work: Promise<unknown>): void {
-  work.catch(e => toast(errMsg(e)));
+  work.catch(e => toastError(errMsg(e)));
 }
 // document.startViewTransition for the page's morphs. Its `ready` rejects whenever the transition is skipped, which is
 // expected: another one started, the page was hidden, or two pages carried the same view-transition-name for a moment
@@ -723,8 +754,8 @@ const store = {
   get<T>(key: string, fallback: T): T {
     try { const v = localStorage.getItem(key); return v == null ? fallback : JSON.parse(v) as T; } catch { return fallback; }
   },
-  set(key: string, value: unknown): void {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage blocked or full */ }
+  set(key: string, value: unknown): boolean {
+    try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; /* storage blocked or full */ }
   },
   del(key: string): void {
     try { localStorage.removeItem(key); } catch { /* storage blocked */ }

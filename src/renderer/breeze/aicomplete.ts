@@ -52,7 +52,7 @@ api.agent.onCopilotAuth(a => {
 });
 async function copilotSignIn(): Promise<void> {
   let r: Awaited<ReturnType<typeof api.agent.copilotSignIn>>;
-  try { r = await api.agent.copilotSignIn(); } catch (err) { toast(`Couldn’t start the GitHub sign-in: ${errMsg(err)}`); return; }
+  try { r = await api.agent.copilotSignIn(); } catch (err) { toastError(`Couldn’t start the GitHub sign-in: ${errMsg(err)}`); return; }
   if (r.status === 'AlreadySignedIn' || r.status === 'OK') {
     copilotAuth = { installed: true, status: 'OK', user: r.user };
     refreshSettings();
@@ -274,7 +274,7 @@ async function aiComplete(b: EditorBuffer, ta: CodeSurface, seq: number, force: 
     if (/not available|not supported|unknown model|invalid model/i.test(why) && !aiToldModel.has(key)) {
       aiToldModel.add(key);
       toast(`${model ?? 'This model'} isn’t available for ${agent.name}. Pick another model in Settings → Agents → AI code suggestions.`);
-    } else if (force && seq === aiSeq) toast(`${agent.name} couldn’t suggest code: ${why}`);
+    } else if (force && seq === aiSeq) toastError(`${agent.name} couldn’t suggest code: ${why}`);
     return;
   } finally {
     if (--aiInFlight === 0) {

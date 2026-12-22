@@ -8,12 +8,14 @@ let openCommit: string | null = null;
 const commitDetails = new Map<string, GitCommitDetail>();
 const scmCollapsed = new Set<string>(store.get<string[]>('breeze.scmCollapsed', []));
 let gitTimer: TimeoutId | undefined;
-function queueGitRefresh(): void { clearTimeout(gitTimer); gitTimer = setTimeout(() => void refreshGit(), 400); }
+function queueGitRefresh(): void { clearTimeout(gitTimer); gitTimer = setTimeout(() => void refreshGit(true), 400); }
 // Not for the focus the window takes as it shows at launch: start-up has just read the status.
 window.addEventListener('focus', () => { if (rootInfo && !launching) queueGitRefresh(); });
 
-async function refreshGit(): Promise<void> {
+// `quiet`: nothing was done here, only files changed or the window came back, so the same answer again draws nothing.
+async function refreshGit(quiet = false): Promise<void> {
   if (!rootInfo) { gitState = { repo: false }; gitLoaded = true; renderScm(); renderBranch(); return; }
+  const was = gitLoaded ? JSON.stringify(gitState) : '', wasLog = gitLog;
   try {
     // Both at once: the log is thrown away when there's no repository or no commit yet.
     const log = api.git.log().catch(() => null);
@@ -25,8 +27,10 @@ async function refreshGit(): Promise<void> {
     gitState = { repo: false }; // git missing or not a repository: show the "initialize" panel
   }
   gitLoaded = true;
-  renderScm(); renderBranch(); renderTree(); renderTabs();
-  refreshHeadTexts();
+  if (!quiet || gitLog !== wasLog || JSON.stringify(gitState) !== was) {
+    renderScm(); renderBranch(); renderTree(); renderTabs();
+    refreshHeadTexts();
+  }
   // A switched branch has other pull requests; the window focus and every git change come through here too. Only while
   // Source Control is open, so background git activity doesn't use up GitHub's rate limit; opening it asks afresh.
   if (scmPageOpen) void refreshPrs();
@@ -326,7 +330,7 @@ Instructions:
   } catch (err: unknown) {
     const fallbackMsg = heuristicCommitMsg(currentFiles);
     typeScmMsg(fallbackMsg);
-    toast(`Commit message generated (${errMsg(err)})`);
+    toastError(`Commit message generated (${errMsg(err)})`);
   } finally {
     commitMsgPending = false;
     if (genBtnEl) {
@@ -626,7 +630,7 @@ function askGitTrust(info: GitTrustInfo): Promise<boolean> {
         } catch (e) {
           answer(false);
           closeModal();
-          toast(errMsg(e)); // it changed while open: the next git action asks with what is there now
+          toastError(errMsg(e)); // it changed while open: the next git action asks with what is there now
         }
       };
     }, () => answer(false));
@@ -694,10 +698,10 @@ async function diffLinesOf(f: GitFile, staged: boolean): Promise<string[]> {
   return (await api.git.diff(f.path, staged)).split('\n').filter(l => !/^(?:diff --git|index |--- |\+\+\+ )/.test(l));
 }
 async function showDiff(f: GitFile, staged: boolean): Promise<void> {
-  let body: string;
-  try { body = diffBody(await diffLinesOf(f, staged)); } catch (e) { toast(errMsg(e)); return; }
+  let rows: string[];
+  try { rows = diffRows(await diffLinesOf(f, staged)); } catch (e) { toastError(errMsg(e)); return; }
   const html = `<div class="diff-head"><span class="ico">${fileIcon(f.path)}</span><b>${esc(f.path)}</b><span class="pill">${staged ? 'Staged' : statusOf(f).title}</span></div>
-    <div class="diff">${body}</div>
+    <div class="diff"></div>
     <div class="row end mt-12"><button class="btn" id="diffOpen">Open File</button><button class="btn btn-primary" id="diffStage">${staged ? 'Unstage' : 'Stage'}</button></div>`;
   const toggleStage = () => void gitOp(() => (staged ? api.git.unstage([f.path], !!gitState.hasCommits) : api.git.stage([f.path])));
   // On the Source Control page the diff sits beside the changes; anywhere else it's a modal.
@@ -706,6 +710,7 @@ async function showDiff(f: GitFile, staged: boolean): Promise<void> {
     const before = document.querySelector<HTMLElement>('#scmDetail .scm-diff-view');
     const was = before && diffParts(before).map(g => g.map(e => e.outerHTML));
     showScmDetail(`<div class="scm-diff-view${was ? ' diff-swap' : ''}">${html}</div>`, el => {
+      fillDiff($('.diff', el), rows);
       if (was) fadeChangedParts(diffParts(el), was);
       $('#diffOpen', el).onclick = () => openFile(f.path); // beside the changes, which stay open
       // The file moves to the other list once staged or unstaged, so what's shown no longer matches it.
@@ -714,6 +719,7 @@ async function showDiff(f: GitFile, staged: boolean): Promise<void> {
     return;
   }
   openModal(html, m => {
+    fillDiff($('.diff', m), rows);
     $('#diffOpen', m).onclick = () => { closeModal(); openFile(f.path); };
     $('#diffStage', m).onclick = () => { closeModal(); toggleStage(); };
   }, undefined, 'top');
@@ -937,7 +943,7 @@ async function toggleCommit(hash: string): Promise<void> {
   placeCommitDetail(hash);
   if (commitDetails.has(hash)) return;
   try { commitDetails.set(hash, await api.git.show(hash)); } catch (e) {
-    toast(errMsg(e));
+    toastError(errMsg(e));
     if (openCommit === hash) { openCommit = null; closeCommitDetail(hash, true); }
     return;
   }
@@ -958,7 +964,7 @@ async function commitNow(): Promise<void> {
   if (!msg) { toast('Write a short message describing this checkpoint'); $('#scmMsg')?.focus(); return; }
   await saveAll();
   // An unsaved file would be left out of the commit (a never-saved Untitled one isn't part of the folder).
-  if ([...buffers.values()].some(b => isDirty(b) && !b.untitled)) { toast('Not committed: some files could not be saved'); return; }
+  if ([...buffers.values()].some(b => isDirty(b) && !b.untitled)) { toastError('Not committed: some files could not be saved'); return; }
   await refreshGit(); // the saves above, or an agent's `git add`, may not be in the last status yet
   const files = gitState.files ?? [];
   if (!files.length) { toast('Nothing to commit'); return; }

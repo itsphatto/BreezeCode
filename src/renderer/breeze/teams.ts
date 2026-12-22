@@ -250,7 +250,7 @@ function undoTeamFile(teamId: string, path: string, btn: HTMLButtonElement, tab:
     saveChat(tab);
   }, e => {
     btn.disabled = false;
-    toast(errMsg(e));
+    toastError(errMsg(e));
   });
 }
 
@@ -934,11 +934,31 @@ const AGENT_EVENTS: Partial<Record<AgentEvent['t'], (r: Run, ev: AgentEvent, tab
 // the flag, so its text eases on a panel resize like any other, and its artifacts run live; that drawing is the one saved.
 // A streaming reply's newest text, waiting for the next frame to be drawn.
 const streamText = new WeakMap<HTMLElement, string>();
+// Draws `html` in `el` keeping every part that is already there, so a long reply lays out only its new end and text
+// someone selected stays selected.
+const growMaker = document.createElement('template');
+function growInto(el: HTMLElement, html: string): void {
+  growMaker.innerHTML = html;
+  growNodes(el, growMaker.content);
+}
+function growNodes(el: Node, next: Node): void {
+  const old = [...el.childNodes], now = [...next.childNodes];
+  now.forEach((n, i) => {
+    const o = old[i];
+    if (!o) { el.appendChild(n); return; }
+    if (o.isEqualNode(n)) return;
+    if (o instanceof Text && n instanceof Text) {
+      if (n.data.startsWith(o.data)) o.appendData(n.data.slice(o.data.length)); else o.data = n.data;
+    } else if (o instanceof Element && n instanceof Element && o.cloneNode(false).isEqualNode(n.cloneNode(false))) growNodes(o, n);
+    else (o as ChildNode).replaceWith(n);
+  });
+  for (const o of old.slice(now.length)) o.remove();
+}
 function drawStream(body: HTMLElement, tab: AgentTabState): void {
   const text = streamText.get(body);
   streamText.delete(body);
   if (text === undefined || !('noGrow' in body.dataset)) return; // settleReply drew it whole meanwhile
-  body.innerHTML = md(text, true);
+  growInto(body, md(text, true));
   sfx.play('stream'); // a light patter while the answer streams in
   if (tab.id === activeTabId[tab.surfaceName]) scrollChat(SURFACES[tab.surfaceName]);
   saveChat(tab);
@@ -948,7 +968,7 @@ function settleReply(r: Run, tab: AgentTabState): void {
   const body = r.lastMsg?.querySelector<HTMLElement>('.body[data-no-grow]');
   if (!body) return;
   delete body.dataset.noGrow;
-  body.innerHTML = md(r.lastText);
+  growInto(body, md(r.lastText));
   saveChat(tab);
 }
 

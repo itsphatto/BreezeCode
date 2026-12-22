@@ -533,7 +533,7 @@ class Whiteboard {
       this.tool = 'select';
       this.render(); this.changed();
       return o;
-    } catch { toast("That picture couldn't be opened"); return null; }
+    } catch { toastError("That picture couldn't be opened"); return null; }
   }
   private readonly onPaste = (e: ClipboardEvent): void => {
     if (!this.root.isConnected || !this.root.offsetParent || !this.root.contains(document.activeElement) || document.activeElement === this.edit) return;

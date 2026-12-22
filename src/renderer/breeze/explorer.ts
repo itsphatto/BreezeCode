@@ -58,7 +58,7 @@ function treeRow(e: DirEntry, p: string, depth: number, decor: ReturnType<typeof
   const icon = e.dir ? folderIcon(e.name, open) : fileIcon(p);
   const nameHtml = e.dir ? `<span class="nm-base">${esc(e.name)}</span>` : fileNameHtml(e.name);
   const renaming = treeEdit?.rename === p;
-  return `<div class="${cls}" data-depth="${depth}" data-path="${escAttr(p)}" ${e.dir ? 'data-dir="1" ' : ''}draggable="${!renaming}"${showPathTips ? ` title="${escAttr(p)}"` : ''}>
+  return `<div class="${cls}" data-depth="${depth}" data-path="${escAttr(p)}" ${e.dir ? 'data-dir="1" ' : ''}role="treeitem" aria-level="${depth + 1}"${e.dir ? ` aria-expanded="${open}"` : ''} draggable="${!renaming}"${showPathTips ? ` title="${escAttr(p)}"` : ''}>
     <span class="chev ${chevClass(e, open)}">${CHEV}</span><span class="ico">${icon}</span>${renaming ? treeInputHtml(`Rename ${e.name}`) : `<span class="nm">${nameHtml}</span>`}${lockTag}${gitTag}${inTag}</div>`;
 }
 // Off: a .js compiled from a .ts beside it (generatedFiles, treecore.ts) is left out of the tree. The tree's right-click
@@ -78,34 +78,91 @@ function togglePathTips(): void {
 }
 // A session guest's Explorer shows the host's shared files instead (collab.ts sets this; true when it drew them).
 let collabTreeHook: ((el: HTMLElement) => boolean) | null = null;
+// The tree as a list, top to bottom. Past TREE_ALL rows only those near the view are in the page; empty space (breeze.css
+// #tree::before and ::after) stands in for the rest. `e` is null for a new entry's name box.
+interface TreeLine { e: DirEntry | null; p: string; depth: number; enter: boolean }
+const TREE_ALL = 150, TREE_SPARE = 30;
+let treeLines: TreeLine[] = [], treeDrawn = [0, 0], treeRowH = 26;
+let treeDecor: ReturnType<typeof gitDecor> | null = null;
+function drawTree(el: HTMLElement): void {
+  const n = treeLines.length;
+  let from = 0, to = n;
+  if (n > TREE_ALL) {
+    const row = $('.tree-item:not(.enter, .leaving, .tree-edit)', el);
+    if (row) treeRowH = parseFloat(getComputedStyle(row).height) || treeRowH;
+    const seen = Math.ceil(el.clientHeight / treeRowH);
+    from = clamp(Math.floor(el.scrollTop / treeRowH) - TREE_SPARE, 0, Math.max(0, n - seen - TREE_SPARE));
+    to = Math.min(n, from + seen + 2 * TREE_SPARE);
+    // A row being dragged or named can't leave the page: its drag would never end, and its box would close.
+    treeLines.forEach((l, i) => { if (!l.e || l.p === draggedTreePath || (treeEdit && l.p === treeEdit.rename)) { from = Math.min(from, i); to = Math.max(to, i + 1); } });
+  }
+  treeDrawn = [from, to];
+  treeRendering = true;
+  // Git and the watcher redraw often and usually change nothing, so unchanged rows are kept as they are.
+  patchRows(el, treeLines.slice(from, to).map(l => (l.e ? treeRow(l.e, l.p, l.depth, treeDecor!, l.enter) : treeEditRow(l.depth))));
+  treeRendering = false;
+  // Indentation is set through the DOM: the CSP allows no inline style attributes. Kept rows have theirs.
+  for (const row of $$('[data-depth]', el)) if (!row.style.paddingLeft) row.style.paddingLeft = `${4 + Number(row.dataset.depth) * 12}px`;
+  padTree(el, from * treeRowH, (n - to) * treeRowH);
+  markTreeCursor(el);
+}
+function padTree(el: HTMLElement, top: number, bottom: number): void {
+  el.style.setProperty('--tree-above', `${top}px`);
+  el.style.setProperty('--tree-below', `${bottom}px`);
+}
+function treeScrolled(): void {
+  const el = $('#tree'), n = treeLines.length;
+  if (n <= TREE_ALL) return;
+  const top = el.scrollTop / treeRowH, end = (el.scrollTop + el.clientHeight) / treeRowH;
+  if ((treeDrawn[0] > 0 && top < treeDrawn[0] + 10) || (treeDrawn[1] < n && end > treeDrawn[1] - 10)) drawTree(el);
+}
+$('#tree').addEventListener('scroll', treeScrolled, { passive: true });
+new ResizeObserver(treeScrolled).observe($('#tree')); // also when the Explorer is shown again
+function scrollTreeTo(p: string): void {
+  const el = $('#tree'), i = treeLines.findIndex(l => l.p === p);
+  if (i >= 0 && (i < treeDrawn[0] || i >= treeDrawn[1])) { el.scrollTop = i * treeRowH - el.clientHeight / 2; drawTree(el); }
+  treeRowEl(p)?.scrollIntoView({ block: 'nearest' });
+}
+const treeRowEl = (p: string): HTMLElement | null => $(`#tree .tree-item[data-path="${escAttr(p)}"]`);
+// The row the keys act on. The tree itself keeps the focus, so a redraw never loses it.
+function markTreeCursor(el: HTMLElement): void {
+  const p = treeSel ?? active, row = p ? treeRowEl(p) : null, was = $('#treeCursor');
+  if (was !== row) { was?.removeAttribute('id'); was?.removeAttribute('aria-selected'); }
+  if (row) { row.id = 'treeCursor'; row.setAttribute('aria-selected', 'true'); el.setAttribute('aria-activedescendant', 'treeCursor'); }
+  else el.removeAttribute('aria-activedescendant');
+  const rows = !!$('.tree-item[data-path]', el);
+  el.tabIndex = rows ? 0 : -1;
+  if (rows) el.setAttribute('role', 'tree'); else el.removeAttribute('role');
+}
 function renderTree(): void {
   const el = $('#tree');
-  if (collabTreeHook?.(el)) return;
+  treeLines = [];
+  if (collabTreeHook?.(el)) { padTree(el, 0, 0); markTreeCursor(el); return; }
   if (!rootInfo) {
+    padTree(el, 0, 0);
     if (restoringWorkspace) { el.innerHTML = skeletonRows(9); return; }
     el.innerHTML = `<div class="side-note">You have not opened a folder yet.<button class="btn btn-primary btn-sm" data-act="file.openFolder">Open Folder</button></div><div id="recentList"></div>`;
     void renderRecent();
+    markTreeCursor(el);
     return;
   }
-  const rows: string[] = [];
-  const decor = gitDecor();
+  treeDecor = gitDecor();
   treeErrs = errorPaths();
   if (rootInfo.solo) {
-    for (const p of openTabs) if (!isUntitled(p)) rows.push(treeRow({ name: p.slice(p.lastIndexOf('/') + 1), dir: false }, p, 0, decor, false));
-    if (rows.length) patchRows(el, rows);
-    else el.innerHTML = '<p class="side-note">No files open.</p>';
-    for (const row of $$('[data-depth]', el)) if (!row.style.paddingLeft) row.style.paddingLeft = '4px';
+    for (const p of openTabs) if (!isUntitled(p)) treeLines.push({ e: { name: p.slice(p.lastIndexOf('/') + 1), dir: false }, p, depth: 0, enter: false });
+    drawTree(el);
+    if (!treeLines.length) el.innerHTML = '<p class="side-note">No files open.</p>';
     return;
   }
   const walk = (rel: string, depth: number) => {
-    if (treeEdit && treeEdit.rename == null && treeEdit.dir === rel) rows.push(treeEditRow(depth)); // a new entry's name box tops its folder
+    if (treeEdit && treeEdit.rename == null && treeEdit.dir === rel) treeLines.push({ e: null, p: '', depth, enter: false }); // a new entry's name box tops its folder
     const list = dirCache.get(rel) ?? [];
     const generated = showGenerated ? null : generatedFiles(list);
     for (const e of list) {
       const p = joinPath(rel, e.name);
       if (generated?.has(e.name) && p !== active) continue; // compiled output beside its .ts; the open file always shows
       const isEntering = !!justExpanded && (rel === justExpanded || rel.startsWith(justExpanded + '/'));
-      rows.push(treeRow(e, p, depth, decor, isEntering));
+      treeLines.push({ e, p, depth, enter: isEntering });
       if (e.dir && expanded.has(p)) walk(p, depth + 1);
     }
   };
@@ -113,13 +170,9 @@ function renderTree(): void {
   // A name box survives redraws (the watcher, git) with its text and caret.
   const typing = $<HTMLInputElement>('#treeEditIn', el);
   if (typing && treeEdit) { treeEdit.value = typing.value; treeEdit.sel = [typing.selectionStart ?? 0, typing.selectionEnd ?? 0]; }
-  treeRendering = true;
-  // Git and the watcher redraw often and usually change nothing, so unchanged rows are kept as they are.
-  if (rows.length) patchRows(el, rows);
-  else el.innerHTML = '<p class="side-note">This folder is empty.</p>';
-  treeRendering = false;
-  // Indentation is set through the DOM: the CSP allows no inline style attributes. Kept rows have theirs.
-  for (const row of $$('[data-depth]', el)) if (!row.style.paddingLeft) row.style.paddingLeft = `${4 + Number(row.dataset.depth) * 12}px`;
+  drawTree(el);
+  if (!treeLines.length) el.innerHTML = '<p class="side-note">This folder is empty.</p>';
+  for (const l of treeLines) l.enter = false; // animated once, not again as they scroll back
   justExpanded = null;
   bindTreeEdit(el);
 }
@@ -145,8 +198,10 @@ function bindTreeEdit(el: HTMLElement): void {
   input.scrollIntoView({ block: 'nearest' });
   input.onkeydown = e => {
     e.stopPropagation(); // the tree's own keys (Delete removes the selected row) stay out of it
-    if (e.key === 'Enter') { e.preventDefault(); endTreeEdit(input.value.trim() || null); }
-    else if (e.key === 'Escape') { e.preventDefault(); endTreeEdit(null); }
+    if (e.key !== 'Enter' && e.key !== 'Escape') return;
+    e.preventDefault();
+    endTreeEdit(e.key === 'Enter' ? input.value.trim() || null : null);
+    $('#tree').focus({ preventScroll: true }); // the keys carry on in the tree
   };
   // Clicking away keeps what was typed, as in VS Code; an empty box just goes.
   input.onblur = () => { if (!treeRendering) endTreeEdit(input.value.trim() || null); };
@@ -258,36 +313,71 @@ $('#tree').addEventListener('click', e => {
   treeSel = p;
   if (t.dataset.dir) void toggleDir(p); else openFile(p);
 });
+// The arrow keys, as in other file trees: up and down move, right opens a folder or goes into it, left closes it or goes
+// to the folder it is in, Enter and Space do what a click does.
+function treeKey(key: string): boolean {
+  const el = $('#tree');
+  // A session guest's shared files aren't in treeLines; their rows are all in the page.
+  const list = treeLines.length ? treeLines.filter(l => l.e).map(l => ({ p: l.p, depth: l.depth, dir: l.e!.dir }))
+    : $$('.tree-item[data-path]', el).map(r => ({ p: r.dataset.path!, depth: Number(r.dataset.depth), dir: !!r.dataset.dir }));
+  if (!list.length) return false;
+  const i = list.findIndex(l => l.p === (treeSel ?? active)), at = list[i];
+  const open = !!at?.dir && list[i + 1]?.depth > at.depth;
+  let to = i;
+  if (key === 'ArrowDown') to = Math.min(list.length - 1, i + 1);
+  else if (key === 'ArrowUp') to = Math.max(0, i - 1);
+  else if (key === 'Home') to = 0;
+  else if (key === 'End') to = list.length - 1;
+  else if (key === 'ArrowRight' && open) to = i + 1;
+  else if (key === 'ArrowLeft' && at && !open) { to = i - 1; while (to >= 0 && list[to].depth >= at.depth) to--; }
+  else if (key === 'Enter' || key === ' ' || ((key === 'ArrowRight' || key === 'ArrowLeft') && at?.dir)) {
+    if (!at) return false;
+    scrollTreeTo(at.p);
+    treeRowEl(at.p)?.click();
+    return true;
+  } else return false;
+  el.classList.add('by-key');
+  if (to < 0) return true;
+  treeSel = list[to].p;
+  if (treeLines.length) drawTree(el); else markTreeCursor(el);
+  scrollTreeTo(treeSel);
+  markTreeCursor(el);
+  return true;
+}
+$('#tree').addEventListener('focus', e => { const el = e.currentTarget as HTMLElement, byKey = el.matches(':focus-visible'); el.classList.toggle('by-key', byKey); if (byKey && !$('#treeCursor')) treeKey('Home'); });
+$('#tree').addEventListener('blur', e => (e.currentTarget as HTMLElement).classList.remove('by-key'));
+$('#tree').addEventListener('pointerdown', e => (e.currentTarget as HTMLElement).classList.remove('by-key'));
 // The row last clicked in the explorer (a file or a folder); Delete removes it while the explorer has focus.
 let treeSel: string | null = null;
 $('#tree').addEventListener('keydown', e => {
+  if (e.target === e.currentTarget && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && treeKey(e.key)) { e.preventDefault(); return; }
   // Ctrl+X / Ctrl+C / Ctrl+V on the selected row, like the right-click menu. Not while renaming (an input has focus).
   if (e.ctrlKey && !e.altKey && !e.shiftKey && rootInfo && !(e.target as HTMLElement).closest('input')) {
     const k = e.key.toLowerCase();
     if (k === 'x' || k === 'c' || k === 'v') {
       const p = treeSel ?? active;
       if (p && collabRelOf(p) != null) return; // the host's files can't be cut or pasted from here
-      const row = p ? $(`#tree .tree-item[data-path="${escAttr(p)}"]`) : null;
+      const row = treeLines.find(l => l.e && l.p === p)?.e;
       if (k !== 'v' && (!p || !row)) return;
       e.preventDefault();
-      if (k === 'v') background(pasteEntry(p && row ? (row.dataset.dir ? p : dirName(p)) : ''));
+      if (k === 'v') background(pasteEntry(p && row ? (row.dir ? p : dirName(p)) : ''));
       else setTreeClip(p as string, k === 'x');
       return;
     }
   }
   if (e.key !== 'Delete' || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || !rootInfo) return;
   const p = treeSel ?? active;
-  const row = p ? $(`#tree .tree-item[data-path="${escAttr(p)}"]`) : null;
-  if (!p || !row) return;
+  const row = p ? treeRowEl(p) : null; // a session guest's files are only in the page
+  const dir = treeLines.find(l => l.e && l.p === p)?.e?.dir ?? (row ? !!row.dataset.dir : null);
+  if (!p || dir == null) return;
   e.preventDefault();
-  deleteEntry(p, !!row.dataset.dir);
+  deleteEntry(p, dir);
 });
 $('#tree').addEventListener('dragstart', e => {
   const row = (e.target as HTMLElement).closest<HTMLElement>('[data-path][draggable="true"]');
   if (!row) return;
   draggedTreePath = row.dataset.path as string;
   draggedTreeIsDir = !!row.dataset.dir;
-  forgetRow(row);
   row.classList.add('dragging');
   if (e.dataTransfer) {
     e.dataTransfer.effectAllowed = 'all';
@@ -364,10 +454,13 @@ $('#tree').addEventListener('contextmenu', e => {
   e.preventDefault();
   if ((e.target as HTMLElement).closest('.tree-input')) return; // right-clicking a name box keeps it open
   if (!rootInfo) return;
-  const t = (e.target as HTMLElement).closest<HTMLElement>('[data-path]');
+  // The menu key: the row the arrow keys are on.
+  const byKey = e.target === e.currentTarget && e.button !== 2 ? $('#treeCursor') : null;
+  const t = byKey ?? (e.target as HTMLElement).closest<HTMLElement>('[data-path]');
+  const box = byKey?.getBoundingClientRect(), x = box ? box.left + 24 : e.clientX, y = box ? box.bottom : e.clientY;
   const p = t?.dataset.path ?? '';
   const isDir = !t || !!t.dataset.dir;
-  if (t?.dataset.collab != null) { collabTreeMenu(e.clientX, e.clientY, t.dataset.collab, isDir); return; }
+  if (t?.dataset.collab != null) { collabTreeMenu(x, y, t.dataset.collab, isDir); return; }
   ctxPath = p || null; renderTree();
   const dir = isDir ? p : dirName(p);
   // The project root keeps the OS's own separators (backslashes on Windows), so the full path uses them too.
@@ -395,7 +488,7 @@ $('#tree').addEventListener('contextmenu', e => {
     { sep: true },
     { label: 'Attach to Agent Chat', run: () => background(attachToAgentChat(p, isDir)) },
   ] : [];
-  popupMenu(e.clientX, e.clientY, [
+  popupMenu(x, y, [
     { label: 'New File', run: () => background(newEntry(dir, false)) },
     { label: 'New Folder', run: () => background(newEntry(dir, true)) },
     ...fileItems,
@@ -475,7 +568,7 @@ async function newEntry(dir: string, folder: boolean): Promise<void> {
   const rel = joinPath(dir, name.replaceAll('\\', '/').replace(/^\/+/, ''));
   try {
     if (folder) await api.fs.createDir(rel); else await api.fs.createFile(rel);
-  } catch (e) { toast(errMsg(e)); return; }
+  } catch (e) { toastError(errMsg(e)); return; }
   for (let d = dirName(rel); d; d = dirName(d)) expanded.add(d);
   if (folder) expanded.add(rel);
   await refreshTree(); saveSession();
@@ -497,7 +590,7 @@ async function renameEntry(p: string): Promise<void> {
 }
 async function moveEntry(p: string, to: string): Promise<void> {
   if (p === to || bigMoveRefused(p)) return;
-  try { await api.fs.rename(p, to); } catch (e) { toast(errMsg(e)); return; }
+  try { await api.fs.rename(p, to); } catch (e) { toastError(errMsg(e)); return; }
   const move = (x: string) => {
     if (x === p) return to;
     return x.startsWith(p + '/') ? to + x.slice(p.length) : x;
@@ -535,7 +628,7 @@ function deleteEntry(p: string, isDir: boolean): void {
   background((async () => {
     const prev = treeOrder[dirName(p)];
     let stash: string | null;
-    try { stash = await trashEntry(p); } catch (e) { toast(errMsg(e)); return; }
+    try { stash = await trashEntry(p); } catch (e) { toastError(errMsg(e)); return; }
     pushAppAction({ type: 'tree-delete', path: p, isDir, stash, prevOrder: prev && [...prev], name: baseName(p) });
     toast(`Moved ${baseName(p)} to the ${binName()} · Ctrl+Z to undo`);
   })());
@@ -580,22 +673,34 @@ async function pasteEntry(dir: string): Promise<void> {
   if (dir === src || dir.startsWith(src + '/')) { toast("A folder can't be pasted inside itself"); return; }
   if (clip.cut && dirName(src) === dir) { treeClip = null; renderTree(); return; } // cut and pasted back where it was
   let taken: Set<string>;
-  try { taken = new Set((await api.fs.readDir(dir)).map(x => x.name.toLowerCase())); } catch (e) { toast(errMsg(e)); return; }
+  try { taken = new Set((await api.fs.readDir(dir)).map(x => x.name.toLowerCase())); } catch (e) { toastError(errMsg(e)); return; }
   const to = joinPath(dir, freeName(baseName(src), taken));
   if (clip.cut) {
     if (bigMoveRefused(src)) return;
     treeClip = null;
     await moveEntry(src, to);
   } else {
-    try { await api.fs.copy(src, to); } catch (e) { toast(errMsg(e)); return; }
+    try { await api.fs.copy(src, to); } catch (e) { toastError(errMsg(e)); return; }
     for (let d = dir; d; d = dirName(d)) expanded.add(d);
     await refreshTree(); saveSession();
   }
   toast(`${clip.cut ? 'Moved' : 'Pasted'} ${baseName(to)}`);
 }
 
-const diffBody = (lines: string[]): string =>
-  lines.map(l => `<div class="dl ${diffLineClass(l)}">${esc(l) || ' '}</div>`).join('') || '<div class="dl">No textual changes.</div>';
+const diffRows = (lines: string[]): string[] =>
+  lines.length ? lines.map(l => `<div class="dl ${diffLineClass(l)}">${esc(l) || ' '}</div>`) : ['<div class="dl">No textual changes.</div>'];
+// A long diff is drawn in parts: the first lines now, more as its end scrolls near.
+function fillDiff(el: HTMLElement, rows: string[]): void {
+  let n = 500;
+  el.innerHTML = rows.slice(0, n).join('');
+  el.onscroll = rows.length <= n ? null : () => {
+    if (el.scrollHeight - el.scrollTop - el.clientHeight > 3000) return;
+    const more = Math.min(n, 4000); // bigger parts further in, so the end of a huge one isn't far
+    el.insertAdjacentHTML('beforeend', rows.slice(n, n + more).join(''));
+    n += more;
+    if (n >= rows.length) el.onscroll = null;
+  };
+}
 
 async function addToGitignore(p: string, isDir: boolean): Promise<void> {
   const entry = `/${p}${isDir ? '/' : ''}`;
@@ -606,7 +711,7 @@ async function addToGitignore(p: string, isDir: boolean): Promise<void> {
   if (!listed) {
     const nl = text.includes('\r\n') ? '\r\n' : '\n';
     const next = text + (text && !text.endsWith('\n') ? nl : '') + entry + nl;
-    try { await api.fs.writeFile('.gitignore', next); } catch (e) { toast(errMsg(e)); return; }
+    try { await api.fs.writeFile('.gitignore', next); } catch (e) { toastError(errMsg(e)); return; }
     const open = buffers.get('.gitignore');
     if (open?.kind === 'text' && !isDirty(open)) await reloadText(open);
     if (!dirCache.has('') || !(dirCache.get('') ?? []).some(x => x.name === '.gitignore')) await refreshTree();
@@ -629,7 +734,7 @@ async function removeFromGitignore(p: string): Promise<void> {
   const lines = text.split(/\r?\n/);
   const kept = lines.filter(l => !names.has(l.trim()));
   if (kept.length === lines.length) { toast(`${p} is ignored by a pattern, not a line of its own. Edit .gitignore to change it`); return; }
-  try { await api.fs.writeFile('.gitignore', kept.join(nl)); } catch (e) { toast(errMsg(e)); return; }
+  try { await api.fs.writeFile('.gitignore', kept.join(nl)); } catch (e) { toastError(errMsg(e)); return; }
   const open = buffers.get('.gitignore');
   if (open?.kind === 'text' && !isDirty(open)) await reloadText(open);
   queueGitRefresh();
@@ -638,7 +743,7 @@ async function removeFromGitignore(p: string): Promise<void> {
 
 async function showFileHistory(p: string): Promise<void> {
   let commits: { hash: string; author: string; when: string; subject: string }[];
-  try { commits = await api.git.fileLog(p); } catch (e) { toast(/not a git repository/i.test(errMsg(e)) ? 'This folder is not a git repository' : errMsg(e)); return; }
+  try { commits = await api.git.fileLog(p); } catch (e) { toastError(/not a git repository/i.test(errMsg(e)) ? 'This folder is not a git repository' : errMsg(e)); return; }
   if (!commits.length) { toast(`${baseName(p)} has no commits yet`); return; }
   const list = commits.map(c => `<button class="fh-row" type="button" data-hash="${escAttr(c.hash)}"><span class="fh-hash">${esc(c.hash.slice(0, 7))}</span><span class="fh-subj">${esc(c.subject)}</span><span class="fh-meta">${esc(c.author)} · ${esc(c.when)}</span></button>`).join('');
   openModal(`<div class="diff-head"><span class="ico">${fileIcon(p)}</span><b>${esc(p)}</b><span class="pill" id="fhPill">${plural(commits.length, 'commit')}</span></div>
@@ -655,10 +760,11 @@ async function showFileHistory(p: string): Promise<void> {
       const hash = row.dataset.hash as string;
       background((async () => {
         let text: string;
-        try { text = await api.git.fileShow(hash, p); } catch (e) { toast(errMsg(e)); return; }
+        try { text = await api.git.fileShow(hash, p); } catch (e) { toastError(errMsg(e)); return; }
         const lines = text.split('\n').filter(l => !/^(?:diff --git|index |--- |\+\+\+ |new file mode|deleted file mode|similarity index|rename (?:from|to) )/.test(l));
-        diffEl.innerHTML = diffBody(lines);
+        fillDiff(diffEl, diffRows(lines));
         listEl.hidden = true; diffEl.hidden = false; back.hidden = false;
+        diffEl.scrollTop = 0;
         pill.textContent = hash.slice(0, 7);
       })());
     };
@@ -856,11 +962,16 @@ function placeTypeHand(b: EditorBuffer, cw: number): void {
 }
 
 api.fs.onChange(paths => background((async () => {
-  queueGitRefresh();
-  // Reload changed folders, and changed paths that are themselves cached folders (e.g. created then filled).
-  const dirs = new Set([...paths.map(dirName), ...paths].filter(d => dirCache.has(d)));
-  await Promise.all([...dirs].map(loadDir));
-  renderTreeAnimated();
+  // Files git ignores (logs, build output) can't change its status.
+  const ignored = new Set(gitState.ignored ?? []);
+  if (paths.some(p => p.startsWith('.git') || !isIgnoredPath(p, ignored))) queueGitRefresh();
+  // Reload changed folders, and changed paths that are themselves cached folders (e.g. created then filled). A file that
+  // was only written to leaves the listing, and so the tree, as it is.
+  const dirs = [...new Set([...paths.map(dirName), ...paths])].filter(d => dirCache.has(d));
+  const listing = () => JSON.stringify(dirs.map(d => dirCache.get(d)));
+  const was = listing();
+  await Promise.all(dirs.map(loadDir));
+  if (listing() !== was) renderTreeAnimated();
   const changed = paths.map(p => buffers.get(p)).filter((b): b is EditorBuffer => !!b);
   await Promise.all(changed.map(b => {
     if ((b.kind === 'image' || b.kind === 'video') && b.url?.startsWith('file:') || b.kind === 'pdf' && b.url) return reloadImage(b);

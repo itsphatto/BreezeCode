@@ -36,9 +36,10 @@ const NodeResponse = globalThis.Response;
 // Node's Response refuses status 101; Cloudflare's takes it.
 g.Response = class extends NodeResponse { constructor(b: BodyInit | null, i?: ResponseInit) { const up = i?.status === 101; super(b, up ? { status: 200 } : i); if (up) Object.defineProperty(this, 'status', { value: 101 }); } };
 let checks = 0;
-g.fetch = async (_u: string, init: { headers: { Authorization: string } }) => {
+g.fetch = async (u: string, init: { headers: { Authorization: string } }) => {
   checks++;
   await new Promise(r => setImmediate(r));
+  if (u.includes('googleapis')) return NodeResponse.json({ sub: init.headers.Authorization.slice(7), email: 'someone@example.com' });
   return NodeResponse.json({ login: init.headers.Authorization.slice(7) });
 };
 
@@ -69,6 +70,22 @@ test('two sign-ins on one socket never join twice', async () => {
   assert.equal(checks, 1);
   assert.equal(ws.closed, 4001);
   assert.equal(host.sent.filter(m => m.includes('peer-joined')).length, 0);
+});
+
+test('a Google account joins under a steady id, never its email', async () => {
+  const { s, connect, hello } = object();
+  const host = (await connect('host')).ws;
+  await hello(host, 'host');
+  for (const token of ['111', '111', '222']) {
+    const { ws } = await connect('guest');
+    await s.webSocketMessage(ws as never, JSON.stringify({ t: 'hello', provider: 'google', token }));
+  }
+  const users = host.sent.filter(m => m.includes('peer-joined')).map(m => JSON.parse(m).user);
+  assert.equal(users.length, 3);
+  assert.ok(!host.sent.join().includes('example.com'));
+  assert.equal(users[0].name, 'Google user');
+  assert.equal(users[0].login, users[1].login);
+  assert.notEqual(users[0].login, users[2].login);
 });
 
 test('someone who leaves while their sign-in is checked does not join', async () => {

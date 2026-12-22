@@ -163,7 +163,7 @@ async function collabShare(): Promise<void> {
   if (collab.mode) { collabQuick(); return; }
   if (!rootInfo) { toast('Open a folder to share it'); return; }
   const r = await api.collab.share();
-  if ('error' in r) { toast(r.error); return; }
+  if ('error' in r) { toastError(r.error); return; }
   collab.mode = 'host';
   collab.role = 'host';
   collab.readOnly = false;
@@ -178,7 +178,7 @@ async function collabShare(): Promise<void> {
 // The invite link to the clipboard, with a toast saying so (no dialog in the way).
 function collabCopyLink(msg = 'Invite link copied'): void {
   if (!collab.httpsLink) return;
-  void navigator.clipboard.writeText(collab.httpsLink).then(() => toast(msg), () => toast('Couldn\'t copy the invite link'));
+  void navigator.clipboard.writeText(collab.httpsLink).then(() => toast(msg), () => toastError('Couldn\'t copy the invite link'));
 }
 
 // The status bar button during a session: the host copies the link again, a guest goes to the shared files.
@@ -199,6 +199,9 @@ async function collabEnd(): Promise<void> {
   toast('Session ended');
 }
 
+// Under a person's name: their GitHub username. Someone signed in with Google has none, and their email isn't shown.
+const collabHandle = (login: string) => login ? `@${esc(login)}` : 'Google account';
+
 // Join requests wait in a small card in the corner, one per person, so a dialog that's open stays open.
 function collabAsk(peer: string, user: CollabUser): void {
   let box = document.getElementById('collabAsks');
@@ -210,7 +213,7 @@ function collabAsk(peer: string, user: CollabUser): void {
   }
   const card = document.createElement('div');
   card.className = 'collab-ask';
-  card.innerHTML = `${user.avatar ? `<img src="${escAttr(user.avatar)}" alt="">` : ''}<div class="collab-ask-text"><b>${esc(user.name)}</b> (@${esc(user.login)}) wants to join</div>
+  card.innerHTML = `${user.avatar ? `<img src="${escAttr(user.avatar)}" alt="">` : ''}<div class="collab-ask-text"><b>${esc(user.name)}</b> (${collabHandle(user.provider === 'google' ? '' : user.login)}) wants to join</div>
     <div class="row end"><button class="btn" data-r="">Deny</button><button class="btn" data-r="read">Allow (read-only)</button><button class="btn btn-primary" data-r="edit">Allow (edit)</button></div>`;
   card.querySelectorAll<HTMLButtonElement>('button').forEach(btn => btn.onclick = () => {
     const role = btn.dataset.r as CollabRole | '';
@@ -230,7 +233,7 @@ async function collabJoin(link?: string): Promise<void> {
   const l = link ?? await askName('Join a session', '', 'Join');
   if (!l) return;
   const r = await api.collab.join(l.trim());
-  if ('error' in r) { toast(r.error); return; }
+  if ('error' in r) { toastError(r.error); return; }
   collab.mode = 'guest';
   collab.role = null;
   collab.readOnly = true;
@@ -249,7 +252,7 @@ async function collabOpen(rel: string): Promise<void> {
   const path = collabBufferPath(rel);
   if (!buffers.has(path)) {
     const r = await api.collab.open(rel);
-    if ('error' in r) { toast(r.error); return; }
+    if ('error' in r) { toastError(r.error); return; }
     if (!buffers.has(path)) {
       const b: EditorBuffer = { path, size: r.text.length, kind: 'text', eol: '\n', text: r.text, saved: r.text, ta: null, undo: [], redo: [], lastEdit: null, docSkip: true };
       b.ta = createSurface(b);
@@ -347,7 +350,7 @@ collabTreeHook = el => {
     for (const e of kids.get(dir) ?? []) {
       const open = e.dir && collabExpanded.has(e.path);
       const cls = ['tree-item', e.path === activeRel ? 'on' : '', !e.dir && !openable.get(e.path) ? 'git-ignored' : ''].filter(Boolean).join(' ');
-      rows.push(`<div class="${cls}" data-depth="${depth}" data-path="${escAttr(collabBufferPath(e.path))}" data-collab="${escAttr(e.path)}" ${e.dir ? 'data-dir="1" ' : ''}draggable="false">
+      rows.push(`<div class="${cls}" data-depth="${depth}" data-path="${escAttr(collabBufferPath(e.path))}" data-collab="${escAttr(e.path)}" ${e.dir ? 'data-dir="1" ' : ''}role="treeitem" aria-level="${depth + 1}"${e.dir ? ` aria-expanded="${open}"` : ''} draggable="false">
         <span class="chev ${e.dir ? (open ? 'open' : '') : 'none'}">${CHEV}</span><span class="ico">${e.dir ? folderIcon(e.name, open) : fileIcon(e.path)}</span><span class="nm">${e.dir ? `<span class="nm-base">${esc(e.name)}</span>` : fileNameHtml(e.name)}</span></div>`);
       if (open) walk(e.path, depth + 1);
     }
@@ -424,7 +427,7 @@ function renderPeople(): void {
   const who = (p: CollabParticipant) => {
     const on = collab.follow === p.peer, name = escAttr(p.name || p.login);
     const inner = `<span class="ppl-av">${p.avatar ? `<img src="${escAttr(p.avatar)}" alt="">` : esc(initialsOf(p.name || p.login))}</span>
-      <span class="ppl-who"><span class="ppl-name">${esc(p.name || p.login)}</span><span class="ppl-sub">${on ? 'Following' : `@${esc(p.login)}`}</span></span>`;
+      <span class="ppl-who"><span class="ppl-name">${esc(p.name || p.login)}</span><span class="ppl-sub">${on ? 'Following' : collabHandle(p.login)}</span></span>`;
     return p.peer === collab.me ? inner : `<button class="ppl-follow" data-follow="${escAttr(p.peer)}" aria-pressed="${on}" title="${on ? `Stop following ${name}` : `Follow ${name}'s cursor`}">${inner}</button>`;
   };
   const rows = collab.people.map(p => `<li class="ppl-row${collab.follow === p.peer ? ' on' : ''}" data-who="${escAttr(p.color)}">
@@ -466,7 +469,7 @@ function collabPeopleHtml(): string {
   return collab.people.map(p => `<li class="collab-person">
       <span class="collab-dot" style="--who:${escAttr(p.color)}"></span>
       ${p.avatar ? `<img src="${escAttr(p.avatar)}" alt="">` : ''}
-      <span class="collab-name">${esc(p.name)} <span class="sub">@${esc(p.login)}</span></span>
+      <span class="collab-name">${esc(p.name)} <span class="sub">${collabHandle(p.login)}</span></span>
       ${p.role === 'host' ? '<span class="collab-badge">Host</span>' : p.role === 'read' ? '<span class="collab-badge">Read-only</span>' : ''}
       ${host && p.role !== 'host' ? `<button class="btn" data-kick="${escAttr(p.peer)}">Kick</button>` : ''}
     </li>`).join('');
@@ -574,7 +577,7 @@ function collabOnStatus(status: CollabStatus, detail?: string): void {
     case 'denied': toast('The host didn\'t let you in'); break;
     case 'kicked': toast('The host removed you from the session'); break;
     case 'ended': toast(detail || 'The session ended'); break;
-    case 'failed': toast(`The session stopped: ${detail || 'connection lost'}`); break;
+    case 'failed': toastError(`The session stopped: ${detail || 'connection lost'}`); break;
   }
   collabReset();
 }
@@ -597,7 +600,7 @@ api.collab.onMoveRequest(({ id, rel, moved, isDir, who }) => {
     pushAppAction({ type: 'tree-delete', path: rel, isDir, stash, prevOrder: undefined, name: baseName(rel) });
     toast(`${who} deleted ${baseName(rel)} · Ctrl+Z to undo`);
   }) : moveEntry(rel, moved).then(() => toast(`${who} renamed ${baseName(rel)} to ${baseName(moved)}`));
-  done.catch(e => toast(errMsg(e))).finally(() => void api.collab.reply(id, true));
+  done.catch(e => toastError(errMsg(e))).finally(() => void api.collab.reply(id, true));
 });
 // Started from a breeze://join/ link.
 void api.collab.pendingInvite().then(id => { if (id) void collabJoin(id); });

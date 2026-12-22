@@ -30,7 +30,7 @@ const app = [
   `const LINE_ICONS = {\n${platform.match(/^ {2}ob[A-Z]\w*: \[\[.*$/gm).join('\n')}\n};`,
   cut(platform, 'const formatAttr', '\nconst iconBody'), cut(platform, 'const iconBody', '// The speaker shows'),
   cut(platform, 'function svgIcon', '\n}\n') + '\n}', cut(platform, 'function paintIcons', '\n}\n') + '\n}',
-  cut(agents, 'const MORPH_MS', 'const DOT_STYLES'), line(agents, 'const stillMotion'), cut(agents, 'interface CharBox', '// Where each visible dot is'),
+  cut(agents, 'const MORPH_MS', 'const DOT_STYLES'), cut(core, 'const stillQuery', '\n};\n') + '\n};', cut(agents, 'interface CharBox', '// Where each visible dot is'),
   cut(read('breeze/power.ts'), 'function decorVisible', '\n}\n') + '\n}',
   cut(steps, 'const STEP = {', '// While setup is up, the window buttons'),
   cut(steps, 'const initialsOf', 'function renderUser'),

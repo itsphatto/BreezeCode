@@ -158,8 +158,7 @@ function paintSearchErr(): void {
 function tabHtml(n: string): string {
   const lock = locks[n];
   const b = buffers.get(n);
-  const cls = ['tab', n === active ? 'on' : '', isDirty(b) ? 'dirty' : '', b?.diags?.length ? 'has-err' : '', seenTabs.has(n) ? '' : 'enter'].filter(Boolean).join(' ');
-  seenTabs.add(n);
+  const cls = ['tab', n === active ? 'on' : '', isDirty(b) ? 'dirty' : '', b?.diags?.length ? 'has-err' : ''].filter(Boolean).join(' ');
   const dot = lock ? `<span class="dot tint-ink-${lock.agent}" title="${escAttr(`${agentNameOf(lock.agent)} is editing this`)}"></span>` : '';
   const f = gitState.files?.find(x => x.path === n);
   const st = f && statusOf(f);
@@ -210,8 +209,21 @@ function renderTabs(): void {
     const keep = oldRun && oldKind === runKind ? oldRun : null;
     // The split button stays too: rebuilt under the pointer that just clicked it, it replayed its hover bounce.
     const oldSplit = tabsEl.querySelector<HTMLElement>('.tab-split');
-    for (const c of [...tabsEl.children]) if (c !== keep && c !== oldSplit && !c.classList.contains('ghost')) c.remove();
-    tabsEl.insertAdjacentHTML('afterbegin', openTabs.map(tabHtml).join(''));
+    // A tab that looks the same stays as it is; a save or a git change remakes only the tabs it shows on.
+    const old = new Map($$<HTMLElement>('[data-tab]', tabsEl).map(t => [t.dataset.tab as string, t]));
+    const tabs = openTabs.map(n => {
+      const html = tabHtml(n), was = old.get(n);
+      if (was && drawnHtml.get(was) === html) return was;
+      rowMaker.innerHTML = html;
+      const t = rowMaker.content.firstElementChild as HTMLElement;
+      drawnHtml.set(t, html);
+      if (!seenTabs.has(n)) t.classList.add('enter');
+      seenTabs.add(n);
+      return t;
+    });
+    const stay = new Set<Element | null>([...tabs, keep, oldSplit]);
+    for (const c of [...tabsEl.children]) if (!stay.has(c) && !c.classList.contains('ghost')) c.remove();
+    tabs.forEach((t, i) => { if (tabsEl.children[i] !== t) tabsEl.insertBefore(t, tabsEl.children[i] ?? null); });
     if (!oldSplit) tabsEl.insertAdjacentHTML('beforeend', splitBtn);
     const split = $('.tab-split', tabsEl);
     split.classList.toggle('on', !!splitPath);
@@ -292,9 +304,8 @@ function followTabRunFold(): void {
 }
 // Resizing the window or a panel squeezes the tabs, so the line under the open one follows at once (no glide).
 const fitTabs = () => { fitTabRunBtn(); placeTabInk(true); markCutTabNames(); };
-new ResizeObserver(() => { if (!sashDragging() && !layoutSliding()) fitTabs(); }).observe($('#tabs'));
+new ResizeObserver(() => { if (!sashDragging()) fitTabs(); }).observe($('#tabs'));
 addEventListener('sashdragend', fitTabs);
-addEventListener('layoutslideend', fitTabs); // a panel slid open or shut beside the editor: fitted once, at the end
 // A squeezed tab name is clipped with a fade rather than an ellipsis: an ellipsis drops whole letters, leaving a gap
 // before the extension that jumps about as the strip is resized. Only names that don't fit get the fade.
 function markCutTabNames(): void {
@@ -332,7 +343,7 @@ function placeTabInk(instant = false): void {
   inkAt = next;
 }
 // A new tab grows in; the line follows its final width once it has.
-$('#tabs').addEventListener('animationend', e => { if ((e.target as HTMLElement).classList.contains('tab')) { placeTabInk(); markCutTabNames(); } });
+$('#tabs').addEventListener('animationend', e => { if ((e.target as HTMLElement).classList.contains('tab')) { (e.target as HTMLElement).classList.remove('enter'); placeTabInk(); markCutTabNames(); } });
 $('#tabs').addEventListener('click', e => {
   if ((e.target as HTMLElement).closest('[data-run-file]')) { run('run.file'); return; }
   if ((e.target as HTMLElement).closest('[data-preview-file]')) { if (active) { void startPreview(active); } return; }
@@ -396,10 +407,29 @@ function afterTabsFold(els: HTMLElement[], done: () => void): void {
 function catchUpAfterClose(): void {
   requestIdleCallback(() => { renderTree(); saveSession(); }, { timeout: 300 });
 }
+/* ----- Reopen Closed Editor: the files closed here, last first, each back in its place in the strip ----- */
+let closedTabs: { path: string; at: number }[] = [];
+function noteClosed(paths: string[]): void {
+  closedTabs.push(...paths.filter(p => openTabs.includes(p) && !isUntitled(p)).map(path => ({ path, at: openTabs.indexOf(path) })));
+  closedTabs = closedTabs.slice(-30);
+}
+const lastClosed = () => [...closedTabs].reverse().find(c => !openTabs.includes(c.path));
+async function reopenClosed(): Promise<void> {
+  const c = lastClosed();
+  if (!c) return;
+  closedTabs = closedTabs.slice(0, closedTabs.lastIndexOf(c));
+  await actuallyOpen(c.path);
+  const i = openTabs.indexOf(c.path);
+  if (i < 0) return; // deleted since: opening it said so
+  openTabs.splice(i, 1);
+  openTabs.splice(c.at, 0, c.path);
+  renderTabs(); saveSession();
+}
 // Closes several tabs at once, asking once about any unsaved ones.
 function closeTabs(paths: string[]): void {
   const dirty = paths.map(p => buffers.get(p)).filter((b): b is EditorBuffer => isDirty(b));
   const finish = () => {
+    noteClosed(paths);
     const tabEls = paths.map(p => $(`#tabs [data-tab="${CSS.escape(p)}"]`)).filter((el): el is HTMLElement => !!el);
     const isClosingAll = paths.length >= openTabs.length;
     if (tabEls.length) {
@@ -451,7 +481,7 @@ function closeTabs(paths: string[]): void {
 function revealInTree(p: string): void {
   for (let d = dirName(p); d; d = dirName(d)) expanded.add(d);
   showView('files', true);
-  background(refreshTree().then(() => $$('#tree [data-path]').find(el => el.dataset.path === p)?.scrollIntoView({ block: 'nearest' })));
+  background(refreshTree().then(() => scrollTreeTo(p)));
 }
 // Right-clicking a tab: close it, the others, the ones to its right, the saved ones or all of them.
 $('#tabs').addEventListener('contextmenu', e => {
@@ -468,6 +498,7 @@ $('#tabs').addEventListener('contextmenu', e => {
     { label: 'Close Tabs to the Right', enabled: () => right.length > 0, run: () => closeTabs(right) },
     { label: 'Close Saved Tabs', enabled: () => saved.length > 0, run: () => closeTabs(saved) },
     { label: 'Close All Tabs', run: () => closeTabs([...openTabs]) },
+    { label: 'Reopen Closed Editor', key: keyOf('file.reopenEditor') || undefined, enabled: () => !!lastClosed(), run: () => run('file.reopenEditor') },
     { sep: true },
     { label: 'Open in Split Right', enabled: () => buffers.get(p)?.kind === 'text', run: () => { openSplit(p, true); renderTabs(); } },
     { sep: true },
@@ -517,6 +548,7 @@ function dragTabEnd(e: PointerEvent): void {
   justDragged = true;
   setTimeout(() => { justDragged = false; }, 0);
   $('#tabs').classList.remove('drag-active');
+  forgetRow(d.el); // drawn afresh, without the drag's classes and place
   openTabs = $$('#tabs [data-tab]').map(t => t.dataset.tab as string);
   const rest = e.clientX - d.startX;
   setActive(d.path);
@@ -562,6 +594,7 @@ function closeTab(path: string): void {
     const staying = openTabs.filter(p => p !== path && !folding.has(p));
     const isLastTab = !staying.length;
     if (!tabEl?.classList.contains('closing')) sfx.play('remove');
+    if (!tabEl?.classList.contains('closing')) noteClosed([path]);
     if (tabEl) {
       if (tabEl.classList.contains('closing')) return;
       if (!isLastTab) slideInkOnClose([...folding, path]);
@@ -639,7 +672,7 @@ async function saveFile(path: string | null = active): Promise<boolean> {
     // Through the engine, or the old way without a document; either way the text the file now holds, which is what
     // counts as saved (typing during the save may have moved b.text on from when it began).
     text = await docSave(b);
-  } catch (e) { toast(`Couldn't save ${baseName(b.path)}: ${errMsg(e)}`); return false; }
+  } catch (e) { toastError(`Couldn't save ${baseName(b.path)}: ${errMsg(e)}`); return false; }
   b.saved = text;
   b.disk = undefined;
   renderTabs(); renderTree(); flushSession();
@@ -654,7 +687,7 @@ async function saveUntitled(b: EditorBuffer): Promise<boolean> {
   toast(`Choose where to save ${name}`);
   const text = b.eol === '\r\n' ? b.text.replaceAll('\n', '\r\n') : b.text;
   let r: LaunchInfo | null;
-  try { r = await api.fs.newFile(name, text); } catch (e) { toast(`Couldn't save ${name}: ${errMsg(e)}`); return false; }
+  try { r = await api.fs.newFile(name, text); } catch (e) { toastError(`Couldn't save ${name}: ${errMsg(e)}`); return false; }
   if (!r?.open) return false;
   const at = openTabs.indexOf(b.path);
   const caret = b.ta ? [b.ta.selectionStart, b.ta.selectionEnd] : [0, 0];

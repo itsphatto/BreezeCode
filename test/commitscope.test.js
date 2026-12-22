@@ -14,7 +14,7 @@ async function commit(files, { answer = null, unsaved = false } = {}) {
     gitState: { files, hasRemote: false },
     buffers: new Map(unsaved ? [['a', {}]] : []),
     isDirty: () => true,
-    scmDraft: () => 'msg', setScmDraft() {}, renderScm() {}, toast() {}, sfx: { play() {} },
+    scmDraft: () => 'msg', setScmDraft() {}, renderScm() {}, toast() {}, toastError() {}, sfx: { play() {} },
     saveAll: async () => {}, refreshGit: async () => {},
     askCommitScope: async () => answer,
     gitOp: async op => { await op(); return true; },

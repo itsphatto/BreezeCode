@@ -97,6 +97,24 @@ test('join needs approval', async () => {
   assert.deepEqual(g.statuses, ['waiting']);
 });
 
+test("guests aren't told a Google user's email", async () => {
+  const s = setup();
+  const g = s.guest();
+  await settle();
+  s.host.approve(s.requests[0].peer, 'edit');
+  const ada = { provider: 'google', login: 'ada@example.com', name: 'ada@example.com', avatar: '' };
+  live.push(new GuestSession({ link: s.relay.connect('guest', ada) }));
+  await settle();
+  let seen;
+  g.on('participants', p => { seen = p; });
+  s.host.approve(s.requests.find(r => r.user.login === ada.login).peer, 'read');
+  await settle();
+  assert.equal(seen.length, 3);
+  assert.ok(!JSON.stringify(seen).includes('@'));
+  assert.equal(seen[2].name, 'Google user');
+  assert.equal(seen[1].login, 'g');
+});
+
 test('deny sends denied', async () => {
   const s = setup();
   const g = s.guest();

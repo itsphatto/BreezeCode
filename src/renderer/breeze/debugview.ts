@@ -304,7 +304,7 @@ async function installNetcoredbg(): Promise<void> {
   dbgNcdBusy = true;
   renderDbgNote();
   try { await api.debug.installNetcoredbg(); }
-  catch (e) { toast(`netcoredbg didn't download: ${errMsg(e)}`); return; }
+  catch (e) { toastError(`netcoredbg didn't download: ${errMsg(e)}`); return; }
   finally { dbgNcdBusy = false; renderDbgNote(); }
   toast('netcoredbg is ready');
   if (debugFile) void startDebugFile(debugFile);

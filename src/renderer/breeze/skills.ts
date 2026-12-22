@@ -259,7 +259,7 @@ const skillAgentName = (s: AgentSkill) => agentLabel(s.agent);
 
 async function viewSkill(s: AgentSkill): Promise<void> {
   let text = '';
-  try { text = await api.skills.read(s.file); } catch (e) { toast(`Couldn't open ${s.name}: ${errMsg(e)}`); return; }
+  try { text = await api.skills.read(s.file); } catch (e) { toastError(`Couldn't open ${s.name}: ${errMsg(e)}`); return; }
   const body = text.replace(/^﻿?---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
   const where = s.plugin ? `Plugin ${s.plugin}` : `${skillAgentName(s)} · ${SKILL_TAGS[s.scope]?.[0].toLowerCase() ?? 'your skills'}`;
   const del = s.removable ? holdDelHtml(s.name, 'id="skillViewDel"') : '';
@@ -280,7 +280,7 @@ async function removeSkill(s: AgentSkill): Promise<void> {
   try {
     await api.skills.remove(s.id);
     toast(`Removed ${s.name}. Restore it from the Recycle Bin to get it back.`);
-  } catch (e) { toast(`Couldn't remove ${s.name}: ${errMsg(e)}`); }
+  } catch (e) { toastError(`Couldn't remove ${s.name}: ${errMsg(e)}`); }
   await refreshSkills();
 }
 
@@ -304,7 +304,7 @@ extBody.addEventListener('click', e => {
       show(v);
       if (skillData) setSlashSkills(skillData);
       toast(v ? `${p?.name ?? id} is on` : `${p?.name ?? id} is off: Claude Code won't load its skills in new chats`);
-    }).catch(err => { show(!on); toast(`Couldn't change ${id}: ${errMsg(err)}`); }));
+    }).catch(err => { show(!on); toastError(`Couldn't change ${id}: ${errMsg(err)}`); }));
     return;
   }
   // Plugins fold in place, so the body and chevron animate.
