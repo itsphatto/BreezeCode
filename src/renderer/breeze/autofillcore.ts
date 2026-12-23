@@ -23,6 +23,14 @@ function partStarts(word: string): boolean[] {
 
 const runsIn = (marks: number[]) => marks.filter((m, i) => i === 0 || m !== marks[i - 1] + 1).length;
 
+// Whether `typed` (in small letters) could fit `word`: its letters are there, in order. Most words stop here.
+function hasLetters(typed: string, word: string): boolean {
+  const w = word.toLowerCase();
+  let k = 0;
+  for (let i = 0; i < w.length && k < typed.length; i++) if (w[i] === typed[k]) k++;
+  return k === typed.length;
+}
+
 // How `typed` fits `word`. Tier 0: it starts the word exactly; 1: in another case; 2: its letters pick out the word's
 // parts from the first one on (gebi → getElementById, ael → addEventListener); 3: from a later part (name → userName).
 // For tiers 2 and 3 each typed letter starts a part or follows the one before it, so a typo never fits. `marks` are the
@@ -30,10 +38,7 @@ const runsIn = (marks: number[]) => marks.filter((m, i) => i === 0 || m !== mark
 function matchWord(typed: string, word: string): { tier: number; marks: number[] } | null {
   const t = typed.toLowerCase(), w = word.toLowerCase();
   if (w.startsWith(t)) return { tier: word.startsWith(typed) ? 0 : 1, marks: Array.from(t, (_, i) => i) };
-  if (t.length < 2) return null;
-  let k = 0;
-  for (const c of w) if (c === t[k]) k++;
-  if (k < t.length) return null; // not even in order: most words stop here
+  if (t.length < 2 || !hasLetters(t, word)) return null;
   const starts = partStarts(word), memo = new Map<number, number[] | null>();
   // Marks for t[i..] with t[i - 1] at `prev`, in the fewest runs (getElementById: "ge" from "get", not "g" + "E").
   const go = (i: number, prev: number): number[] | null => {

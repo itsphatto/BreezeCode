@@ -1,5 +1,5 @@
-// The faster paths for agent logs and terminal progress lines. main.ts needs Electron and terminal.ts is a page script,
-// so the functions are lifted out of their source and run on their own.
+// The faster paths for agent logs, terminal progress lines, typing and folder switches. main.ts needs Electron and the
+// others are page scripts, so the functions are lifted out of their source and run on their own.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -11,36 +11,12 @@ const read = rel => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8').rep
 const lift = (src, name) => src.match(new RegExp(`\\n((?:async )?function ${name}\\b[\\s\\S]*?\\n})\\n`))[1];
 const main = read('src/main/main.ts');
 
-function mainFns(month = '2026-11') {
-  const src = `${lift(main, 'readLog')}\n${lift(main, 'lastLogLine')}`;
-  const ctx = vm.createContext({ fs, Buffer, LOG_PIECE: 16, logCache: new Map(), usageMonth: () => month });
-  vm.runInContext(stripTypeScriptTypes(src, { mode: 'transform' }), ctx);
+function mainFns() {
+  const ctx = vm.createContext({ fs, Buffer });
+  vm.runInContext(stripTypeScriptTypes(lift(main, 'lastLogLine'), { mode: 'transform' }), ctx);
   return ctx;
 }
 const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'breeze-perf-')), 'log.jsonl');
-const lines = (ctx, file) => ctx.readLog('t', file, () => [], (s, l) => { if (l) s.push(l); });
-
-test('readLog reads only what a log gained, a piece at a time, and never half a line', async () => {
-  const ctx = mainFns(), file = tmp();
-  fs.writeFileSync(file, 'one\ntwo\nthree is longer than a piece\nfour-unfinish');
-  assert.deepEqual(await lines(ctx, file), ['one', 'two', 'three is longer than a piece']);
-  fs.appendFileSync(file, 'ed\nfive\n');
-  assert.deepEqual(await lines(ctx, file), ['one', 'two', 'three is longer than a piece', 'four-unfinished', 'five']);
-  assert.equal(ctx.logCache.get(`t:${file}`).offset, fs.statSync(file).size);
-});
-
-test('readLog starts over when a log shrinks or the month turns', async () => {
-  const file = tmp();
-  const ctx = mainFns();
-  fs.writeFileSync(file, 'a\nb\n');
-  await lines(ctx, file);
-  fs.writeFileSync(file, 'c\n');
-  assert.deepEqual(await lines(ctx, file), ['c']);
-  const next = mainFns('2026-12');
-  next.logCache = ctx.logCache;
-  assert.deepEqual(await next.readLog('t', file, () => [], (s, l) => { if (l) s.push(l); }), ['c']);
-  assert.equal(await ctx.readLog('t', path.join(path.dirname(file), 'missing.jsonl'), () => [], () => {}), null);
-});
 
 test('lastLogLine finds the last match from the tail, or in the whole file when it is further back', () => {
   const ctx = mainFns(), file = tmp();
@@ -80,4 +56,36 @@ test('a progress line keeps only its latest frame; a trailing \\r waits for its 
 test('agent and kernel output look for newlines in the new chunk only', () => {
   assert.doesNotMatch(main, /buf \+= chunk;\s*const lines = buf\.split/);
   assert.doesNotMatch(read('src/main/kernel.ts'), /k\.buf \+= dec\.write/);
+});
+
+test('linesEdited names the lines typed on, and gives up when lines were joined or split', () => {
+  const editor = read('src/renderer/breeze/editor.ts');
+  const ctx = vm.createContext({ lineAt: (t, at) => t.slice(0, at).split('\n').length - 1 });
+  for (const f of ['editsFor', 'linesEdited', 'markEdit']) vm.runInContext(stripTypeScriptTypes(lift(editor, f)), ctx);
+  const lines = (...a) => { const l = ctx.linesEdited(...a); return l && [...l]; };
+  const text = 'one\ntwo\nthree\n';
+  assert.deepEqual(lines(text, 'one\ntwo!\nthree\n', [{ start: 7, end: 7, text: '!' }]), [1]);
+  // Two cursors: the second edit's line is found where the first one moved it to.
+  assert.deepEqual(lines(text, 'xone\ntwo\nxthree\n', [{ start: 0, end: 0, text: 'x' }, { start: 8, end: 8, text: 'x' }]), [0, 2]);
+  // Edits that don't add up to this change (an undo, an agent's write) are worked out from the texts.
+  assert.deepEqual(lines(text, 'one\ntwo\nthree!!\n', [{ start: 0, end: 0, text: 'x' }]), [2]);
+  assert.equal(lines(text, 'one\ntw\no\nthree\n', null), null);
+  assert.equal(lines(text, 'onetwo\nthree\n', [{ start: 3, end: 4, text: '' }]), null);
+});
+
+test('a session is not saved while a folder is still opening, or its tabs would be forgotten', () => {
+  const kept = {};
+  const ctx = vm.createContext({
+    rootInfo: { root: 'C:/p' }, sessionLoading: true, sessionTimer: 0, clearTimeout: () => {}, buffers: new Map(), openTabs: [], active: null, expanded: new Set(),
+    isUntitled: () => false, collabRelOf: () => null, isDirty: () => true, pendingScroll: new Map(), sessionKey: () => 'tabs', hotExitKey: () => 'dirty',
+    store: { set: (k, v) => { kept[k] = v; }, del: k => { delete kept[k]; } },
+  });
+  vm.runInContext(stripTypeScriptTypes(lift(read('src/renderer/breeze/workspace.ts'), 'flushSession')), ctx);
+  Object.assign(kept, { tabs: { tabs: ['a.ts'] }, dirty: { 'a.ts': 'unsaved' } });
+  ctx.flushSession();
+  assert.deepEqual(kept, { tabs: { tabs: ['a.ts'] }, dirty: { 'a.ts': 'unsaved' } });
+  Object.assign(ctx, { sessionLoading: false, openTabs: ['b.ts'], active: 'b.ts' });
+  ctx.flushSession();
+  assert.deepEqual([...kept.tabs.tabs], ['b.ts']);
+  assert.equal(kept.dirty, undefined);
 });

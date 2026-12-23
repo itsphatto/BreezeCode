@@ -63,10 +63,10 @@ test('decorative timers stop while the window is unseen, whatever the power stat
   assert.match(power, /window\.addEventListener\('focus', focusChanged\)/);
 });
 
-test('Settings has the Performance choice', () => {
+test('Settings has the Power saver choice', () => {
   const s = r('settings');
-  assert.match(s, /settingRow\('Performance', powerNote\(\), segHtml\('sPower', \[\['auto', 'Auto'\], \['on', 'Always on'\], \['off', 'Off'\]\], powerInfo\.mode\)\)/);
-  assert.match(s, /seg\('sPower', v => \{ if \(v !== powerInfo\.mode\) setPowerMode\(v as PowerMode\); \}\)/);
+  assert.match(s, /settingRow\('Power saver', powerNote\(\), selectHtml\('sPower', \[\['auto', 'Automatic'\], \['on', 'Always on'\], \['off', 'Off'\]\], powerInfo\.mode, 'Power saver'\)\)/);
+  assert.match(s, /pickFrom\('sPower', \(\) => powerInfo\.mode, v => setPowerMode\(v as PowerMode\)\)/);
 });
 
 test('decorative loops go through the power gate', () => {
@@ -101,7 +101,7 @@ test('saver styles: blur and glass kept, loops stopped', () => {
   // the glass.
   const saverRules = [...rules.matchAll(/([^{}]*data-power[^{}]*)\{([^{}]*)\}/g)];
   assert.ok(saverRules.length >= 5);
-  for (const [, selector, body] of saverRules) assert.doesNotMatch(body, /backdrop-filter:|--glass:|--(glass|settings)-blur:/, selector.trim());
+  for (const [, selector, body] of saverRules) assert.doesNotMatch(body, /backdrop-filter:|--glass:|--glass-blur:/, selector.trim());
   // Loops stop through one custom property: a `:root[data-power] *` rule was tried on every element on every restyle.
   assert.match(saver, /^:root\[data-power="saver"\] \{\n  --loop: 1;\n\}/);
   assert.doesNotMatch(saver, /:root\[data-power="saver"\] \*/);
@@ -127,7 +127,5 @@ test('no body:has(): it made every DOM change restyle the whole page', () => {
   assert.ok(!/body:has\(/.test(rules));
   assert.ok(!/(^|[\s,}]):root:has\(/.test(rules));
   assert.match(rules, /body\.menu-up :focus-visible:not\(#menuRoot \*\)/);
-  assert.match(rules, /body\.modal-up :is\(/);
   assert.match(power, /classList\.toggle\('menu-up', !!document\.querySelector\('#menuRoot > \.menu:not\(\.closing\)'\)\)/);
-  assert.match(power, /classList\.toggle\('modal-up', !!document\.querySelector\('#modalRoot > \.scrim'\)\)/);
 });

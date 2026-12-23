@@ -54,19 +54,29 @@ let extTab: ExtTab = 'skills';
 let extQuery = '';
 
 document.body.insertAdjacentHTML('beforeend', `<div class="ext-scrim" id="extPop" hidden>
-  <div class="ext-pop" role="dialog" aria-modal="true" aria-label="Skills, plugins and MCP servers">
+  <div class="ext-pop" role="dialog" aria-modal="true" aria-label="Skills, plugins and MCP servers"><div class="ext-in">
     <div class="ext-head">
       <div class="ext-tabs" role="tablist">${EXT_TABS.map(([k, l]) => `<button class="ext-tab" type="button" role="tab" data-ext-tab="${k}">${l}</button>`).join('')}</div>
-      <label class="ext-search">${svgIcon('search', 14)}<input id="extSearch" type="search" placeholder="Search" aria-label="Search" spellcheck="false" autocomplete="off"></label>
-      <button class="btn btn-sm ext-add" id="extAdd" type="button" title="Connect MCP server">${svgIcon('plus', 14)}<span>Add</span></button>
-      <button class="icon-btn ext-close" id="extClose" type="button" title="Close (Esc)" aria-label="Close">${svgIcon('x', 16)}</button>
+      <label class="ext-search">${svgIcon('search', 16)}<input id="extSearch" type="search" placeholder="Search" aria-label="Search" spellcheck="false" autocomplete="off"></label>
+      <button class="btn btn-sm ext-add" id="extAdd" type="button" title="Connect MCP server">${svgIcon('plus', 16)}<span>Add</span></button>
+      <button class="icon-btn ext-close" id="extClose" type="button" title="Close (Esc)" aria-label="Close">${svgIcon('x', 26)}</button>
     </div>
     <div class="ext-body" id="extBody"></div>
-  </div>
+  </div></div>
 </div>`);
 const extPop = $('#extPop'), extBody = $('#extBody'), extSearch = $<HTMLInputElement>('#extSearch');
 const extOpen = () => !extPop.hidden && !extPop.classList.contains('closing');
-const EXT_LOADING = '<p class="side-note">Looking for skills…</p>';
+const EXT_TITLES: Record<ExtTab, string> = { skills: 'Your skills', plugins: 'Claude Code plugins', mcp: 'MCP servers' };
+const EXT_SKEL_ROWS = 8;
+// Each tab's own rows as bars, under its real heading.
+function extSkeleton(tab: ExtTab): string {
+  const text = (i: number) => `<span class="skill-text"><b>${skelBar(i)}</b><small>${skelBar(i + 2)}</small></span>`;
+  const row = (i: number) => tab === 'plugins'
+    ? `<div class="plugin-row"><span class="plugin-name">${skelBar('mark')}<b>${skelBar(i)}</b><small>${skelBar('tag')}</small></span>${skelBar('sw')}</div>`
+    : tab === 'mcp' ? `<div class="skill-row">${text(i)}${skelBar('tag')}</div>`
+    : `<div class="skill-row">${skelBar('mark')}${text(i)}</div>`;
+  return `<div class="ext-section"><span>${esc(EXT_TITLES[tab])}</span></div>${skelList(EXT_SKEL_ROWS, 'status', `Loading ${EXT_TITLES[tab]}`, row)}`;
+}
 let extShown = ''; // the list as last put in: a refresh that finds the same leaves it, and its rise-in, alone
 
 // Add belongs to the MCP tab only. On a tab switch it pops in beside the search, which glides over to make room,
@@ -109,6 +119,9 @@ function extSection(title: string, count: number, rows: string, empty: string): 
   return `<div class="ext-section"><span>${esc(title)}</span><span class="n">${count}</span></div>${rows || `<p class="side-note">${esc(extQuery ? 'Nothing matches your search.' : empty)}</p>`}`;
 }
 
+const extRowKey = (el: HTMLElement): string =>
+  el.dataset.skill ?? el.querySelector<HTMLElement>('[data-plugin-open]')?.dataset.pluginOpen ?? el.querySelector('b')?.textContent ?? el.classList[0]; // the heading, whatever staggerIn adds to it
+
 // rise: the rows come in one after another, as a dialog's parts do (opening, a new tab, the list first arriving).
 function renderSkills(rise = false): void {
   if (extPop.hidden) return;
@@ -119,25 +132,32 @@ function renderSkills(rise = false): void {
   });
   setExtAdd(extTab === 'mcp', false);
   let html: string;
-  if (!skillData) html = EXT_LOADING;
+  if (!skillData) html = extSkeleton(extTab);
   else if (extTab === 'skills') {
     const list = skillData.skills.filter(k => extMatches(k.name, k.description));
-    html = extSection('Your skills', list.length, list.map(skillRowHtml).join(''), 'No skills yet.');
+    html = extSection(EXT_TITLES.skills, list.length, list.map(skillRowHtml).join(''), 'No skills yet.');
   } else if (extTab === 'plugins') {
     const list = skillData.plugins.filter(p => extMatches(p.name, p.description, ...p.skills.map(k => k.name)));
-    html = extSection('Claude Code plugins', list.length, list.map(pluginHtml).join(''), 'No plugins installed.');
+    html = extSection(EXT_TITLES.plugins, list.length, list.map(pluginHtml).join(''), 'No plugins installed.');
   } else {
     const own = (mcpData?.builtIn ?? []).filter(m => extMatches(m.name, m.detail));
     const mine = (mcpData?.breeze ?? []).filter(m => extMatches(m.name, m.detail));
     const theirs = (mcpData?.claude ?? []).filter(m => extMatches(m.name, m.detail));
     const rows = own.map(m => mcpRowHtml(m, false, true)).join('') + mine.map(m => mcpRowHtml(m, true)).join('') + theirs.map(m => mcpRowHtml(m, false)).join('');
-    html = extSection('MCP servers', own.length + mine.length + theirs.length, rows, 'No MCP servers. Add one to give Claude Code its tools.');
+    html = extSection(EXT_TITLES.mcp, own.length + mine.length + theirs.length, rows, 'No MCP servers. Add one to give Claude Code its tools.');
   }
   if (html === extShown && !rise) return;
-  rise ||= extShown === EXT_LOADING;
+  const skel = skillData && !rise ? extBody.querySelector('.skel') : null; // the list just arrived
   extShown = html;
-  extBody.innerHTML = html;
-  if (rise) staggerIn(extBody.children);
+  const morph = rise || skel ? null : morphRows(extBody, extRowKey);
+  if (skel) { // the heading stays put and gets its count; only the rows come in
+    const next = document.createElement('template');
+    next.innerHTML = html;
+    const [head, ...rows] = next.content.children;
+    extBody.firstElementChild!.replaceChildren(...head.childNodes);
+    skel.replaceWith(...rows);
+  } else extBody.innerHTML = html;
+  if (morph) morph(); else staggerIn(extBody.children);
   $$<HTMLElement>('[data-skill-del]', extBody).forEach(b => holdToDelete(b, () => { const k = allSkills().find(x => x.id === b.dataset.skillDel); if (k) void removeSkill(k); }));
   $$<HTMLElement>('[data-mcp-del]', extBody).forEach(b => holdToDelete(b, () => {
     const name = b.dataset.mcpDel as string;
@@ -153,22 +173,21 @@ async function refreshSkills(): Promise<void> {
   renderSkills();
 }
 
-// The viewport point the pop-up grows out of and shrinks back into: where it was clicked open, else the middle.
-let extFrom: [number, number] | null = null;
-function aimExt(): void {
-  const pop = $('.ext-pop', extPop);
-  const [x, y] = extFrom ?? [innerWidth / 2, innerHeight / 2];
-  pop.style.transformOrigin = `${x - pop.offsetLeft}px ${y - pop.offsetTop}px`;
-}
-function openExtensions(tab: ExtTab, from?: [number, number]): void {
+// The button it was opened by, which it grows out of and shrinks back onto, as Settings does (openModal, closeModal).
+let extOwner: HTMLElement | null = null;
+function openExtensions(tab: ExtTab): void {
   extTab = tab;
   if (!extOpen()) {
     extQuery = '';
     extSearch.value = '';
-    extFrom = from ?? null;
+    extOwner = popOwner();
     extPop.classList.remove('closing');
     extPop.hidden = false;
-    aimExt();
+    const pop = $('.ext-pop', extPop);
+    pop.removeAttribute('style'); // the last close's landing spot
+    pop.classList.toggle('grow-from', !!extOwner);
+    if (extOwner) growFrom(pop, extOwner);
+    extBody.style.setProperty('--rise', '30ms');
     staggerIn($('.ext-head', extPop).children); // marked once; showing the pop-up again replays their rise
   }
   renderSkills(true);
@@ -177,23 +196,21 @@ function openExtensions(tab: ExtTab, from?: [number, number]): void {
 }
 function closeExtensions(): void {
   if (!extOpen()) return;
-  aimExt(); // the window may have been resized since it opened
+  if (extOwner?.isConnected) shrinkOnto($('.ext-pop', extPop), extOwner);
   extPop.classList.add('closing');
-  // As a closing dialog (closeModal): gone once the shrink has run.
-  setTimeout(() => { if (extPop.classList.contains('closing')) { extPop.hidden = true; extPop.classList.remove('closing'); } }, 380);
+  // As closing Settings (closeModal): gone once the shrink has run.
+  setTimeout(() => { if (extPop.classList.contains('closing')) { extPop.hidden = true; extPop.classList.remove('closing'); } }, 340);
 }
-$$<HTMLElement>('[data-ext-open]').forEach(b => b.onclick = e => {
-  const r = b.getBoundingClientRect(); // a keyboard click (detail 0) has no pointer: grow out of the button's middle
-  openExtensions(b.dataset.extOpen as ExtTab, e.detail ? [e.clientX, e.clientY] : [r.left + r.width / 2, r.top + r.height / 2]);
-});
-// The highlight glides from the old tab to the new one, and the new list rises in.
+$$<HTMLElement>('[data-ext-open]').forEach(b => b.onclick = () => openExtensions(b.dataset.extOpen as ExtTab));
+// The highlight flows from the old tab to the new one, as in Settings, and the new list rises in.
 $$<HTMLButtonElement>('[data-ext-tab]', extPop).forEach(b => b.onclick = () => {
   if (b.dataset.extTab === extTab) return;
-  const from = extPop.querySelector('.ext-tab.on')?.getBoundingClientRect();
+  const tabs = $('.ext-tabs', extPop), from = settingsPicked(tabs)?.getBoundingClientRect();
   extTab = b.dataset.extTab as ExtTab;
   setExtAdd(extTab === 'mcp', true);
+  extBody.style.removeProperty('--rise');
   renderSkills(true);
-  slideSelected(b, from);
+  flowPill(tabs, from);
 });
 extSearch.oninput = () => { extQuery = extSearch.value.trim().toLowerCase(); renderSkills(); };
 $('#extClose').onclick = closeExtensions;

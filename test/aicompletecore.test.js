@@ -39,6 +39,12 @@ test('clean: an echoed line start is taken off', () => {
   assert.equal(aiCompleteClean('  const total = items.length;', '  const total = ', ''), 'items.length;');
 });
 
+test('indentation written again on an indented empty line is dropped, and the lines below keep theirs', () => {
+  assert.equal(aiCompleteClean('    return a + b', '    ', ''), 'return a + b');
+  assert.equal(aiCompleteClean('    if not xs:\n        return []\n    return xs[0]', '    ', ''), 'if not xs:\n        return []\n    return xs[0]');
+  assert.equal(aiCompleteClean('  return x;', '    ', ''), '  return x;');
+});
+
 test('clean: closing lines that already follow are dropped', () => {
   assert.equal(aiCompleteClean('\n  return a + b;\n}', 'function add(a, b) {', '\n}\n'), '\n  return a + b;');
 });

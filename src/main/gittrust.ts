@@ -25,6 +25,8 @@ export interface RepoRisk {
   fingerprint: string;
   drivers: { filter: string[]; diff: string[]; merge: string[]; hook: string[] }; // named drivers and hooks to switch off
   unreadable?: string; // git couldn't list the settings: nothing runs, and this can't be trusted
+  top?: string; // its work tree's top folder; '' in a bare repository
+  hasRemote?: boolean;
   nested?: RepoRisk[]; // every nested repository, flattened (only when looked for: inspectRepo's `nested`)
 }
 
@@ -119,13 +121,42 @@ function hooksIn(dir: string, where: string, platform: string): RiskItem[] {
 const stderrOf = (e: unknown) => String((e as { stderr?: string })?.stderr || (e as Error)?.message || e);
 // Past these a look gives up and the repository counts as unreadable: nothing runs. Never a silent stop.
 const MAX_NESTED = 1000, MAX_DEPTH = 32;
-interface Walk { platform: string; seen: Set<string>; found: RepoRisk[]; base: string }
+interface Walk { platform: string; found: RepoRisk[]; base: string }
+/* ----- A look that still stands ----- */
+// A look takes three git calls, 0.1 s and more before the call it is for. When a folder holds its repository itself (a
+// .git folder of its own, as most do), all they read is a few small files in it, so while those hold the same bytes and
+// the same hooks are there, the last look stands. A worktree, a folder inside a repository and settings kept in another
+// file (include.path) rest on more than that, and are never kept.
+interface HookDir { dir: string; where: string }
+export type KeptLooks = Map<string, { files: string; hookDirs: HookDir[]; hooks: string; risk: Look }>;
+type Look = RepoRisk & { top: string };
+// What makes git take the folder's .git for a repository, and its settings. An error is kept apart from any text.
+function filesOf(cwd: string): string {
+  const git = path.join(cwd, '.git');
+  const read = (f: string) => { try { return fs.readFileSync(path.join(git, f), 'latin1'); } catch (e) { return [(e as NodeJS.ErrnoException).code]; } };
+  return JSON.stringify([...['HEAD', 'commondir', 'config', 'config.worktree'].map(read), ...['objects', 'refs'].map(d => fs.existsSync(path.join(git, d)))]);
+}
+const hooksOf = (dirs: HookDir[], platform: string) => dirs.flatMap(h => hooksIn(h.dir, h.where, platform));
+
 // Where the folder's repository keeps its settings and hooks, and which of them run programs. null: not a repository.
 // nested: also look into every nested repository (gitlinks with a .git of their own), for a call that may run something.
-async function inspectRepo(exec: GitExec, cwd: string, { nested = false, platform = process.platform }: { nested?: boolean; platform?: string } = {}): Promise<RepoRisk | null> {
-  const walk: Walk = { platform, seen: new Set(), found: [], base: '' };
-  const risk = await inspectOne(exec, cwd, walk);
-  if (!risk || !nested || risk.unreadable) return risk;
+// kept: the looks that may still stand; each is checked against the files it rests on before it is used.
+async function inspectRepo(exec: GitExec, cwd: string, { nested = false, platform = process.platform, kept }: { nested?: boolean; platform?: string; kept?: KeptLooks } = {}): Promise<RepoRisk | null> {
+  const walk: Walk = { platform, found: [], base: '' };
+  const files = kept ? filesOf(cwd) : '', last = kept?.get(cwd);
+  let risk: Look | null | undefined;
+  if (last?.files === files && JSON.stringify(hooksOf(last.hookDirs, platform)) === last.hooks) risk = last.risk;
+  else {
+    kept?.delete(cwd);
+    const looked = await inspectOne(exec, cwd, walk);
+    risk = looked?.risk;
+    const own = risk && !risk.unreadable && keyOf(risk.top || '.', platform) === keyOf(cwd, platform) && risk.repo === keyOf(path.join(cwd, '.git'), platform);
+    // Read before the look and again after it: files that changed meanwhile may not be the ones git read.
+    if (kept && own && !risk!.items.some(i => /^include/i.test(i.name)) && filesOf(cwd) === files) {
+      kept.set(cwd, { files, hookDirs: looked!.hookDirs, hooks: JSON.stringify(looked!.hooks), risk: risk! });
+    }
+  }
+  if (!risk || !nested || risk.unreadable) return risk ?? null;
   try {
     await nestedIn(exec, risk, walk, 0);
   } catch (e) {
@@ -134,23 +165,27 @@ async function inspectRepo(exec: GitExec, cwd: string, { nested = false, platfor
   return { ...risk, nested: walk.found };
 }
 const keyOf = (p: string, platform: string) => (platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
-async function inspectOne(exec: GitExec, cwd: string, walk: Walk): Promise<(RepoRisk & { top: string }) | null> {
+async function inspectOne(exec: GitExec, cwd: string, walk: Walk): Promise<{ risk: Look; hookDirs: HookDir[]; hooks: RiskItem[] } | null> {
   const { platform } = walk;
+  // All three at once: every git call waits for this look, and one after another they held a status up for 0.1 s more.
+  const topJob = exec(cwd, ['rev-parse', '--show-toplevel']).then(s => s.trim(), () => ''); // none in a bare repository
+  const configJob = exec(cwd, ['config', '--list', '--show-scope', '-z']);
+  configJob.catch(() => undefined); // awaited below only inside a repository
+  const failed = (repo: string, why: string, top: string) => ({ risk: { ...unreadable(repo, why), top }, hookDirs: [], hooks: [] });
   let gitDirs: string[];
   try {
     gitDirs = (await exec(cwd, ['rev-parse', '--absolute-git-dir', '--git-common-dir'])).split(/\r?\n/).filter(Boolean);
   } catch (e) {
     const why = stderrOf(e);
     if (/not a git repository/i.test(why)) return null;
-    return { ...unreadable(keyOf(cwd, platform), why), top: '' };
+    return failed(keyOf(cwd, platform), why, '');
   }
   const commonDir = path.resolve(cwd, gitDirs[1] || gitDirs[0]);
   const repo = keyOf(commonDir, platform);
-  walk.seen.add(repo);
-  const top = await exec(cwd, ['rev-parse', '--show-toplevel']).then(s => s.trim(), () => ''); // none in a bare repository
+  const top = await topJob;
   const items: RiskItem[] = [];
   let config: { scope: string; key: string; value: string }[];
-  try { config = parseConfig(await exec(cwd, ['config', '--list', '--show-scope', '-z'])); } catch (e) { return { ...unreadable(repo, stderrOf(e)), top }; }
+  try { config = parseConfig(await configJob); } catch (e) { return failed(repo, stderrOf(e), top); }
   const hookDirs = [{ dir: path.join(commonDir, 'hooks'), where: 'hooks' }];
   for (const { scope, key, value } of config) {
     if (scope !== 'local' && scope !== 'worktree') continue; // the user's own global and system settings are theirs
@@ -161,14 +196,9 @@ async function inspectOne(exec: GitExec, cwd: string, walk: Walk): Promise<(Repo
       hookDirs.push({ dir: path.resolve(top || cwd, p), where: value });
     }
   }
-  const seenDirs = new Set<string>();
-  for (const { dir, where } of hookDirs) {
-    const key = keyOf(dir, platform);
-    if (seenDirs.has(key)) continue;
-    seenDirs.add(key);
-    items.push(...hooksIn(dir, where, platform));
-  }
-  return { ...finish(repo, items), top };
+  const once = hookDirs.filter((h, i) => hookDirs.findIndex(o => keyOf(o.dir, platform) === keyOf(h.dir, platform)) === i);
+  const hooks = hooksOf(once, platform);
+  return { risk: { ...finish(repo, [...items, ...hooks]), top, hasRemote: config.some(c => /^remote\..+\./is.test(c.key)) }, hookDirs: once, hooks };
 }
 // The gitlinks in `parent`'s index whose folder has a .git (a directory, or a file pointing elsewhere), and theirs in
 // turn. Each is looked at as a repository of its own and added to walk.found.
@@ -184,7 +214,7 @@ async function nestedIn(exec: GitExec, parent: RepoRisk & { top?: string }, walk
     const dir = path.join(top, rel);
     if (!fs.existsSync(path.join(dir, '.git'))) continue; // not checked out: git has nothing to go into
     if (walk.found.length >= MAX_NESTED) throw new Error('too many nested repositories');
-    const risk = await inspectOne(exec, dir, walk).catch(e => ({ ...unreadable(keyOf(dir, walk.platform), stderrOf(e)), top: '' }));
+    const risk = await inspectOne(exec, dir, walk).then(l => l?.risk, e => ({ ...unreadable(keyOf(dir, walk.platform), stderrOf(e)), top: '' }));
     if (!risk) continue; // git can't open it as a repository, so it can't run anything there either
     // A broken .git makes discovery climb to a repository already seen (git itself refuses to go in): nothing new there.
     if (!risk.unreadable && risk.top && keyOf(risk.top, walk.platform) !== keyOf(dir, walk.platform)) continue;

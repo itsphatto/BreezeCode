@@ -391,7 +391,7 @@ function systemPrompt(env: PromptEnv): string {
     `# Doing tasks
 - Read code before changing it and follow its conventions: naming, style, the libraries it uses. Check the imports or package file before using a library.
 - Do only what was asked: no extra features, refactors, comments or files.
-- When asked what is wrong or why, find the cause before changing anything, and change only what you know fixes it. If you can't find it, say what you checked and where to look next.
+- A question (what is wrong, why, how) gets an answer, not an edit: find the cause, say how you would fix it, and change nothing until the user asks. When asked to fix something, find the cause first and change only what you know fixes it. If you can't find it, say what you checked and where to look next.
 - If the request is unclear and a wrong guess would waste work, call ask_user. Before a change to several files, or one hard to undo, call propose_plan.
 - For any request with more than one step, call update_steps with the whole list before you start, and again as each step starts and finishes, so the user sees a checklist.
 - After a change, run the project's build, tests or linter if it has them; find the command in package.json, Makefile or README. If you fixed a logic bug or added behaviour and the project has tests for that code, add a case there that covers it (the failing case, or the new edges); a typo, text or config change needs none.

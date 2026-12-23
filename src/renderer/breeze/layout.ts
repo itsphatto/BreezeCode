@@ -164,8 +164,8 @@ function sashGap(sash: HTMLElement): [number, number, number, number] | null {
     : [kind === 'side' || kind === 'scm' ? card.right + half : card.left - half, card.top, 0, card.height];
 }
 function placeSashes(): void {
-  for (const sash of sashCards.keys()) {
-    const g = sashGap(sash);
+  // Every card is measured before any sash moves: a move between two reads lays the page out again.
+  for (const [sash, g] of Array.from(sashCards.keys(), s => [s, sashGap(s)] as const)) {
     sash.hidden = !g;
     if (!g) continue;
     const [x, y, w, h] = g;

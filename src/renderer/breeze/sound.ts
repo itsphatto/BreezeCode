@@ -15,6 +15,14 @@ const sfx = (() => {
   let verb: ConvolverNode | null = null;
   let noise: AudioBuffer | null = null;
   const secureRandom = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; };
+  // Noise, filled a block at a time: asking crypto for each sample took 200 ms of start-up. 16384 is the most one call gives.
+  const noiseInto = (d: Float32Array, fade: (k: number) => number) => {
+    const r = new Uint32Array(16384);
+    for (let i = 0; i < d.length; i++) {
+      if (i % r.length === 0) crypto.getRandomValues(r);
+      d[i] = (r[i % r.length] / 2147483648 - 1) * fade(1 - i / d.length);
+    }
+  };
   // Where the sound being played sits left–right, and whether it skips the room (set by play() for each sound).
   let panNow = 0;
   let dryNow = false;
@@ -44,10 +52,7 @@ const sfx = (() => {
       verb = ctx.createConvolver();
       const len = Math.floor(ctx.sampleRate * 0.7);
       const ir = ctx.createBuffer(2, len, ctx.sampleRate);
-      for (let ch = 0; ch < 2; ch++) {
-        const d = ir.getChannelData(ch);
-        for (let i = 0; i < len; i++) d[i] = (secureRandom() * 2 - 1) * Math.pow(1 - i / len, 3.2);
-      }
+      for (let ch = 0; ch < 2; ch++) noiseInto(ir.getChannelData(ch), k => Math.pow(k, 3.2));
       verb.buffer = ir;
       const wet = ctx.createGain();
       wet.gain.value = 0.18;
@@ -58,8 +63,7 @@ const sfx = (() => {
       // A 6 ms burst of noise, reused for the physical "tap" at the front of a click.
       const tl = Math.floor(ctx.sampleRate * 0.006);
       noise = ctx.createBuffer(1, tl, ctx.sampleRate);
-      const nd = noise.getChannelData(0);
-      for (let i = 0; i < tl; i++) nd[i] = (secureRandom() * 2 - 1) * (1 - i / tl);
+      noiseInto(noise.getChannelData(0), k => k);
       // Many Windows audio devices doze after a moment of silence and swallow the first short blip that wakes
       // them (a click after resting on a button, a tab's X, a lone key). A far-below-hearing signal keeps the
       // output awake. It is a tone, not a flat offset: the output chain filters a DC offset out and a 16-bit device
@@ -103,9 +107,10 @@ const sfx = (() => {
     napSoon();
   };
   for (const t of ['pointerdown', 'keydown']) addEventListener(t, wake, { capture: true, passive: true });
-  // The desktop window allows audio without a gesture, so the context is ready before the first sound is asked for;
-  // coming back to the window wakes it if Chromium put it to sleep meanwhile.
-  if (wanted()) unlock();
+  // The desktop window allows audio without a gesture, so the context is ready before the first sound is asked for. Making
+  // it holds the page for 0.1 to 0.2s, so it waits for a quiet moment after start-up (an earlier click makes it at once).
+  // Coming back to the window wakes it if Chromium put it to sleep meanwhile.
+  if (wanted()) addEventListener('load', () => setTimeout(() => requestIdleCallback(() => { if (wanted()) unlock(); }), 3000));
   addEventListener('focus', () => { if (wanted() && ctx && ctx.state !== 'running') { void ctx.resume().catch(() => {}); napSoon(); } });
 
   // Every pitch lands on D-major pentatonic (D E F# A B), in whatever octave it was asked for, so sounds that
@@ -452,7 +457,7 @@ const sfx = (() => {
     else [440, 660, 880].forEach((f, i) => tone(f, 0.12, { vol: 0.04, at: i * 0.06, ...C }));
   }
 
-  // Super Error Alert's siren (Settings → Miscellaneous): a wailing two-tone horn that rises and falls for `secs`.
+  // Super Error Alert's siren (Settings → General → Sound): a wailing two-tone horn that rises and falls for `secs`.
   // It is asked for on purpose, so it plays even with the click sounds muted; only a volume of 0 silences it. It is
   // off the pentatonic scale on purpose too: an alarm is meant to clash.
   function siren(secs = 3): void {
@@ -512,7 +517,7 @@ const sfx = (() => {
     ['.switch, [role="switch"], input[type="checkbox"], input[type="radio"]', el => (el.getAttribute('aria-checked') === 'true' || (el as HTMLInputElement).checked) ? 'toggleOff' : 'toggleOn'],
     ['[data-close], .set-close', 'close'],
     // Closing a tab or dropping a chip is a removal: its sound plays on the press, not after the fold-away.
-    ['[data-close-tab], .tab-close, .term-tab-close, .attachment-del, [data-mi-del], .x-btn', 'remove'],
+    ['[data-close-tab], .tab-close, .term-tab-close, .attachment-del, .x-btn', 'remove'],
     ['.menu-item', el => el.classList.contains('has-sub') ? 'tick' : 'select'],
     ['.tab, [role="tab"], [data-set-tab], .seg button', 'tab'],
     // Picking one of a set (Home's agent cards): the same sound as choosing from a menu.
@@ -627,7 +632,7 @@ const sfx = (() => {
     if (e.pointerType !== 'mouse' || performance.now() - movedAt > 120) return;
     const t = e.target as Element;
     // Home's links, recent projects, rail and icon buttons too.
-    const btn = t.closest?.('.btn, .ob-btn, #onboard :is(.icon-btn, .home-link, .home-row, .act-btn, #homeProfile)');
+    const btn = t.closest?.('.btn, .ob-btn, #onboard :is(.icon-btn, .home-link, .home-row, .act-btn)');
     if (btn) { if (!btn.contains(e.relatedTarget as Node | null)) play('hover'); return; }
     const row = t.closest?.('.menu-item, [role="option"], .tree-item, .scm-row, .commit, .commit-detail-row');
     if (row && !row.contains(e.relatedTarget as Node | null)) play('rowHover');

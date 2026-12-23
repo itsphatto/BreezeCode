@@ -37,6 +37,14 @@ test('parsePlan reads JSON anywhere, then falls back to a list', () => {
   assert.equal(parsePlan(JSON.stringify(Array.from({ length: 30 }, (_, i) => `s${i}`))).length, core.MAX_STEPS);
 });
 
+test('the plan prompt asks for few steps, each finished and checked', () => {
+  const p = core.planPrompt({ project: 'D:/shop', goal: 'Fix the total', steps: [] }, '', 'Skip the README');
+  assert.match(p, /a small change is one step/);
+  assert.match(p, /ends finished and checked/);
+  assert.match(p, /only a JSON array of 1 to 12 steps/);
+  assert.match(p, /Skip the README/);
+});
+
 test('parseVerdict: the last marker wins, else how the run ended', () => {
   assert.deepEqual(parseVerdict('did it\nSTEP_DONE', true), { ok: true, note: '' });
   assert.deepEqual(parseVerdict('tried\nSTEP_FAILED: tests still red', true), { ok: false, note: 'tests still red' });

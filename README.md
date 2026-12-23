@@ -63,7 +63,7 @@ Each prompt runs in one of three modes:
 - **Plan** writes a numbered plan first. You approve it in the chat or ask for changes, then it gets built.
 
 > [!WARNING]
-> **Build can run commands on your computer.** With **Full access** off (the default), Breeze's own agents stay in the project and ask before risky commands, and command-line agents keep their own limits; Claude Code and Copilot still run commands without asking. With it on (Settings → Agents), an agent can run any command and read or change any file your account can, including files outside the project, `.env` and `.git`. Text an agent reads, such as a README, an issue or a web page, can try to steer it. Use Build only on projects and sources you trust.
+> **Build can run commands on your computer.** With **Full access** on (the default), an agent can run any command and read or change any file your account can, including files outside the project, `.env` and `.git`. Turn it off in Settings → Agents and Breeze's own agents stay in the project and ask before risky commands, and command-line agents keep their own limits; Claude Code and Copilot still run commands without asking. Text an agent reads, such as a README, an issue or a web page, can try to steer it. Use Build only on projects and sources you trust.
 
 While an agent works:
 
@@ -127,7 +127,7 @@ Run agents side by side. Open the board with `Ctrl+Shift+B`, the board button in
 - **Word, Excel, PowerPoint and PDF.** `.docx`, `.xlsx`, `.pptx` and `.pdf` files open in the editor and save back, with pictures and other binary parts kept as they were.
 - **Explain with Agents.** Select code, right-click, and your agents give you an explanation card.
 - **Command Palette.** Ctrl+Shift+P or F1, then type a few letters of any command. The ones you used last come first.
-- **Super Error Alert.** Optional (Settings → Miscellaneous). When a file you run or compile fails, the window's corners flash red and a siren sounds for 3 seconds.
+- **Super Error Alert.** Optional (Settings → General → Sound). When a file you run or compile fails, the window's corners flash red and a siren sounds for 3 seconds.
 
 ### Run and debug
 
@@ -192,18 +192,15 @@ Run agents side by side. Open the board with `Ctrl+Shift+B`, the board button in
 | **First launch** | Looks for coding agents, Git, Node.js and your compilers, and lets you pick a theme and an agent |
 | **Terminal** | A built-in terminal. Pop it out into its own window (with a system info banner) and the same sessions keep running. Glass and your background picture reach it too |
 | **Skills, Plugins and MCP** | A pop-up from the chats side bars: browse the skills and plugins your agents load, share skills between agents, and connect MCP servers for Claude Code without editing its config |
-| **Voice typing** | The composer mic transcribes your voice offline with whisper.cpp. Click to talk, click or Enter to type it, Escape to cancel. The speech model downloads once |
+| **Voice typing** | The composer mic writes down what you say, offline, with Cohere Transcribe 2. It understands 14 languages and gets names right: developer ones like useEffect, pnpm and Claude Code, and your project's own files and packages. Click to talk, click or Enter to type it, Escape to cancel. The speech model (1.4 GB) downloads once |
 | **Image attachments** | Drop or paste images into a prompt. Pasted images go to a temp folder, so nothing is added to your project |
 | **Local models** | Requests stay small (a project map, ranged file reads and snippet edits) so they fit a small context window |
-| **Accounts** | Sign in with GitHub or Google, with more than one account |
-| **Vibe Code Mode** | Dims the editor and plays an Instagram or Facebook feed while an agent works, then a card tells you when the code is ready |
+| **Accounts** | Sign in with GitHub or Google |
 | **What's new** | After an update, a blue **What's new** in the title bar opens that release's notes |
 | **Reopens where you left off** | Breeze starts in the view you last used |
 | **Moved projects** | Rename or move a project folder and its chats, agent sessions and second brain follow it |
 | **Discord** | Rich Presence shows what you're working on |
 | **Sounds** | Small sounds for clicks, typing and agents, with a volume slider |
-
-<img src="docs/screenshots/vibe.jpg" alt="Vibe Code Mode over the dimmed editor, with a feed card and the agent's live status" width="50%"><br><sub>Vibe Code Mode</sub>
 
 ## Benchmarks
 
@@ -220,6 +217,40 @@ Measured with [`scripts/bench.js`](scripts/bench.js) (`npm run bench`) on Novemb
 - **Memory:** with a project open, Breeze used about **3× less** than VS Code and **3.6× less** than Antigravity. With the 500 MB file the three are much closer, and Breeze and VS Code are within 5%.
 - **Start-up:** VS Code opens a project about 2.5 s sooner than Breeze. Breeze opens the 500 MB file about 2.8 s sooner than VS Code.
 - These are one machine's numbers with no agents running. An agent session adds its own CLI process (Claude Code, Codex and so on), which these numbers leave out. Run `npm run bench` on your own machine to compare; it finds VS Code, Cursor, Windsurf and Antigravity if they're installed.
+
+### Agent prompts
+
+Breeze writes some prompts itself: the system prompt of its own agent (the one behind Ollama, Gemini, OpenRouter and DeepSeek models), the notes it adds for Claude Code and Codex, plans for agent tasks, commit messages, merge conflicts and inline completion. These tests compare them before and after the changes of December 22, 2026. Both sides ran on the same model, Claude Haiku 5.5 unless the row says otherwise, so the difference comes from Breeze and not from the model. Claude Opus 5.6 wrote the reference commit messages and graded blind, without knowing which answer came from where.
+
+| Test | Before | After | For comparison |
+| --- | ---: | ---: | --- |
+| Questions about the code answered without editing files | 9 of 15 | **15 of 15** | Claude Code: 15 of 15 |
+| 16 small coding tasks, 3 runs each: scripted checks passed | 131 of 135 | **134 of 135** | Claude Code: 129 of 135 |
+| The same runs, graded by Opus (0–10) | 8.66 | 8.73 | Claude Code: 8.56 |
+| Agent tasks, 5 goals, 3 runs each: steps in the plan | 8.7 | **2.5** | |
+| The same agent tasks: time from goal to finished | 108 s | **52 s** | Without a plan: 28 s |
+| The same agent tasks: scripted checks passed | 53 of 54 | 54 of 54 | Without a plan: 54 of 54 |
+| Codex (gpt-5.6-luna) on 5 tasks it had got wrong, 3 runs each: fully right | 4 of 15 | **14 of 15** | |
+| Commit messages for 12 commits not used for tuning, graded by Opus (0–10) | 7.08 | **7.76** | Opus 5.6: 8.69 |
+| Inline completion: HumanEval with one line missing | 145 of 164 | **160 of 164** | |
+| Merge conflicts: 8 conflicts, 2 runs each, resolved right | 16 of 16 | not changed | |
+| Exercism Python (Aider's 34 exercises): solved first try | 19 | 21 | Claude Code: 20 |
+| Exercism Python: solved after seeing the failed tests once | 29 | 30 | Claude Code: 30 |
+| IFEval: 100 prompts with strict format rules | 80 | 83 | No system prompt: 86 |
+| Ultracode: a workflow you ask for runs (build, build with full access off, ask, plan) | 0 of 4 | **4 of 4** | |
+| Ultracode on Sonnet 5.5, a bug hunt in 16 files, 3 runs: runs that started a workflow | 1 of 3 | **3 of 3** | |
+| The same runs: planted bugs fixed | 116 of 120 | **120 of 120** | Ultracode off: 117 of 120 |
+| The same runs: cost of one run at API prices | $0.62 | $1.31 | Ultracode off: $0.41 |
+
+<sub>Claude Code is the stock command-line app on the same Haiku 5.5. Commit messages average Haiku and Codex (gpt-5.6-luna), 21 before-and-after pairs. Every grade and check: [`reports/prompt-bench-2026-12-22.json`](reports/prompt-bench-2026-12-22.json). Run the tests yourself: [`scripts/prompt-bench`](scripts/prompt-bench/README.md).</sub>
+
+- **What changed:** Breeze's agent now answers a question instead of editing your files. Plans have only the steps a goal needs, so a one-line fix no longer becomes eight steps. Commit messages are written from every file in the commit, where a large first file used to push the others out. Completion no longer repeats the indentation the caret is already behind. The note Codex gets now tells it to read the project before answering, never to repeat a secret, and to report hidden instructions it finds in a file.
+- **Ultracode and fast mode:** these are Claude Code's own modes. The first ultracode row uses Claude Code's default settings on a Pro plan, where workflows are off until something turns them on, and Breeze now does. For the bug hunt they were on in both columns, and the difference is one line Breeze now adds to its note when ultracode is on. That line makes large jobs start a workflow, at about twice the cost, and none of six small jobs started one. The four extra bugs fixed are too few to prove better results. Opus 5.5 started a workflow without the line in its one run and fixed all 40 bugs. Fast mode was not measured, because it is paid with usage credits. When it is on but can't run, the chat now says why.
+- **Too close to call:** Opus's grade of the coding tasks (the difference is 0.07 ± 0.43), Exercism and IFEval. Those rows show no sign of harm, but they don't show a gain either.
+- **Claude Code inside Breeze:** Breeze's added notes neither help nor hurt it, at 130 of 135 checks against 129 without them, so they stayed as they were.
+- **Tried and dropped:** seven other wordings: four for commit messages, two for Breeze's agent, and the longer Codex note on Claude Code. None was clearly better than what shipped, and most scored lower.
+- **Not perfect:** Opus still writes better commit messages, and both Breeze and Claude Code sometimes say a project has no tests without looking.
+- **Not measured:** SWE-bench and Terminal-Bench (they need Docker), GitHub Copilot, OpenCode, the prompts for teams and the Agent Board, and small local models, which may behave differently from Haiku. Antigravity only took part while the commit messages were being tuned.
 
 ## Getting started
 
@@ -355,7 +386,7 @@ flowchart TB
 | `assets/brand/` · `fonts/` · `icons/` | App icon and wordmarks · bundled fonts · agent and feed logos |
 | `runtime/` | Helpers shipped with the app: C headers for Run and debug, the notebook kernel, the .NET debug hook |
 | `hands/` | A Rust mouse and keyboard helper (`src/main/hands.ts`, `deviceguard.ts`). Nothing in the app starts it yet |
-| `scripts/` | Build helpers |
+| `scripts/` | Build helpers and benchmarks |
 | `docs/screenshots/` | Screenshots used in this README |
 | [`research_notes/`](research_notes/README.md) | Research behind the roadmap, one folder per question, for example [unmet developer tool needs](research_notes/Unmet%20developer%20tool%20needs/README.md) |
 | `test/` | Tests |

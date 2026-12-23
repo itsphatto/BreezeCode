@@ -5,7 +5,6 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - 3. App shell
 - 4. Commands and shortcuts
 - 5. Settings
-- 6. Vibe Code Mode
 - 7. Home: Recent, dashboard and agent detection (details)
 - 8. Model menu
 - 9. Explorer (files side bar)
@@ -99,63 +98,63 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **1.6.3** Clicking gray tools lights them up; "Get Java and continue" installs what is picked in terminals of its own and goes on. **Continue without it** (or **them**) installs nothing.
 - [ ] **1.6.4** **Continue** goes to Home.
 
-## 1.7 Tutorial bubbles
-- [ ] **1.7.1** Starts by itself once, the first time Home is up. Help → Show Tutorial brings it back.
-- [ ] **1.7.2** Each bubble points at one button with a ring around it and a tail. It has a title, two lines, **Dismiss** and **Show me** (or **Next**).
-- [ ] **1.7.3** "Show me" does what the button does, puts it back, and moves on. Dismiss or Esc ends the tour.
-- [ ] **1.7.4** Stops whose button isn't on screen are skipped. The page under a bubble takes no clicks.
-- [ ] **1.7.5** Main tour stops: Agent usage, Agent Board, Search and commands, Checkpoints, Split editor, Inspect, New chat and more, Chat history, More for your prompt, Share, Live Share, Go to line, Back to Home.
-- [ ] **1.7.6** Board tour runs once, the first time a chat is on the board: New chat, Run another agent (plays a real drag), Hide chats, Search, Your chats, Second brain, Terminal, Browser, Whiteboard, Prompt, Add, Voice typing, Folder, Close.
-- [ ] **1.7.7** Leaving the board mid-tour makes it start over next time.
-
 # 2. Home
 
 ## 2.1 Home layout
-- [ ] **2.1.1** Title bar: logo, "Breeze Code", What's new, Update, account picture.
-- [ ] **2.1.2** Left rail: **Home**, **Agent Board**, **Agent**, and **Settings** at the bottom, with a sliding indicator on the current one.
-- [ ] **2.1.3** "© 2026 Breeze Code" at the bottom right of the page.
-- [ ] **2.1.5** One 720px column from the top: greeting, prompt box, Start beside Recent (stacked in a narrow window), then contributions.
-- [ ] **2.1.4** Board button opens the Agent Board, in "No Folder" when no project is open.
+- [ ] **2.1.1** Title bar: logo, What's new, Update, **Settings**. No left rail. Signing in and out is in Settings.
+- [ ] **2.1.2** The sky, the same in dark and light: greeting, prompt box, six start buttons, folders. Its prompt box is white in the light theme.
+- [ ] **2.1.5** Under it, open chats on the left, contributions (or tokens a day) and agent usage on the right (stacked in a narrow window). Everything starts and ends at the sky's edges.
+- [ ] **2.1.3** At the bottom: **Tools**, **Second brain** and "© 2026 Breeze Code".
+- [ ] **2.1.4** **Second brain** opens that of the folder the prompt box names, on the Agent Board page; with no folder it asks for one.
 
 ## 2.2 Home: Start
-- [ ] **2.2.1** **Open folder** (Ctrl+O), **New file** (Ctrl+N), **Clone a repository**, **Join a session**, and **More**: **Open file** (Ctrl+K), **New folder** (Ctrl+Shift+N).
-- [ ] **2.2.3** Join a session asks for the invite link, then opens the editor while the host decides.
-- [ ] **2.2.2** Clone a repository opens an address field over the greeting. Enter picks a folder and clones, Esc cancels. A hint line under it reports progress and errors.
+- [ ] **2.2.1** **Open folder** (Ctrl+O), **Open file** (Ctrl+K), **New file** (Ctrl+N), **New folder** (Ctrl+Shift+N), **Clone a repository** and **Join a session**: six white buttons under the prompt box.
+- [ ] **2.2.3** Join a session opens a box under its button for the invite link (a copied invite is filled in unless its session has ended), then opens the editor while the host decides. A refused invite says why in the box.
+- [ ] **2.2.4** An invite on the clipboard whose session is still going shows a card in Home's bottom right corner with the host's name, **Not now** and **Join**. An ended session shows nothing; an answered invite isn't offered again. With a relay too old to say, the card is shown without a name.
+- [ ] **2.2.2** Clone a repository opens a box under its button: the link, the folder it goes into (the last one picked, else Documents; click to change) and **Clone**. Esc or a click elsewhere closes it. Errors show in the box.
 
 ## 2.3 Home: greeting
-- [ ] **2.3.1** "Welcome back, NAME" with a rotating line under it. Before setup is finished it reads "Ready when you are" over "Open a folder, or just ask." With no name it reads "Welcome to Breeze".
+- [ ] **2.3.1** "Welcome back, NAME" with a rotating line over it. Before setup is finished it reads "Ready when you are" under "Open a folder, or just ask." With no name it reads "Welcome to Breeze".
 - [ ] **2.3.2** The greeting types itself in once per launch, after the window is fully visible.
 - [ ] **2.3.3** Signed out, the line invites you to sign in or just open a project.
 
 ## 2.6 Home: prompt box
-- [ ] **2.6.1** "What should we build?": sending opens the folder named under the box and starts a new chat there. A message half written in the Agents panel is kept.
-- [ ] **2.6.2** The folder button lists recent folders and **Choose folder…**. With no folder yet, sending asks for one first.
-- [ ] **2.6.3** **Ask first** / **Full access**: the same switch as Full access in Settings.
+- [ ] **2.6.1** "What should we build?": sending opens the folder the empty box names ("What should we build in my-website?") and starts a new chat there. A message half written in the Agents panel is kept.
+- [ ] **2.6.2** Clicking a folder opens it, and the agent works there from then on. **All folders** lists every recent one, **Choose folder…** and **No folder**, and picks where the agent works without opening it; the branch is at the row's end. With no folder yet, sending asks for one first.
+- [ ] **2.6.3** Agents have full access from the start; the switch is only in Settings → Agents → Access.
 - [ ] **2.6.4** "+", "@", "/", files (picked, dropped or pasted), model and effort, and voice typing work as in the Agents panel. Improve prompt is only there.
-- [ ] **2.6.5** The unsent text is kept, also after a restart.
+- [ ] **2.6.5** The unsent text is kept, also after a restart. No word suggestions here.
+
+## 2.7 Home: open chats
+- [ ] **2.7.1** The 5 latest chats of every folder on the Recent list, those that need you or are working first: agent logo, title, folder, and Needs you, Working or Done, live.
+- [ ] **2.7.2** A click opens the chat on the Agent Board; one working in the editor's Agents panel opens there.
+- [ ] **2.7.3** **Search** finds any chat from those folders by title or folder.
+
+## 2.8 Home: agent usage
+- [ ] **2.8.1** Up to 3 agents, the default first: what is left of the tightest limit, as a bar, and when it resets. An agent without limits shows this month's tokens.
+- [ ] **2.8.2** A click opens its usage (7.3): the sky shrinks to a strip with the same prompt box, text and all. The logo or Esc goes back.
 
 ## 2.4 Home: GitHub contributions
-- [ ] **2.4.1** Shown only when the active account is a GitHub one. Hidden if GitHub doesn't answer.
+- [ ] **2.4.1** Shown only when the signed-in account is a GitHub one.
+- [ ] **2.4.5** Without one, or if GitHub doesn't answer, its place shows the tokens every agent used: a bar a day for 30 days, the total, the busiest day, and a tip on each day.
 - [ ] **2.4.2** A year of squares with month names, Mon/Wed/Fri labels, a Less to More legend and a total.
 - [ ] **2.4.3** Hovering a day with contributions shows a tip. Empty days show nothing.
-- [ ] **2.4.4** One button per year you have contributions in. The newest goes back to the last twelve months.
+- [ ] **2.4.4** One button per year you have contributions in. The newest goes back to the last twelve months. The grey marker slides at once; the squares then change colour in place.
 - [ ] **2.4.5** Changing year cross-fades the squares, slides the pill to the new button and rolls the total.
 - [ ] **2.4.6** A year that fails to load leaves the graph as it was and shows a toast.
 - [ ] **2.4.7** **View on GitHub** opens your profile.
 
 ## 2.5 Account
-- [ ] **2.5.1** Signed in, the picture opens a menu: who you are, **Accounts** (submenu), **Settings**, **Sign Out**.
-- [ ] **2.5.2** Signed out, it offers **Sign in** (and Accounts if any are remembered).
-- [ ] **2.5.3** Accounts submenu: every remembered account with its provider, a tick on the active one, click to switch, hold 5 seconds to remove, and **Add account**.
-- [ ] **2.5.4** Switching shows "Switched to NAME". Signing out moves to the next account if there is one.
-- [ ] **2.5.5** Removing the active account moves to the next.
-- [ ] **2.5.6** No picture: initials. Not signed in: a gray silhouette.
-- [ ] **2.5.7** Switching account, signing in or signing out refreshes the pull request list.
+- [ ] **2.5.1** Signed in, the picture opens a menu: who you are, **Settings**, **Sign Out**.
+- [ ] **2.5.2** Signed out, it offers **Sign in**.
+- [ ] **2.5.3** One account at a time: signing in with another replaces the current one. Signing out shows "Signed out".
+- [ ] **2.5.4** No picture: initials. Not signed in: a gray silhouette.
+- [ ] **2.5.5** Signing in or signing out refreshes the pull request list.
 
 # 3. App shell
 
 ## 3.1 Title bar
-- [ ] **3.1.1** Logo (goes Home), menu bar, Back, Forward, search pill, default agent's logo, What's new, Update, three layout buttons, account picture, window buttons.
+- [ ] **3.1.1** Logo (goes Home), menu bar, Back, Forward, search pill, default agent's logo, What's new, Update, three layout buttons, window buttons.
 - [ ] **3.1.2** Menu bar shows File, Edit, Selection, View and Terminal. Go, Run and Help are hidden from the bar, but their shortcuts and palette entries work.
 - [ ] **3.1.3** Back and Forward are disabled when there is nowhere to go.
 - [ ] **3.1.4** The agent logo button toggles the Agents panel. It is hidden when there is no agent.
@@ -227,7 +226,7 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 
 ## 3.9 Tooltips
 - [ ] **3.9.1** Show after 0.8s of hover, follow the pointer, and stay inside the window.
-- [ ] **3.9.2** Moving from one control to the next morphs the same tip. Pressing or scrolling hides it.
+- [ ] **3.9.2** They appear, change and go at once, with no animation; so does the card on the usage page's token chart. Moving from one control to the next keeps the tip up with the new text. Pressing or scrolling hides it.
 - [ ] **3.9.3** Shown on icon-only controls, the Explorer, the debug toolbar, the contribution graph and the setup steps. Elsewhere the system tooltip is suppressed.
 
 ## 3.10 Toasts
@@ -349,14 +348,12 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 ## 4.8 Help commands
 - [ ] **4.8.1** Settings: Ctrl+,
 - [ ] **4.8.2** Keyboard Shortcuts: a searchable list, which also covers gestures
-- [ ] **4.8.3** Show Tutorial
 - [ ] **4.8.4** Show All Commands: F1
 - [ ] **4.8.5** Run Setup Again
 - [ ] **4.8.6** Memory Usage: a table of RAM per process, biggest first, with a total. Desktop only.
-- [ ] **4.8.7** Vibe Mode Feeds
 - [ ] **4.8.8** Sound Effects: on or off
 - [ ] **4.8.9** Home, Breeze Code, Agent Board: switch screens
-- [ ] **4.8.10** Add Account
+- [ ] **4.8.10** Sign In (when signed out)
 - [ ] **4.8.11** Sign Out
 
 ## 4.9 Other gestures
@@ -370,11 +367,11 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **4.9.8** Drag a tab: reorder
 
 ## 4.10 How shortcuts behave
-- [ ] **4.10.1** Nearly every command can be rebound in Settings → Controls. The native editing ones (undo, copy, paste and so on) can't.
+- [ ] **4.10.1** Nearly every command can be rebound in Settings → Keys. The native editing ones (undo, copy, paste and so on) can't.
 - [ ] **4.10.2** Giving a command a combo that another has takes it away from the other.
 - [ ] **4.10.3** Editor-only commands do nothing unless the code editor has focus.
-- [ ] **4.10.4** Shortcuts are ignored while a dialog or Vibe Mode is up, apart from Esc and Reload.
-- [ ] **4.10.5** Esc closes the first of these that is open: menu, Vibe Mode, dialog, find bar.
+- [ ] **4.10.4** Shortcuts are ignored while a dialog is up, apart from Esc and Reload.
+- [ ] **4.10.5** Esc closes the first of these that is open: menu, dialog, find bar.
 - [ ] **4.10.6** Undo works in layers: text in the focused editor first, then app actions (file moves, layout). A file action newer than your last typing is undone first.
 - [ ] **4.10.7** The split editor has its own undo history.
 - [ ] **4.10.8** The debug page takes only debugger keys, the palette, Settings, shortcuts help, reload, dev tools and the board. The board takes only the debugger, palette, Go to File and board keys.
@@ -385,121 +382,99 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 # 5. Settings
 
 ## 5.1 Settings window
-- [ ] **5.1.1** One pop-up, opened by the gear or Ctrl+, . The gear turns while it is open.
-- [ ] **5.1.2** Side tab: your picture, name and email (opens General), a search box, then the sections in groups.
-- [ ] **5.1.3** Sections: General, Appearance, Controls, Agents, SSH, Discord, Wellbeing, Miscellaneous, Help & About, and Developer when unlocked.
-- [ ] **5.1.4** Changing section slides the page up or down, and the highlight flows to the new row. Section icons play a motion on hover.
-- [ ] **5.1.5** Each section's rows come in one after another the first time. Redraws don't replay it.
+- [ ] **5.1.1** One pop-up (1000 × 720 at most, as tall as Tools), opened by the gear or Ctrl+, . The gear turns while it is open. The page behind blurs and fades as it does behind Tools.
+- [ ] **5.1.2** A darker frame holds the search field and six sections: General, Look, Keys, Agents, Connections, About. The page is a lighter sheet set into it. Over Glass or a picture the frame is Tools' frosted panel, with its corners, and the page a light tint on it (solid in the Light theme, like Tools). Agents wears the logo of the agent in use.
+- [ ] **5.1.3** A section's title is large; its parts are a sliding choice under it. General: Basics, Layout. Look: Theme, Background, Code. Agents: Agents, Instructions, Suggestions, Access. Connections: SSH, Discord. About: Breeze Code, Build tools, Languages, and Developer when unlocked.
+- [ ] **5.1.4** Changing section slides the page up or down, changing part slides it sideways, and the gray highlight flows to the new pick. Picking another default agent does the same in its list, with the Default tag riding along, and the Agents logo in the side list melts into the new agent's. Section icons play a motion on hover.
+- [ ] **5.1.5** It opens as an empty sheet, then the words come in. Redraws don't replay it.
+- [ ] **5.1.6** Options that depend on a switch stay out of sight until it is on, then the rows below make room.
+- [ ] **5.1.7** In a very narrow window the side list becomes icons, and the search field grows while you use it.
 
 ## 5.2 Settings search
-- [ ] **5.2.1** Searches every row's title, description, section, part and shortcut. Forgives one typo per word and knows synonyms (dark, hotkey, zoom).
-- [ ] **5.2.2** Results replace the page with a count, each showing where it lives. The typed words are highlighted.
-- [ ] **5.2.3** Enter opens the best result. Arrow keys walk the results. Esc clears the search.
-- [ ] **5.2.4** Picking a result opens its section, scrolls to the row and makes it glow. A shortcut result opens Controls already filtered.
+- [ ] **5.2.1** Searches every row's title, description, section, part and shortcut, hidden options too. Knows synonyms (dark, hotkey, battery). Forgives one typo per word when nothing fits as typed.
+- [ ] **5.2.2** Results replace the page with a count, each showing where it lives. The typed words are bold.
+- [ ] **5.2.3** Enter opens the best result. Arrow keys walk the results. Esc clears the field first, then closes Settings.
+- [ ] **5.2.4** Picking a result opens its part, scrolls to the row and lights it up for a moment. A shortcut result opens Keys already filtered. A hidden option lights its switch instead.
 
 ## 5.3 General
-- [ ] **5.3.1** Account card: name, email, **Sign out** or **Sign in**. Other accounts listed with **Switch**, and "Active" on the current one.
-- [ ] **5.3.2** **Sound**: volume 0 to 100, snaps at 25 (the default). The speaker icon mutes and brings back the old level. Wheel works.
-- [ ] **5.3.3** **Performance**: Auto, Always on, Off. The power saver drops looping motion and idle work. Auto turns on for battery or a slower machine. The row says whether it is on now and why.
-- [ ] **5.3.4** **Auto save**: Off, After delay (1 second), On focus change.
-- [ ] **5.3.5** Layout switches: **Side bar**, **Agents panel**, **Terminal**, **Preview**, and **Reset layout**.
-- [ ] **5.3.6** **Compiled JS files**: show a .js compiled from a .ts beside it in the file tree.
-- [ ] **5.3.7** **File path on hover** in the file tree.
+- [ ] **5.3.1** **Basics**: who you are (picture, name, email) with **Sign out** or **Sign in**.
+- [ ] **5.3.2** **Auto save**: Off, After a delay (1 second), When you leave the file.
+- [ ] **5.3.3** **Format on save**.
+- [ ] **5.3.4** **Power saver**: Automatic, Always on, Off. It drops looping motion and idle work. Automatic turns on for battery or a slower machine. The row says whether it is on now and why.
+- [ ] **5.3.5** **Layout**: **Side bar**, **Agents panel**, **Terminal** and **Preview** with their shortcuts, **Reset layout**, and for the file list **Show file path on hover** and **Show compiled JavaScript files**.
+- [ ] **5.3.6** **Sound**, on the Basics page: volume 0 to 100, snaps at 25 (the default). The speaker icon mutes and brings back the old level. Wheel works.
+- [ ] **5.3.7** **Super Error Alert**: when a file you run or compile fails, the window's corners flash red and a siren plays for 3 seconds. Turning it on plays it once.
 
-## 5.4 Appearance
-- [ ] **5.4.1** **Theme**: Default Dark, High Contrast Dark, Light, shown as cards with a small picture of the window.
+## 5.4 Look
+- [ ] **5.4.1** **Theme**: Dark, High contrast, Light, shown as cards with a small picture of the window and a dot on the one in use.
 - [ ] **5.4.2** Light's description is a random joke in red (about 1,000 of them), new on each visit.
-- [ ] **5.4.3** Changing theme cross-fades the whole window and the cards shimmer for a moment.
-- [ ] **5.4.4** **Custom background**: your own picture behind the window. First use opens the picker. **Change** and **Remove** after that, with the file's name and size.
-- [ ] **5.4.5** **Glass**: see-through, frosted window (Windows 10, 11 and macOS). Glass and a picture are alternatives. If the system can't do it, Glass turns back off with a toast.
-- [ ] **5.4.6** **Picture opacity** 10 to 100% (40 by default), or **Glass opacity** when Glass is on. Applied when you let go.
-- [ ] **5.4.7** **Picture blur** 0 to 40px. Grayed out under Glass.
-- [ ] **5.4.8** Both sliders are gray until a backdrop is on.
-- [ ] **5.4.9** Readability is automatic: Glass watches how bright the screen behind the window is and makes panels more solid when text would be hard to read. With a picture, text colours shift instead.
-- [ ] **5.4.10** **Syntax colours**: Default, Ocean, Sunset, Forest, Lavender, High contrast, with a live sample. Each has a light and a dark version.
-- [ ] **5.4.11** **Custom colours** for Keywords, Strings and Numbers, through the app's colour picker, with **Reset**. Picking one overrides the preset.
+- [ ] **5.4.3** Changing theme cross-fades the whole window.
+- [ ] **5.4.4** **Interface font**: Instrument Sans (default), Google Sans, Inter, System default, Segoe UI Variable, Roboto. System fonts are listed only when installed.
+- [ ] **5.4.5** **Background**: Plain, Picture or Glass, with a live preview of the window over it.
+- [ ] **5.4.6** Picture: first use opens the picker. **Change** and **Remove** after that, with the file's name and size, **Strength** 10 to 100% (40 by default) and **Blur** 0 to 40px.
+- [ ] **5.4.7** Glass: see-through, frosted window (Windows 10, 11 and macOS) with **Panel strength**. If the system can't do it, Glass turns back off with a toast.
+- [ ] **5.4.8** Readability is automatic: Glass watches how bright the screen behind the window is and makes panels more solid when text would be hard to read. With a picture, text colours shift instead.
+- [ ] **5.4.9** **Code**: a live sample in the colours, font and size in use, with the minimap and inline types while those are on.
+- [ ] **5.4.10** **Code colours**: Default, Ocean, Sunset, Forest, Lavender, High contrast. Each has a light and a dark version.
+- [ ] **5.4.11** **Your own colours** for Keywords, Strings and Numbers, through the app's colour picker, with **Reset**. Picking one replaces the set.
 - [ ] **5.4.12** **Code font**: Google Sans Code (default), JetBrains Mono, Fira Code, Cascadia Code, Geist Mono, Source Code Pro.
-- [ ] **5.4.13** **Interface font**: Instrument Sans (default), Google Sans, Inter, System default, Segoe UI Variable, Roboto. System fonts are listed only when installed.
-- [ ] **5.4.14** **Font size** 10 to 24px, 14 by default. Code updates as you drag.
-- [ ] **5.4.15** **Minimap** on or off.
+- [ ] **5.4.13** **Text size** 10 to 24px, 14 by default. Code updates as you drag.
+- [ ] **5.4.14** **Minimap** and **Inline types** on or off.
 
-## 5.5 Controls
-- [ ] **5.5.1** Every rebindable command grouped by menu, with search and **Reset all**.
+## 5.5 Keys
+- [ ] **5.5.1** Every rebindable command grouped by menu, with its own search (Esc clears it first) and **Reset all**.
 - [ ] **5.5.2** Click a shortcut and press new keys. Backspace removes it, Esc cancels, clicking away cancels.
 - [ ] **5.5.3** A shortcut needs Ctrl or Alt, or must be a function key. Otherwise it says "Add Ctrl or Alt".
 - [ ] **5.5.4** Changed shortcuts get a reset button. A toast says when a combo was taken from another command.
 
 ## 5.6 Agents
-- [ ] **5.6.1** Agent list with logo, name, model and a tick on the default. Click to change the default.
+- [ ] **5.6.1** **Agents**: logo, name and model, with "Default" on the one in use. Click to change it.
 - [ ] **5.6.2** Missing agents are dimmed with **Install**, which runs the install command in a terminal, or shows the command and opens the site.
-- [ ] **5.6.3** **Add an API key**: one field for Gemini, OpenRouter, DeepSeek or a local model. Breeze works out which one from the key. Left empty, it looks for Ollama or LM Studio.
-- [ ] **5.6.4** **API keys**: each connected one with **Remove**.
+- [ ] **5.6.3** **API keys**: each connected one with **Remove**, and one field for Gemini, OpenRouter, DeepSeek or a local model. Breeze works out which one from the key. Left empty, it looks for Ollama or LM Studio.
+- [ ] **5.6.4** **Usage** opens Home's agent usage (7.3).
 - [ ] **5.6.5** **Instructions**: up to 8,000 characters, sent to every agent with every message.
-- [ ] **5.6.6** **Web search**: a Brave Search key for local agents, checked when saved. **Get a key** and **Remove**.
-- [ ] **5.6.7** **Remote Control**: Claude Code chats also show in the Claude app and on claude.ai. Needs a Claude subscription.
+- [ ] **5.6.6** **Suggestions**: AI code suggestions on or off, then the agent and model used.
+- [ ] **5.6.7** **Access**: **Full access** for every agent.
 - [ ] **5.6.8** **Device Control**: Claude can take screenshots and use the mouse and keyboard. It asks first in each reply.
-- [ ] **5.6.9** **AI code suggestions**: on or off, with the agent and model used. Off grays out the pickers.
-- [ ] **5.6.10** **Agent Board → Code**: each box shows the file its agent is editing.
-- [ ] **5.6.11** **Agent Board → Auto-relay**: requests between agents are sent on their own. Off, each waits for Send.
-- [ ] **5.6.12** **Usage**: tokens this month and a bar per plan window with its reset time. Numbers count up and bars slide. Refreshes on its own and when the window gets focus.
-- [ ] **5.6.13** Agents that don't report usage show as gray rows that say so.
+- [ ] **5.6.9** **Remote Control**: Claude Code chats also show in the Claude app and on claude.ai. Needs a Claude subscription.
+- [ ] **5.6.10** **Web search for local agents**: a Brave Search key, checked when saved. **Get a key** and **Remove**.
+- [ ] **5.6.11** **Agent Board**: **Send requests between agents** (off, each waits for Send) and **Show code beside each chat**.
 
-## 5.7 SSH
+## 5.7 Connections: SSH
 - [ ] **5.7.1** Saved hosts, this PC's SSH server, and key setup. See Remote (SSH).
 
-## 5.8 Discord
-- [ ] **5.8.1** **Rich presence** switch with its status (Connected, Off, Not connected).
-- [ ] **5.8.2** **Show project and file names**. Off, friends see a random verb instead.
+## 5.8 Connections: Discord
+- [ ] **5.8.1** **Show activity on Discord** with its status (Connected, Off, Not connected).
+- [ ] **5.8.2** While it is on: **Show project and file names**. Off, friends see a random verb instead.
 - [ ] **5.8.3** "Friends will see": a live preview of the card with the language icon and elapsed time.
-- [ ] **5.8.4** With presence off, everything under the switch is gray.
-- [ ] **5.8.5** Presence lost after it was working shows one toast. Not having Discord open at launch stays quiet.
+- [ ] **5.8.4** Presence lost after it was working shows one toast. Not having Discord open at launch stays quiet.
 
-## 5.9 Wellbeing
-- [ ] **5.9.1** **Break timer** Start/Stop, **Every** (minutes up to 180, and seconds), **After a break**: Repeat or One time.
+## 5.9 Breaks (General, on the Basics page)
+- [ ] **5.9.1** **Remind me to take a break**, then **Every** (minutes up to 180, and seconds) and **After a break**: Repeat or Once. The row counts down to the next one.
 - [ ] **5.9.2** The countdown sits in the search pill as a draining ring with the time left. Clicking it stops the timer.
 - [ ] **5.9.3** At zero the search bar opens into a break panel with one of 20 messages, **Snooze** (5 minutes) and **Stop**, over a light blur of the window. Esc closes it.
-- [ ] **5.9.4** On Repeat, Stop starts the next round. On One time, Stop turns the timer off.
+- [ ] **5.9.4** On Repeat, Stop starts the next round. On Once, Stop turns the timer off.
 - [ ] **5.9.5** The end time survives a reload.
 
-## 5.10 Miscellaneous
-- [ ] **5.10.1** **Vibe Code Mode** switch, and its feeds, which are gray until it is on.
-- [ ] **5.10.2** **Super Error Alert**: when a file you run or compile fails, the window's corners flash red and a siren plays for 3 seconds. Turning it on plays it once.
-- [ ] **5.10.3** **Enter code**: one code unlocks the Developer section, another reopens the setup screens. A wrong code shows a toast.
-
-## 5.11 Help & About
-- [ ] **5.11.1** **Keyboard shortcuts**, build tools with Install or Download, language servers with install, engine version and app version.
-
-## 5.12 Developer
-- [ ] **5.12.1** **Run setup again**, **Developer tools**, **Reload window**, **Classic switches** (flat instead of liquid), **Turn off Developer**.
-- [ ] **5.12.2** Developer mode also flips the app icon.
-
-## 5.13 Switches
-- [ ] **5.13.1** Click to flip, or drag the knob. It lands on the nearer side. Enter and Space work.
-- [ ] **5.13.2** The default is a liquid glass knob that swells while held. Classic is a flat one.
-
-# 6. Vibe Code Mode
-- [ ] **6.0.1** With it on, the editor fades and blurs 3 seconds after an agent starts, and your feed plays in a 9:16 frame. Quick answers don't trigger it.
-- [ ] **6.0.2** Feeds are connected by signing in on the site. Desktop only. A browser preview shows a placeholder.
-- [ ] **6.0.3** Site tabs switch feeds. Tabs that don't fit shrink to icons.
-- [ ] **6.0.4** A mute button, **Back to code**, an "Agent is working" status and a running clock.
-- [ ] **6.0.5** When the agent finishes, a card pops: "Your code is ready" (**Show me**), "The plan is ready for you" (**Review plan**), or "The agent stopped". A system notification appears too, and clicking it brings Breeze forward.
-- [ ] **6.0.6** The feed keeps playing until you leave.
-- [ ] **6.0.7** Esc, Back to code, or clicking the dimmed backdrop leaves. It then collapses to an eye button in the Agents header, which brings it back. New runs leave it collapsed until you click the eye.
-- [ ] **6.0.8** If the agents start again while the ready card is up, it goes back to the working state.
+## 5.10 About
+- [ ] **5.10.1** **Breeze Code**: app and engine version with **What's new**, **Keyboard shortcuts** (opens Keys), **Setup** (run again) and **Memory use**.
+- [ ] **5.10.2** **Enter a code**: one code unlocks the Developer part, another reopens the setup screens. A wrong code shows a toast.
+- [ ] **5.10.3** **Build tools** and **Languages**: each says Ready with its version, or has **Install** or **Download**.
 
 # 7. Home: Recent, dashboard and agent detection (details)
 
 ## 7.1 Recent folders
-- [ ] **7.1.1** Home lists 4 recent folders, then a **More** button shows the rest.
-- [ ] **7.1.2** A row shows when it was last open (Today, Yesterday, 3d ago); hovering shows its path. Two folders of the same name also say which folder they are in.
-- [ ] **7.1.3** The × on a row removes it from the list only; the folder on disk is untouched.
-- [ ] **7.1.4** A folder that no longer exists shows "Folder not found"; clicking it drops it from the list.
-- [ ] **7.1.5** Up and Down arrows move between rows.
-- [ ] **7.1.6** Empty list text: "Folders you open show up here."
-- [ ] **7.1.7** Opening a folder brings back the page it was last on (editor or Agent Board).
-- [ ] **7.1.8** **New file** on Home asks for a name (placeholder "untitled.txt") and opens an untitled tab that asks where to save later.
+- [ ] **7.1.1** Home shows 4 recent folders as buttons; **All folders** lists the rest.
+- [ ] **7.1.2** The list shows when each was last open (Today, Yesterday, 3d ago); hovering shows its path. Two folders of the same name also say which folder they are in.
+- [ ] **7.1.3** The × in the list, or right-click and **Remove from this list**, removes it from the list only; the folder on disk is untouched.
+- [ ] **7.1.4** A folder that no longer exists is only in the list, marked "Not found"; clicking it drops it from the list.
+- [ ] **7.1.5** Left and Right arrows move between the folder buttons.
+- [ ] **7.1.6** With no folders the button reads "Choose a folder".
+- [ ] **7.1.12** A click, or right-click and **Open in the editor**, opens the folder in the editor.
+- [ ] **7.1.7** Open folder brings back the page it was last on (editor or Agent Board).
+- [ ] **7.1.8** **New file** on Home asks for a name (placeholder "untitled.txt") closes the folder that was open and opens an untitled tab in an empty editor that asks where to save later.
 - [ ] **7.1.9** **Open file** uses the file's own folder as the project, unless it is inside the folder already open.
-- [ ] **7.1.10** **Clone** takes a URL in the bar; success toasts "Cloned X", errors stay in the bar, and clicking away with an empty field closes it.
+- [ ] **7.1.10** **Clone** takes a link with or without https://; success toasts "Cloned X", errors stay in the box (a toast if it was closed meanwhile).
 - [ ] **7.1.11** The contribution graph's header link opens your GitHub profile in the browser.
 
 ## 7.2 Switching screens
@@ -507,34 +482,28 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **7.2.2** The last screen is remembered for the app and separately for each project.
 - [ ] **7.2.3** The switch waits for the page to draw steady frames before it animates.
 
-## 7.3 Agent dashboard (Home, and again inside Settings → Agents)
+## 7.3 Agent dashboard (Home; Settings → Agents → Usage opens it)
 - [ ] **7.3.1** One tab per agent, default agent first with a "Default" tag.
 - [ ] **7.3.2** Antigravity, OpenCode and Copilot have no tab here.
 - [ ] **7.3.3** Shows tokens used this month and the trend against the previous week.
 - [ ] **7.3.4** Facts row: tool calls, last used and similar.
-- [ ] **7.3.5** Plan limits draw as bars with "Resets in…".
+- [ ] **7.3.5** Plan limits draw as bars of what is left, with "Resets in…".
 - [ ] **7.3.6** Chart range 7, 14 or 30 days; 14 is the default and your pick is remembered.
-- [ ] **7.3.7** Chart stacks Input, Cache write, Cache read and Output (or plain Tokens when that is all the agent reports).
+- [ ] **7.3.7** Each day is one bar, from grey (quiet) to white (busy; black in the light theme), the busiest in blue.
 - [ ] **7.3.8** Hovering a day shows its numbers with an estimated cost.
 - [ ] **7.3.9** Legend shows Total and Est. cost, with a note that it uses API list prices.
 - [ ] **7.3.10** Refreshes every 5 seconds while on screen, every 15 under the power saver, never while hidden, and again when the window gets focus.
-- [ ] **7.3.11** Digits roll and bars morph when numbers change.
+- [ ] **7.3.11** Digits roll and bars morph when numbers change. Another agent's tab: its grey slides over, the numbers fade out and in together, and the bars morph. 7d, 14d and 30d fade the chart's numbers the same way.
 - [ ] **7.3.12** A skeleton bar shows while loading.
 - [ ] **7.3.13** Empty text starts "No agents on this computer yet…".
 
 ## 7.4 Finding agents
-- [ ] **7.4.1** Agents are looked for again on window focus and when Home, Settings → Agents or Help opens, at most every 30 seconds.
+- [ ] **7.4.1** Agents are looked for again on window focus and when Home, or Agents or About in Settings, opens, at most every 30 seconds.
 - [ ] **7.4.2** For 10 minutes after an install starts, every return to the window checks again.
 - [ ] **7.4.3** Toasts say when an agent was added or removed.
 - [ ] **7.4.4** If the default agent disappears, the first usable one takes over.
 - [ ] **7.4.5** A pasted API key picks its provider from its prefix (AIza/AQ. → Gemini, sk-or → OpenRouter, sk- plus 32 hex → DeepSeek, otherwise a local/custom endpoint).
 - [ ] **7.4.6** The "Choose your AI agent" dialog shows Selected, Detected and Ready pills, **Get it** links, a model select, a key field with a link to get a key, **Remove** and **Done**.
-
-## 7.5 Feed sign-in (Home feeds)
-- [ ] **7.5.1** Each feed has a card: Not connected or Signed in, with **Connect** / **Disconnect**.
-- [ ] **7.5.2** Clicking the body of a connected card makes it the feed shown.
-- [ ] **7.5.3** Sign-in opens in a rounded frame over the blurred app; **Done**, Esc or a backdrop click closes it.
-- [ ] **7.5.4** A feed counts as connected only after a real sign-in; otherwise a toast says it isn't.
 
 # 8. Model menu
 
@@ -556,6 +525,7 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **8.2.6** Claude Code adds a **Fast mode** toggle on the left and **Ultracode** on the right.
 - [ ] **8.2.7** Codex adds **Persistent mode**, only on the GPT Astra 6.3 model.
 - [ ] **8.2.8** Ultracode draws drifting glyphs; Fast mode draws a lightning streak.
+- [ ] **8.2.9** When Fast mode is on but Claude Code can't use it, the chat says why, once.
 
 # 9. Explorer (files side bar)
 
@@ -871,12 +841,12 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 
 # 17. SSH and ports
 
-## 17.1 Settings → SSH
-- [ ] **17.1.1** **This PC** card (Windows) shows Not installed, Off, On or Working.
+## 17.1 Settings → Connections → SSH
+- [ ] **17.1.1** **Sign in to this PC** (Windows) says whether its SSH server is missing, off, on or working.
 - [ ] **17.1.2** Its buttons: Set up this PC, Turn on, Turn off, Connect, Check again.
 - [ ] **17.1.3** It lists what will change and whether Windows will ask for permission; setup can take 15 minutes in the background.
-- [ ] **17.1.4** Hosts list: Connect, Set up key sign-in, Edit, Remove.
-- [ ] **17.1.5** Add or edit a host: Paste an SSH command, Name, User, Host, Port, Identity file with Browse, Save, Cancel; Enter saves.
+- [ ] **17.1.4** Hosts list: Connect, and a "…" menu with Set up key sign-in, Edit and Remove.
+- [ ] **17.1.5** Add or edit a host: Paste an SSH command, Name, User, Host, Port, Key file with Browse, Save, Cancel; Enter saves.
 - [ ] **17.1.6** Port forwarding → **Open Ports**.
 
 ## 17.2 Connecting
@@ -1179,9 +1149,8 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **25.5.3** Attaching twice toasts "Already attached".
 
 ## 25.6 Bottom row
-- [ ] **25.6.1** **Access** menu: how much the agent may do without asking.
 - [ ] **25.6.2** **Model** chip: one per agent that will answer, with model and effort; new ones slide in, a changed one morphs.
-- [ ] **25.6.3** **Mic** and an arrow to choose the microphone.
+- [ ] **25.6.3** **Mic**; right-click it to choose the microphone.
 - [ ] **25.6.4** **Send** arrow, or Stop.
 
 ## 25.7 Line under the box
@@ -1191,11 +1160,12 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **25.7.4** Refreshes at start, after each run and on focus (at most every 30 seconds).
 
 ## 25.8 Voice typing
-- [ ] **25.8.1** Runs on the computer; the first use downloads about 200 MB with a percentage.
+- [ ] **25.8.1** Runs on the computer; the first use asks, then downloads 1.4 GB with a percentage. A broken download goes on from where it stopped.
 - [ ] **25.8.2** Click to talk; click again or Enter types it; Esc throws it away.
 - [ ] **25.8.3** A live waveform replaces the model chip and the hint reads "Listening…".
-- [ ] **25.8.4** Microphone menu: System default and each device.
+- [ ] **25.8.4** While your words are written out the mic is a spinner (only the moving line), and it shows no tip until the pointer has left it. Microphone menu (right-click the mic, or Shift+F10 on it): System default and each device.
 - [ ] **25.8.5** Toasts for no permission, no microphone and "Didn't catch that".
+- [ ] **25.8.6** Files (said with their ending) and packages of the open project are written their own way: "agent brain dot ts" gives agentbrain.ts.
 
 ## 25.9 Sending while it works
 - [ ] **25.9.1** Enter adds the message to the running task (Claude Code); other agents queue it.
@@ -1235,8 +1205,9 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 # 28. Skills, plugins and MCP (pop-up)
 
 ## 28.1 The pop-up
-- [ ] **28.1.1** Grows out of the point you clicked and shrinks back into it; Esc or the backdrop closes it.
-- [ ] **28.1.2** Tabs Skills, Plugins, MCP, with a gliding highlight; rows rise in one after another.
+- [ ] **28.1.5** Opened by **Tools** on Home and in the board's chats side bar; the page behind blurs and fades, except the window buttons.
+- [ ] **28.1.1** Grows out of its button and shrinks back onto it, with the same motion as Settings; Esc, the backdrop or the X closes it. The X turns red under the pointer, as in Settings.
+- [ ] **28.1.2** Tabs Skills, Plugins, MCP; the highlight stretches and flows to the new pick, as in Settings; rows rise in one after another.
 - [ ] **28.1.3** Search filters the list; "Nothing matches your search."
 - [ ] **28.1.4** The **Add** button appears only on the MCP tab.
 
@@ -1279,10 +1250,9 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 
 ## 30.1 The page
 - [ ] **30.1.1** A full page of its own with up to 8 chat boxes that work at the same time.
-- [ ] **30.1.2** Opens from the activity bar, Home, the status bar pill or Ctrl+Shift+B.
-- [ ] **30.1.3** Without a project it opens in "No Folder"; then the activity bar hides Explorer, Search, Source Control and the debugger.
-- [ ] **30.1.4** Its first visit runs a short tour.
-- [ ] **30.1.5** The activity bar button shows four boxes and the default agent's logo.
+- [ ] **30.1.2** Opens from the activity bar, Home's open chats, the status bar pill or Ctrl+Shift+B.
+- [ ] **30.1.3** No activity bar: the title bar has Home (the logo), search, What's new, Update, **Open the editor** and **Settings**. Without a project it opens in "No Folder", which hides the editor button.
+- [ ] **30.1.5** The editor's activity bar button shows four boxes and the default agent's logo.
 - [ ] **30.1.6** Boxes keep working when you leave; a status bar pill reads "Agent board — 2 working · Open".
 - [ ] **30.1.7** Boxes, order, chats, models and panels are saved per folder and come back.
 
@@ -1298,7 +1268,7 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **30.3.2** While a chat is dragged it reads "Drop here to add it · The boxes make room for it".
 
 ## 30.4 A box
-- [ ] **30.4.1** Header: agent logo and name with its number, status dot (Idle, Working, Waiting on a teammate, Done, Failed), and the context used ("12% · 24k / 1M", amber from 80%).
+- [ ] **30.4.1** Header: agent logo and name with its number, status in a word (Working, Needs you, Waiting, Done, Failed; nothing when idle), and the context used ("12% · 24k / 1M", amber from 80%).
 - [ ] **30.4.2** Antigravity shows no context.
 - [ ] **30.4.3** "N files" button lists the files this box owns, each with Open and Release.
 - [ ] **30.4.4** Header buttons: code, terminal, browser preview, whiteboard, close.
@@ -1320,9 +1290,9 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **30.5.5** With one chat alone on the board, its edits are shown in the full editor, and the board comes back 1.6 seconds after the last change.
 
 ## 30.6 Chats side bar
-- [ ] **30.6.1** **New chat** and **Search**, then chats grouped by folder, this folder first, newest first.
+- [ ] **30.6.1** **New chat** and **Search**, then chats grouped by folder, this folder first, newest first. Only folders on the Recent list are shown.
 - [ ] **30.6.2** Also lists Claude Code's and Codex's own chats found on this computer.
-- [ ] **30.6.3** Row marks: working spinner, blue dot for finished unseen, flashing dot when it needs you, pin.
+- [ ] **30.6.3** Agent logo first. Row marks: working spinner, blue dot for finished unseen, flashing dot when it needs you, pin.
 - [ ] **30.6.4** A click opens the chat alone on the board; dragging it places it beside others, left or right half of a box.
 - [ ] **30.6.5** New chat can be dragged the same way.
 - [ ] **30.6.6** Right-click a chat: Open chat, Pin or Unpin Chat, Rename chat, Delete chat. Double-click renames.
@@ -1330,8 +1300,8 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **30.6.8** Deleting an agent's own log chat only hides it here.
 - [ ] **30.6.9** Folders fold with a chevron, remembered.
 - [ ] **30.6.10** Deleted folders are left out; renamed ones are followed.
-- [ ] **30.6.11** Width 180–420px by dragging, double-click for 240; a button hides it.
-- [ ] **30.6.12** Opens Skills, Plugins, MCP and the second brain too.
+- [ ] **30.6.11** Width 180–420px by dragging, double-click for 284; a button hides it.
+- [ ] **30.6.12** **Tools** (Skills, Plugins, MCP) and **Second brain** at the bottom.
 
 ## 30.7 File ownership and relays
 - [ ] **30.7.1** The first box to touch a file owns it; another box's edit is put back and the owner is asked.
@@ -1534,7 +1504,6 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 
 ## 36.5 Notifications
 - [ ] **36.5.1** For tasks, only when the window isn't in front.
-- [ ] **36.5.2** For Vibe Code Mode when the code is ready.
 
 ## 36.6 Updates
 - [ ] **36.6.1** Checked at every launch and downloaded by itself, with progress on the taskbar button.
@@ -1720,15 +1689,13 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **40.1.88** Stop Running Command
 - [ ] **40.1.89** Settings (Ctrl+,)
 - [ ] **40.1.90** Keyboard Shortcuts
-- [ ] **40.1.91** Show Tutorial
 - [ ] **40.1.92** Show All Commands (F1)
 - [ ] **40.1.93** Run Setup Again
 - [ ] **40.1.94** Memory Usage
-- [ ] **40.1.95** Vibe Mode Feeds
 - [ ] **40.1.96** Sound Effects
 - [ ] **40.1.97** Breeze Code
 - [ ] **40.1.98** Agent Board
-- [ ] **40.1.99** Add Account
+- [ ] **40.1.99** Sign In
 - [ ] **40.1.100** Sign Out
 
 # 41. Reference: toast messages
@@ -1748,7 +1715,7 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **41.3.4** GitHub didn’t give a sign-in code. Try again.
 - [ ] **41.3.5** Code … copied. Paste it on the GitHub page that opened to sign in to Copilot.
 - [ ] **41.3.6** No AI agent is installed for code suggestions
-- [ ] **41.3.7** … isn’t available for …. Pick another model in Settings → Agents → AI code suggestions.
+- [ ] **41.3.7** … isn’t available for …. Pick another model in Settings → Agents → Suggestions.
 - [ ] **41.3.8** … couldn’t suggest code: …
 
 ## 41.4 bigfile
@@ -1823,7 +1790,6 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **41.10.7** No recent folders yet
 
 ## 41.11 composerui
-- [ ] **41.11.1** Setting up voice typing: a one-time 200 MB download. It runs on your PC after that.
 - [ ] **41.11.2** Voice typing is ready. Click the mic and talk.
 - [ ] **41.11.3** No microphone found.
 - [ ] **41.11.4** Didn’t catch that. Try again a little closer to the mic.
@@ -1928,7 +1894,7 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **41.23.1** Couldn't open a window for the terminal
 
 ## 41.24 lsp
-- [ ] **41.24.1** For autocomplete and go to definition in .… files, install a language server: …. It's also in Settings → Help & About → Language servers.
+- [ ] **41.24.1** For autocomplete and go to definition in .… files, install a language server: …. It's also in Settings → About → Languages.
 - [ ] **41.24.2** No language server for .… files
 - [ ] **41.24.3** Defined in …, outside this folder
 - [ ] **41.24.4** No definition found
@@ -1955,12 +1921,9 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 
 ## 41.27 onboarding
 - [ ] **41.27.1** Could not load that year from GitHub
-- [ ] **41.27.2** Switched to …
-- [ ] **41.27.3** Signed out — now using …
-- [ ] **41.27.4** Signed out
-- [ ] **41.27.5** Removed …
-- [ ] **41.27.6** Code copied
-- [ ] **41.27.7** Signed in as …
+- [ ] **41.27.2** Signed out
+- [ ] **41.27.3** Code copied
+- [ ] **41.27.4** Signed in as …
 
 ## 41.28 preview
 - [ ] **41.28.1** Add an index.html (or open an .html or .md file) to preview it
@@ -2136,7 +2099,6 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **42.1.71** More terminal options
 - [ ] **42.1.72** Terminal input
 - [ ] **42.1.73** Terminals
-- [ ] **42.1.74** Back to your feed
 - [ ] **42.1.75** New chat and more
 - [ ] **42.1.76** Chat history
 - [ ] **42.1.77** Hide Agents
@@ -2180,9 +2142,6 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **42.1.115** Variables and watch
 - [ ] **42.1.116** Resize the variables
 - [ ] **42.1.117** Add an expression to watch
-- [ ] **42.1.118** Vibe Mode
-- [ ] **42.1.119** Mute
-- [ ] **42.1.120** Back to the editor (Esc)
 - [ ] **42.1.121** Window
 - [ ] **42.1.122** Minimize
 - [ ] **42.1.123** Maximize
@@ -2221,7 +2180,7 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **42.2.30** Show only this memory and what it links to
 - [ ] **42.2.31** Copy invite link
 - [ ] **42.2.32** This file can't be opened in a session
-- [ ] **42.2.33** Choose a microphone
+- [ ] **42.2.33** Voice typing (right-click to choose a microphone)
 - [ ] **42.2.34** Edit: move it back to the prompt
 - [ ] **42.2.35** Remove from the queue
 - [ ] **42.2.36** This side deleted the file

@@ -273,7 +273,7 @@ async function aiComplete(b: EditorBuffer, ta: CodeSurface, seq: number, force: 
     const key = `${aiModelKey(agent)}:${model ?? ''}`;
     if (/not available|not supported|unknown model|invalid model/i.test(why) && !aiToldModel.has(key)) {
       aiToldModel.add(key);
-      toast(`${model ?? 'This model'} isn’t available for ${agent.name}. Pick another model in Settings → Agents → AI code suggestions.`);
+      toast(`${model ?? 'This model'} isn’t available for ${agent.name}. Pick another model in Settings → Agents → Suggestions.`);
     } else if (force && seq === aiSeq) toastError(`${agent.name} couldn’t suggest code: ${why}`);
     return;
   } finally {
@@ -314,7 +314,7 @@ function acceptAiHint(ta: CodeSurface): boolean {
   return true;
 }
 
-/* ----- Settings → Agents: on or off, which agent, which model, Copilot's sign-in ----- */
+/* ----- Settings → Agents → Suggestions: on or off, which agent, which model, Copilot's sign-in ----- */
 function aiModelOptionsHtml(a: DetectedAgent | null): string {
   if (!a) return '<option value="">No agent installed</option>';
   const picked = aiPrefs.models[aiModelKey(a)] ?? '';
@@ -335,20 +335,17 @@ function aiCompleteSettingsHtml(): string {
   const found = (appState.detect?.agents ?? []).filter(a => a.found);
   const copilot = found.find(a => a.id === 'copilot');
   const fallback = found.find(a => a.id === appState.agent) ?? currentActiveAgent();
-  const autoName = copilot ? 'GitHub Copilot' : fallback ? `${fallback.name} (Copilot not installed)` : 'none installed';
-  const agentOpts = [`<option value="auto"${aiPrefs.agent === 'auto' ? ' selected' : ''}>Auto · ${esc(autoName)}</option>`,
+  const autoName = copilot ? 'GitHub Copilot' : fallback ? fallback.name : 'none installed';
+  const agentOpts = [`<option value="auto"${aiPrefs.agent === 'auto' ? ' selected' : ''}>Automatic · ${esc(autoName)}</option>`,
     ...found.map(a => `<option value="${escAttr(a.id)}"${aiPrefs.agent === a.id ? ' selected' : ''}>${esc(a.name)}</option>`)].join('');
   const a = aiCompleteAgent();
-  const off = aiPrefs.on ? '' : 'off';
-  return `<h5>AI code suggestions</h5>
-    ${settingRow('Code suggestions', 'Grey text after the caret as you type, like GitHub Copilot in VS Code. Tab accepts, Esc dismisses, Alt+\\ asks right away.', switchHtml('sAiComplete', aiPrefs.on, 'AI code suggestions'))}
-    <div class="set-dim ${off}"${off ? ' inert' : ''}>
-    ${settingRow('Agent', 'Auto uses GitHub Copilot when it is installed, else your default agent.', `<select class="select" id="sAiAgent" aria-label="Agent for code suggestions">${agentOpts}</select>`)}
+  return `${settingRow('AI code suggestions', 'Gray text after the caret. Tab takes it, Esc drops it, Alt+\\ asks right away', switchHtml('sAiComplete', aiPrefs.on, 'AI code suggestions'))}
+    ${settingsMore('ai', aiPrefs.on, `
+    ${settingRow('Agent', 'Automatic uses GitHub Copilot when it is installed, else your default agent', `<select class="select" id="sAiAgent" aria-label="Agent for code suggestions">${agentOpts}</select>`)}
     ${a?.id === 'copilot' ? copilotSignInRowHtml() : ''}
-    ${settingRow('Model', a ? `The model ${esc(a.name)} suggests code with.${a.id === 'copilot' && !copilotLsReady() ? '' : ' A fast one keeps suggestions quick.'}` : 'Install an agent first.', `<select class="select" id="sAiModel" aria-label="Model for code suggestions">${aiModelOptionsHtml(a)}</select>`)}
-    </div>`;
+    ${settingRow('Model', a ? `The model ${esc(a.name)} suggests code with.${a.id === 'copilot' && !copilotLsReady() ? '' : ' A fast one keeps suggestions quick.'}` : 'Install an agent first.', `<select class="select" id="sAiModel" aria-label="Model for code suggestions">${aiModelOptionsHtml(a)}</select>`)}`)}`;
 }
-// Called when Settings → Agents is drawn.
+// Called when Settings → Agents → Suggestions is drawn.
 function bindAiCompleteSettings(pane: HTMLElement): void {
   const agentSel = $<HTMLSelectElement>('#sAiAgent', pane), modelSel = $<HTMLSelectElement>('#sAiModel', pane);
   if (!agentSel || !modelSel) return;

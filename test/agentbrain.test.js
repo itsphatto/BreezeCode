@@ -281,6 +281,7 @@ test('systemPrompt adds the environment, and the user instructions only when the
   assert.match(plain, /# Environment[\s\S]*Today's date: 2026-11-22/);
   assert.doesNotMatch(plain, /user's instructions/);
   assert.doesNotMatch(plain, /cmd\.exe, not bash/); // the cmd.exe note is only for Windows
+  assert.match(plain, /A question \(what is wrong, why, how\) gets an answer, not an edit/); // without it Haiku edited files 9 times in 9
   assert.match(plain, /git commands \(git log/); // "the .git folder is off limits" alone stopped agents reading git history
   assert.match(brain.systemPrompt({ ...env, shell: 'cmd.exe' }), /run_command runs cmd\.exe, not bash/);
   const withUser = brain.systemPrompt({ ...env, instructions: [{ label: 'CLAUDE.md (this project)', text: 'Use tabs.' }] });

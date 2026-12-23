@@ -13,7 +13,6 @@ These keep the feature but move or reshape it.
 - The rail goes down to five places. Debugger and People show only while they run.
 - The contribution graph and the agent dashboard move from Home to a Usage page.
 - The minimap is off at first.
-- Removing an account is in a right-click menu and asks first, in place of the five-second hold.
 - Second brain uses one colour with filters, in place of a colour for each kind.
 
 ## Still to come

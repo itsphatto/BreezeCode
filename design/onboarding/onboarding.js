@@ -3,7 +3,7 @@ const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [..
 const appState = { onboarded: false, step: 0, name: null, termsAcceptedAt: null, user: null, agent: 'claude', detect: null };
 const saveApp = () => { /* starts over on every visit */ };
 const background = work => { work.catch(e => toast(e.message)); };
-const syncTitleBar = () => {}, powerSaver = () => false, maybeStartTour = () => {}, refreshAccounts = async () => {};
+const syncTitleBar = () => {}, powerSaver = () => false;
 let installStarted = 0;
 let toastTimer = 0;
 function toast(text) {

@@ -1,6 +1,7 @@
 // Breeze collaborative-session relay: a Cloudflare Worker with one Durable Object per session.
 // It passes messages between the host and guests and stores nothing (no file text, no tokens).
 //   GET /s/<sessionId>?role=host|guest  → WebSocket; its first message is { t: 'hello', provider, token }
+//   GET /s/<sessionId>?look=1 → is it still going: 404, or { host: { name, avatar } | null } (null: away for a moment)
 //   GET /j/<sessionId>                                                     → "Open in Breeze" page
 import { ICON } from './icon.ts';
 import { Room, unframe, type Role, type User } from './room.ts';
@@ -26,7 +27,7 @@ export default {
     if (!id || !SESSION_ID.test(id)) return new Response('Not found', { status: 404 });
     if (kind === 'j') return joinPage(id);
     if (kind !== 's') return new Response('Not found', { status: 404 });
-    if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
+    if (!url.searchParams.has('look') && req.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
     return env.SESSION.get(env.SESSION.idFromName(id)).fetch(req);
   },
 };
@@ -111,6 +112,12 @@ export class Session implements DurableObject {
   // token never appears in a URL (request logs).
   async fetch(req: Request): Promise<Response> {
     await this.ready;
+    // Asked before joining, so an old invite isn't offered. Nobody in the session hears about it.
+    if (new URL(req.url).searchParams.has('look')) {
+      const u = this.room.hostUser, headers = { 'Cache-Control': 'no-store' };
+      if (!this.room.hostKey) return new Response('Not found', { status: 404, headers });
+      return Response.json({ host: u && { name: u.name, avatar: u.avatar } }, { headers });
+    }
     if (this.pending().length >= MAX_PENDING) return new Response('Too many people are joining. Try again in a moment', { status: 503 });
     const role: Role = new URL(req.url).searchParams.get('role') === 'host' ? 'host' : 'guest';
     const pair = new WebSocketPair();

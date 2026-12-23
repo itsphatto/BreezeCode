@@ -816,7 +816,7 @@ function showRunErrors(refs: ErrorRef[]): void {
     if (b.path === active) renderCode();
   }
 }
-// Super Error Alert (Settings → Miscellaneous): the window's corners glow red and a siren wails, both for 3 seconds.
+// Super Error Alert (Settings → General → Sound): the window's corners glow red and a siren wails, both for 3 seconds.
 // A second failure while one is going restarts it rather than stacking a second siren on top.
 let errAlertUntil = 0;
 function superErrorAlert(): void {
@@ -1033,6 +1033,7 @@ class BoxTerminal {
     });
     $('.board-term-clear', this.root).onclick = () => { this.out.innerHTML = ''; this.input.focus(); };
     $('.board-term-stop', this.root).onclick = () => this.kill();
+    this.input.addEventListener('focus', () => { if (this.proc == null) background(api.term.warm()); });
     this.input.addEventListener('keydown', e => {
       if (e.key === 'c' && e.ctrlKey && this.proc != null && this.input.selectionStart === this.input.selectionEnd) { e.preventDefault(); this.kill(); return; }
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {

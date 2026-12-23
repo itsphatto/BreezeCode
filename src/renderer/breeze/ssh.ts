@@ -1,5 +1,5 @@
 /* ================= SSH: saved hosts, ssh terminal tabs, port forwards ================= */
-// Settings → SSH lists the saved hosts (kept and checked by main's ssh.ts) with Connect, which opens a terminal tab
+// Settings → Connections → SSH lists the saved hosts (kept and checked by main's ssh.ts) with Connect, which opens a terminal tab
 // running the system's ssh. The panel's Ports tab (beside Terminal) holds the forwards: 127.0.0.1:<local> to
 // localhost:<remote> on a host, each with Preview, Open in browser and Stop. ssh's questions (a new host key, a password) come up here as dialogs; answers go straight
 // back to ssh and are not kept.
@@ -8,7 +8,7 @@ let sshTunnels: SshTunnel[] = [];
 let sshEditing: string | null = null; // the id of the host in the form, '' for a new one, null while it is closed
 
 function refreshSshPane(): void {
-  if (settingsTab === 'ssh' && settingsRoot()) refreshSettings();
+  if (settingsShows('ssh')) refreshSettings();
 }
 background(api.ssh.hosts().then(list => { sshHosts = list; refreshSshPane(); renderPortsPane(); }));
 background(api.ssh.tunnels().then(list => { sshTunnels = list; renderRemoteButton(); renderPortsList(); }));
@@ -32,19 +32,17 @@ const sshKeyBusy = new Set<string>();
 const sshKeyNote = new Map<string, { ok: boolean; text: string }>();
 
 function sshHostRowsHtml(): string {
-  if (!sshHosts.length) return '<p class="set-sub">No hosts yet. Add one below.</p>';
+  if (!sshHosts.length) return '<p class="set-sub">No hosts yet. Add one to open a terminal on another computer.</p>';
   return sshHosts.map(h => {
     const note = sshKeyNote.get(h.id);
     const sub = esc(sshWhere(h) + (h.identity ? ` · ${baseName(h.identity.replaceAll('\\', '/'))}` : ''))
       + (note ? `<span class="ssh-note ${note.ok ? 'ok' : 'err'}">${esc(note.text)}</span>` : '');
-    const busy = sshKeyBusy.has(h.id);
-    return settingRow(esc(h.name), sub,
-      `<div class="ssh-btns"><button class="btn btn-sm btn-primary" data-ssh-connect="${escAttr(h.id)}">Connect</button><button class="btn btn-sm" data-ssh-key="${escAttr(h.id)}"${busy ? ' disabled' : ''}>${busy ? 'Setting up…' : 'Set up key sign-in'}</button><button class="btn btn-sm" data-ssh-edit="${escAttr(h.id)}">Edit</button><button class="btn btn-sm" data-ssh-remove="${escAttr(h.id)}">Remove</button></div>`);
+    return settingRow(esc(h.name), sub, `<button class="btn btn-sm" data-ssh-connect="${escAttr(h.id)}" aria-label="Connect to ${escAttr(h.name)}">Connect</button><button class="icon-btn" data-ssh-more="${escAttr(h.id)}" title="More" aria-label="More for ${escAttr(h.name)}" aria-haspopup="menu">${svgIcon('more', 16)}</button>`);
   }).join('');
 }
-// Only the host list and the This PC card are redrawn on their own, so a half-typed Add host form keeps its text.
+// Only the host list and the This PC row are redrawn on their own, so a half-typed Add host form keeps its text.
 function refreshSshHosts(): void {
-  const box = settingsTab === 'ssh' ? $('.ssh-hosts', settingsRoot() ?? document) : null;
+  const box = settingsShows('ssh') ? $('.ssh-hosts', settingsRoot() ?? document) : null;
   if (!box) return;
   box.innerHTML = sshHostRowsHtml();
   bindSshHostRows(box);
@@ -92,12 +90,13 @@ async function runKeySetup(hostId: string, kind: 'posix' | 'windows'): Promise<v
 }
 
 /* ----- This PC (Windows only) ----- */
-// The card's state is read by main without elevation. Everything set up or turn off would change is listed before
+// The row's state is read by main without elevation. Everything set up or turn off would change is listed before
 // the button, which raises the one Windows (UAC) prompt.
 let sshLocal: SshLocalState | null = null;
 let sshLocalAt = 0;
 let sshLocalLoading = false;
 let sshLocalError = '';
+let sshPcOpen = false; // Set up was pressed: what it changes shows, with the button that does it
 function loadSshLocal(force = false): void {
   if (sshLocalLoading || (!force && Date.now() - sshLocalAt < 8000)) return;
   sshLocalLoading = true;
@@ -130,42 +129,42 @@ const sshPcNeedsUac = (s: SshLocalState) => s.state !== 'on' || !!s.admin;
 
 function sshPcHtml(): string {
   const s = sshLocal;
-  if (!s) return settingRow('Sign in to this PC', 'Checking the SSH server…', '');
-  const pill = (cls: string, text: string) => `<span class="pill ${cls}">${text}</span>`;
+  if (!s) return settingRow('Sign in to this PC', '<span class="shimmer-text">Checking the SSH server</span>', '');
   const err = sshLocalError ? `<p class="set-sub ssh-err">${esc(sshLocalError)}</p>` : '';
   if (s.busy) {
-    const what = s.busy === 'off' ? 'Turning off the SSH server…' : s.installing
+    const what = s.busy === 'off' ? 'Turning off the SSH server' : s.installing
       ? 'Installing, this can take 15 minutes. You can close Settings and keep working: Breeze tells you when it is done.'
-      : 'Setting up the SSH server…';
-    return settingRow('Sign in to this PC', esc(what), pill('', s.busy === 'off' ? 'Turning off' : 'Setting up'));
+      : 'Setting up the SSH server';
+    return settingRow('Sign in to this PC', `<span class="shimmer-text">${esc(what)}</span>`, '');
   }
   if (s.state === 'unknown') return settingRow('Sign in to this PC', 'Breeze could not read the SSH server’s state.', '<button class="btn btn-sm" id="sshPcCheck" type="button">Check again</button>') + err;
-  const state = { missing: pill('', 'Not installed'), off: pill('', 'Off'), on: pill('warn', 'On'), working: pill('ok', 'Working') }[s.state ?? 'missing'];
   const offBtn = s.state === 'on' || s.state === 'working' ? '<button class="btn btn-sm" id="sshPcOff" type="button">Turn off</button>' : '';
   if (s.state === 'working') {
     const pc = sshHosts.find(isThisPc);
-    return settingRow('Sign in to this PC', 'Breeze’s key signs in to this PC. Turn off stops the SSH server and removes Breeze’s key; it stays installed.',
-      `<div class="ssh-btns">${state}${pc ? `<button class="btn btn-sm btn-primary" data-ssh-connect="${escAttr(pc.id)}">Connect</button>` : ''}${offBtn}</div>`) + err;
+    return settingRow('Sign in to this PC', 'Working. Turn off stops the SSH server and removes Breeze’s key. The server stays installed',
+      `${offBtn}${pc ? `<button class="btn btn-sm" data-ssh-connect="${escAttr(pc.id)}">Connect</button>` : ''}`) + err;
   }
-  if (s.startType === 'disabled') return settingRow('Sign in to this PC', 'Windows is set never to start the SSH server (its startup type is Disabled). Breeze leaves that setting alone.', state) + err;
-  const sub = { missing: 'Opens a terminal tab signed in to this PC, with no password to type.', off: 'The SSH server is installed but not running.', on: 'The SSH server is running, but Breeze’s key does not sign in to it yet.' }[s.state as 'missing' | 'off' | 'on'];
-  const label = s.state === 'off' ? 'Turn on' : 'Set up this PC';
-  return settingRow('Sign in to this PC', esc(sub), `<div class="ssh-btns">${state}${offBtn}</div>`)
-    + `<div class="ssh-changes"><p class="set-sub">What ${esc(label)} does:</p><ul>${sshPcChanges(s).map(l => `<li>${esc(l)}</li>`).join('')}</ul>
+  if (s.startType === 'disabled') return settingRow('Sign in to this PC', 'Windows is set never to start the SSH server, and Breeze leaves that alone. To fix: in Windows Services, set OpenSSH SSH Server to Manual', '') + err;
+  const sub = { missing: 'Opens a terminal signed in to this PC, with no password', off: 'The SSH server is installed but not running', on: 'The SSH server is running, but Breeze’s key does not sign in to it yet' }[s.state as 'missing' | 'off' | 'on'];
+  const label = s.state === 'off' ? 'Turn on' : 'Set up';
+  return settingRow('Sign in to this PC', esc(sub), `${offBtn}<button class="btn btn-sm" id="sshPcOpen" type="button" aria-expanded="${sshPcOpen}">${sshPcOpen ? 'Cancel' : label}</button>`) + err
+    + settingsMore('ssh-pc', sshPcOpen, `<div class="set-panel"><p class="set-title">${esc(label)} does this</p><ul>${sshPcChanges(s).map(l => `<li>${esc(l)}</li>`).join('')}</ul>
       ${s.state === 'missing' ? '' : '<p class="set-sub ssh-warn">The SSH server was already installed, so Breeze leaves its firewall rule as it is. Other devices on your network may be able to reach it.</p>'}
       <p class="set-sub">${sshPcNeedsUac(s) ? 'Windows asks you to approve this once.' : 'No administrator approval is needed.'}</p>
-      ${err}<div class="row"><button class="btn btn-sm btn-primary" id="sshPcGo" type="button">${esc(label)}</button></div></div>`;
+      <div class="row end"><button class="btn btn-primary" id="sshPcGo" type="button">${esc(label)}</button></div></div>`);
 }
 function renderSshPc(): void {
-  const box = settingsTab === 'ssh' ? $('#sshPc', settingsRoot() ?? document) : null;
+  const box = settingsShows('ssh') ? $('#sshPc', settingsRoot() ?? document) : null;
   if (!box) return;
   box.innerHTML = sshPcHtml();
   bindSshPc(box);
 }
 function bindSshPc(box: HTMLElement): void {
+  const open = $('#sshPcOpen', box);
+  if (open) open.onclick = () => { sshPcOpen = !sshPcOpen; refreshSettings(); };
   const go = $<HTMLButtonElement>('#sshPcGo', box);
   if (go) go.onclick = () => {
-    go.disabled = true; sshLocalError = '';
+    go.disabled = true; sshLocalError = ''; sshPcOpen = false;
     background(api.ssh.localSetup().then(r => { if (r.error) { toastError(r.error); go.disabled = false; } }));
   };
   const off = $<HTMLButtonElement>('#sshPcOff', box);
@@ -210,46 +209,48 @@ function sshTermNotice(session: TermSession, text: string, action: string, run: 
 }
 
 function sshFormHtml(): string {
-  if (sshEditing == null) return `<div class="row ssh-act"><button class="btn btn-sm" id="sshAdd">${svgIcon('plus', 12)} Add host</button></div>`;
   const h = sshHosts.find(x => x.id === sshEditing);
   const field = (id: string, label: string, value: string, extra = '') =>
     `<label class="ssh-field"><span>${label}</span><input class="input" id="${id}" value="${escAttr(value)}" aria-label="${escAttr(label)}" autocomplete="off" spellcheck="false" ${extra}></label>`;
-  return `<div class="ssh-form" id="sshForm">
-    <label class="ssh-field ssh-wide"><span>Paste an SSH command or address</span>
+  return `<div class="set-panel ssh-form" id="sshForm">
+    <label class="ssh-field ssh-wide"><span>Paste an SSH command, or fill in the boxes</span>
       <input class="input" id="sshPaste" aria-label="Paste an SSH command or address" placeholder="ssh -p 2222 user@example.com" autocomplete="off" spellcheck="false" maxlength="2000"></label>
     <p class="set-sub ssh-wide ssh-paste-note" id="sshPasteNote" aria-live="polite"></p>
     ${field('sshName', 'Name', h?.name ?? '', 'placeholder="Work server" maxlength="60"')}
     ${field('sshUser', 'User', h?.user ?? '', 'placeholder="Optional"')}
     ${field('sshHost', 'Host', h?.host ?? '', 'placeholder="example.com or 10.0.0.5"')}
     ${field('sshPort', 'Port', String(h?.port ?? 22), 'inputmode="numeric" maxlength="5"')}
-    <label class="ssh-field ssh-wide"><span>Identity file</span><span class="ssh-pick">
-      <input class="input" id="sshIdentity" value="${escAttr(h?.identity ?? '')}" aria-label="Identity file" placeholder="Optional: ~/.ssh/id_ed25519" autocomplete="off" spellcheck="false">
-      <button class="btn btn-sm" id="sshBrowse" type="button">Browse</button></span></label>
-    <div class="row end ssh-wide"><button class="btn btn-sm" id="sshCancel" type="button">Cancel</button><button class="btn btn-sm btn-primary" id="sshSave" type="button">Save</button></div>
+    <label class="ssh-field ssh-wide"><span>Key file</span><span class="ssh-pick">
+      <input class="input" id="sshIdentity" value="${escAttr(h?.identity ?? '')}" aria-label="Key file" placeholder="Optional: ~/.ssh/id_ed25519" autocomplete="off" spellcheck="false">
+      <button class="btn" id="sshBrowse" type="button">Browse</button></span></label>
+    <div class="row end ssh-wide"><button class="btn" id="sshCancel" type="button">Cancel</button><button class="btn btn-primary" id="sshSave" type="button">Save host</button></div>
   </div>`;
 }
 
 function sshSettingsHtml(): string {
-  return `<h4>SSH</h4>
-    <p class="set-sub">Uses the ssh installed on this computer. Passwords are asked for each time and never saved. A host's key is shown for you to check the first time you connect.</p>
-    ${sshLocal?.supported === false ? '' : `<h5>This PC</h5><div class="ssh-pc" id="sshPc">${sshPcHtml()}</div>`}
-    <h5>Hosts</h5>
-    <div class="ssh-hosts">${sshHostRowsHtml()}</div>
-    ${sshFormHtml()}
-    <h5>Port forwarding</h5>
-    <p class="set-sub">Forwarded ports are in the Ports tab beside the terminal.</p>
-    <div class="row ssh-act"><button class="btn btn-sm" id="sshPorts" type="button">Open Ports</button></div>`;
+  return `<div class="ssh-hosts">${sshHostRowsHtml()}</div>
+    <div class="set-row"${sshEditing == null ? '' : ' hidden'}><button class="btn" id="sshAdd">${svgIcon('plus', 14)} Add host</button></div>
+    ${settingsMore('ssh-form', sshEditing != null, sshFormHtml())}
+    ${sshLocal?.supported === false ? '' : `<div id="sshPc">${sshPcHtml()}</div>`}
+    ${settingRow('Forwarded ports', 'In the Ports tab beside the terminal', '<button class="btn btn-sm" id="sshPorts" type="button">Open</button>')}
+    <p class="set-sub">Uses the ssh installed on this computer. Passwords are asked for each time and never saved. The first time you connect, you check the host’s key.</p>`;
 }
 
 function bindSshHostRows(root: HTMLElement): void {
   $$<HTMLElement>('[data-ssh-connect]', root).forEach(b => b.onclick = () => { closeModal(); void openSshTerminal(b.dataset.sshConnect ?? ''); });
-  $$<HTMLElement>('[data-ssh-key]', root).forEach(b => b.onclick = () => openKeySetup(b.dataset.sshKey ?? ''));
-  $$<HTMLElement>('[data-ssh-edit]', root).forEach(b => b.onclick = () => { sshEditing = b.dataset.sshEdit ?? null; refreshSettings(); $('#sshName', settingsRoot() ?? document)?.focus(); });
-  $$<HTMLElement>('[data-ssh-remove]', root).forEach(b => b.onclick = () => background(api.ssh.removeHost(b.dataset.sshRemove ?? '').then(list => {
-    sshHosts = list; renderPortsPane();
-    if (sshEditing && !list.some(h => h.id === sshEditing)) sshEditing = null;
-    refreshSettings();
-  })));
+  $$<HTMLElement>('[data-ssh-more]', root).forEach(b => b.onclick = () => {
+    if (menuWasOpen(b)) { closeMenu(); return; }
+    const id = b.dataset.sshMore ?? '', r = b.getBoundingClientRect(), busy = sshKeyBusy.has(id);
+    popupMenu(r.left, r.bottom + 4, [
+      { label: busy ? 'Setting up key sign-in' : 'Set up key sign-in', enabled: () => !busy, run: () => openKeySetup(id) },
+      { label: 'Edit', run: () => { sshEditing = id; refreshSettings(); $('#sshName', settingsRoot() ?? document)?.focus(); } },
+      { label: 'Remove', run: () => background(api.ssh.removeHost(id).then(list => {
+        sshHosts = list; renderPortsPane();
+        if (sshEditing && !list.some(h => h.id === sshEditing)) sshEditing = null;
+        refreshSettings();
+      })) },
+    ], undefined, b);
+  });
 }
 
 function bindSshSettings(pane: HTMLElement): void {
@@ -354,10 +355,10 @@ api.ssh.onAsk(q => {
   }, () => finish(null));
 });
 
-// Terminal → Forward Port and the remote menu's settings rows: Settings → SSH.
+// Terminal → Forward Port and the remote menu's settings rows: Settings → Connections → SSH.
 const openSshSettings = (addHost = false) => {
   if (addHost) sshEditing = '';
-  openSettings($('#settingsBtn'), 'ssh');
+  openSettings($('#settingsBtn'), 'connections', 'ssh');
   if (addHost) setTimeout(() => $<HTMLInputElement>('#sshName', settingsRoot() ?? document)?.focus(), 60);
 };
 commands['ssh.open'] = () => openSshSettings();

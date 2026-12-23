@@ -1,0 +1,32 @@
+// Runs one agent on one task folder. breeze = Breeze's own loop prompt and tools; claude = stock Claude Code; both on `model`.
+const fs = require('node:fs'), path = require('node:path'); const { loadMain, exec, jsonLines, CLAUDE, CODEX_JS, REPO } = require('./lib');
+const brain = loadMain('src/main/agentbrain.ts'), PROMPTS = { v0: brain.systemPrompt, ...(fs.existsSync(path.join(__dirname, 'prompts.js')) ? require('./prompts')(brain) : {}) };
+const NOTE = 'Build mode: you can change files and run commands. For a change, use edit_file (write_file only for new files) and run_command to build or test it, then say what you changed.';
+const list = (d, r = '') => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => ['.git', 'node_modules', '__pycache__'].includes(e.name) || /^\.env$/.test(e.name) ? [] : e.isDirectory() ? list(path.join(d, e.name), r + e.name + '/') : [r + e.name]);
+// claudeB = Claude Code as Breeze starts it: Breeze's real MCP server (its instructions and tools) and the note main.ts puts before a request.
+const MAIN = fs.readFileSync(path.join(REPO, 'src/main/main.ts'), 'utf8').replaceAll('\r\n', '\n'), mcp = loadMain('src/main/breezemcp.ts'), NOTE_SRC = MAIN.match(/^const STEPS_NOTE = '(.*)';/m)[1]; // B = with STEPS_NOTE (what Claude Code gets), K = with CODEX_NOTE (what Codex gets)
+const NOTE_K = new Function('STEPS_NOTE', 'return ' + MAIN.match(/^const CODEX_NOTE = (.*);$/m)[1])(NOTE_SRC), NOTE_ULTRA = new Function('STEPS_NOTE', 'return ' + MAIN.match(/^const ULTRA_NOTE = (.*);$/m)[1])(NOTE_SRC), noteFor = who => who.endsWith('K') ? NOTE_K : NOTE_SRC;
+const newServer = () => new mcp.BreezeMcpServer({ call: async (id, name) => ({ text: name === 'ask_user' ? (runs.get(id) ? 'The user answered: ' + runs.get(id) : 'The user did not answer. Go on with your best judgement.') : name === 'propose_plan' ? 'The user approved the plan. Go ahead.' : 'Done.' }) });
+let server, runs = new Map(), nextRun = 1;
+async function runAgent({ who, model = 'haiku', dir, prompt, answer, timeout = 170000, effort, settings, note }) { // settings: Claude Code's own (ultracode); note: used in place of Breeze's
+  const tmp = dir + '.run'; fs.mkdirSync(tmp, { recursive: true }); const log = path.join(tmp, 'tools.jsonl'); fs.writeFileSync(log, '');
+  if (who.startsWith('codex')) { // codexB = Codex as Breeze starts it: the note before the request and Breeze's MCP server
+    const extra = []; let id; if (/^codex[BK]$/.test(who)) { server ??= newServer(); await server.listen(); id = nextRun++; runs.set(id, answer); extra.push('-c', 'mcp_servers.breeze.url=' + server.open(id), '-c', 'mcp_servers.breeze.tool_timeout_sec=600'); }
+    const r = await exec(process.execPath, [CODEX_JS, 'exec', '--json', '--ephemeral', '-s', 'workspace-write', '--skip-git-repo-check', '-m', model, '-c', 'model_reasoning_effort=' + (effort || 'low'), ...extra, '-'], { cwd: dir, input: (id ? noteFor(who) + '\n\n' : '') + prompt, timeout }), ev = jsonLines(r.out), items = ev.filter(e => e.type === 'item.completed').map(e => e.item);
+    const text = items.filter(i => i.type === 'agent_message').at(-1)?.text ?? '', fail = ev.find(e => e.type === 'turn.failed')?.error?.message;
+    return { text, cost: 0, ms: r.ms, tokens: ev.find(e => e.usage)?.usage, steps: items.length, calls: items.filter(i => !['agent_message', 'reasoning'].includes(i.type)).map(i => ({ name: i.type === 'mcp_tool_call' ? i.tool : i.type, a: { command: i.command, changes: i.changes, args: i.arguments, status: i.status } })), error: text ? undefined : String(fail || r.err || 'no reply').slice(0, 200) }; }
+  const common = ['-p', '--model', model, '--output-format', 'stream-json', '--verbose', '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence', '--dangerously-skip-permissions', ...(effort ? ['--effort', effort] : []), ...(settings ? ['--settings', JSON.stringify(settings)] : [])]; let args = common, input = prompt, env = {};
+  if (!who.startsWith('claude')) { const sys = path.join(tmp, 'system.txt'), cfg = path.join(tmp, 'mcp.json');
+    const instructions = brain.readInstructions(dir, { claudeHome: tmp, codexHome: tmp });
+    fs.writeFileSync(sys, PROMPTS[who]({ project: path.basename(dir), base: dir, platform: 'win32 (Windows_NT 10.0.26300)', shell: 'cmd.exe', date: '2026-12-22', instructions }));
+    fs.writeFileSync(cfg, JSON.stringify({ mcpServers: { breeze: { command: process.execPath, args: [path.join(__dirname, 'breeze-tools.js'), dir, log], env: answer ? { BENCH_ANSWER: answer } : {} } } }));
+    args = [...common, '--tools', '', '--system-prompt-file', sys, '--mcp-config', cfg]; env = { CLAUDE_AGENT_SDK_MCP_NO_PREFIX: '1', MCP_CONNECTION_NONBLOCKING: '0' }; input = `Project map:\n${brain.projectMap(list(dir), 2400)}\n\n${prompt}\n\n(${NOTE})`; }
+  let runId; if (/^claude[BK]$/.test(who)) { server ??= newServer(); await server.listen(); runId = nextRun++; runs.set(runId, answer);
+    const cfg = path.join(tmp, 'mcp.json'); fs.writeFileSync(cfg, JSON.stringify({ mcpServers: { breeze: { type: 'http', url: server.open(runId) } } })); args = [...common, '--mcp-config', cfg]; env = { MCP_CONNECTION_NONBLOCKING: '0' }; input = (note ?? noteFor(who)) + '\n\n' + prompt; }
+  const r = await exec(CLAUDE, args, { cwd: dir, input, env, timeout }), ev = jsonLines(r.out), end = ev.findLast(e => e.type === 'result') ?? {}; // the last: a run with a workflow has two
+  // A run that started before its tools connected says nothing about the prompt: it is an error for every agent alike.
+  const init = ev.find(e => e.type === 'system' && e.subtype === 'init'), noBreeze = /^claude[BK]$/.test(who) && !init?.tools?.some(t => /update_steps/.test(t)), noTools = !who.startsWith('claude') && !init?.tools?.some(t => /read_file$/.test(t));
+  const calls = ev.filter(e => e.type === 'assistant').flatMap(e => e.message.content.filter(c => c.type === 'tool_use').map(c => ({ name: c.name.replace(/^mcp__breeze__/, ''), a: c.input })));
+  return { text: end.result ?? '', cost: end.total_cost_usd ?? 0, ms: r.ms, steps: new Set(ev.filter(e => e.type === 'assistant').map(e => e.message.id)).size, calls, tools: init?.tools?.length, error: noTools || noBreeze ? `tools were not connected (${JSON.stringify(init?.mcp_servers)})` : end.is_error || !end.result ? String(end.result || r.err || (r.timedOut ? 'timeout' : 'no result')).slice(0, 200) : undefined };
+}
+module.exports = { runAgent, PROMPTS, NOTE_ULTRA };

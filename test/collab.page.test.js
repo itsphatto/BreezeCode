@@ -54,6 +54,7 @@ function page() {
     const queueRender = () => {}, scheduleLint = () => {}, lspChanged = () => {}, openFile = p => { active = p; }, closeTabs = () => {};
     const createSurface = b => new FakeSurface(b.text);
     const revealed = [], revealOffset = (b, off) => revealed.push([b.path, off]);
+    const store = { get: (k, d) => d, set() {} };
     const esc = s => s, escAttr = s => s, sfx = { play() {} };
     const openModal = () => {}, closeModal = () => {}, askName = async () => null, saveFile = async () => true;
   `, ctx);

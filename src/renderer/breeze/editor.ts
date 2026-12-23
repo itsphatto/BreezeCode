@@ -1,5 +1,5 @@
 /* ================= Code editor ================= */
-// 21px at the default 13px font: the line height keeps that ratio as Settings → Appearance changes the size.
+// 21px at the default 13px font: the line height keeps that ratio as Settings → Look changes the size.
 const lineHeightFor = (size: number) => Math.round(size * 21 / 13);
 let LINE_H = lineHeightFor(codeSize);
 function showCodeSize(): void {
@@ -24,7 +24,7 @@ function redrawCodeText(): void {
   dbgTa.refresh();
   renderCode();
 }
-// Settings → Appearance → Text: the code font (editors, terminal, debugger) and the interface font.
+// Settings → Look: the code font (editors, terminal, debugger) and the interface font.
 function setCodeFont(id: string): void {
   const next = pickFont(CODE_FONTS, id)[0];
   if (next === codeFont) return;
@@ -410,16 +410,21 @@ function tagBoxes(b: EditorBuffer, cw: number): HTMLElement[] {
 // gaps: runs of inner lines [a, b) whose text starts at or left of the guide, so the guide fades out behind them.
 interface Block { from: number; to: number; start: number; end: number; col: number; gaps?: [number, number][]; }
 const blockCache = new WeakMap<EditorBuffer, { text: string; lines: number; blocks: Block[] }>();
-// Typing inside a line moves no block's first or last line, so the guides from before stand until typing pauses
-// rather than every bracket in the file being paired again on each key (a few ms a key in a long file).
-const BLOCKS_LATER_MS = 250;
-const blocksLater = new WeakMap<EditorBuffer, TimeoutId>();
-const blocksDue = new WeakSet<EditorBuffer>();
-// (debugpanels.ts has a countLines, but it loads after this file.)
-function linesIn(text: string): number {
-  let n = 1;
-  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) n++;
-  return n;
+// Work on a whole file waits for typing to pause (a few ms a key in a long file): false from an edit until PAUSE_MS
+// after it, when the editors draw again.
+const PAUSE_MS = 250;
+const pauses = new WeakMap<EditorBuffer, { text: string; over: boolean; timer: TimeoutId }>();
+function typingPaused(b: EditorBuffer): boolean {
+  const was = pauses.get(b);
+  if (was?.text === b.text) return was.over;
+  clearTimeout(was?.timer);
+  const p = { text: b.text, over: false, timer: setTimeout(() => {
+    p.over = true;
+    if (b.path === active) queueRender();
+    if (b.path === splitPath) paintSplit();
+  }, PAUSE_MS) };
+  pauses.set(b, p);
+  return false;
 }
 // Every {} [] () pair as [open, close] offsets, skipping strings and comments.
 const OPENER: Record<string, string> = { '}': '{', ']': '[', ')': '(' };
@@ -464,17 +469,9 @@ function bracketPairs(text: string): [number, number][] {
 function blocksOf(b: EditorBuffer): Block[] {
   const c = blockCache.get(b);
   if (c?.text === b.text) return c.blocks;
-  const lineCount = linesIn(b.text);
-  if (c && c.lines === lineCount && !blocksDue.has(b)) {
-    clearTimeout(blocksLater.get(b));
-    blocksLater.set(b, setTimeout(() => {
-      blocksDue.add(b);
-      if (b.path === active) queueRender();
-      if (b.path === splitPath) paintSplit();
-    }, BLOCKS_LATER_MS));
-    return c.blocks;
-  }
-  blocksDue.delete(b);
+  const lineCount = lineStartsOf(b.text).length;
+  // Typing inside a line moves no block's first or last line, so the guides from before stand until typing pauses.
+  if (c && c.lines === lineCount && !typingPaused(b)) return c.blocks;
   const text = b.text, lexer = langOf(b.path)[0], ext = extOf(b.path);
   const blocks: Block[] = [];
   if (text.length <= 200000) {
@@ -668,6 +665,17 @@ function toggleMark(path: string | null, line: number): void {
 function editsFor(before: string, after: string, edits: readonly TextEdit[] | null): readonly TextEdit[] {
   const fits = !!edits?.length && edits.reduce((n, e) => n + e.text.length - (e.end - e.start), before.length) === after.length;
   return fits ? edits! : [markEdit(before, after)];
+}
+// The lines edited, as numbered in `after`. Null when the edit joined or split lines.
+function linesEdited(before: string, after: string, edits: readonly TextEdit[] | null): number[] | null {
+  const lines: number[] = [];
+  let by = 0;
+  for (const e of editsFor(before, after, edits)) {
+    if (e.text.includes('\n') || before.slice(e.start, e.end).includes('\n')) return null;
+    lines.push(lineAt(after, e.start + by));
+    by += e.text.length - (e.end - e.start);
+  }
+  return lines;
 }
 function shiftMarks(path: string, before: string, after: string, edits: readonly TextEdit[] | null = null): void {
   const s = lineMarks.get(path);
@@ -934,7 +942,7 @@ const editorSlidersOnly = editorSliders($('#editor'), () => activeText()?.ta);
 // The sliders and the minimap follow the same scrolls and file switches.
 const updateSliders = (ta?: CodeSurface): void => { editorSlidersOnly(ta); queueMinimap(); };
 
-/* ----- Minimap: the whole file zoomed out beside the right slider (Settings → General → Editor) ----- */
+/* ----- Minimap: the whole file zoomed out beside the right slider (Settings → Look → Code) ----- */
 // Each line is MM_LINE px tall and MM_COLS columns fit its width, drawn as tiny glyphs in their syntax colours. A
 // file taller or wider than the map pans along with the editor, as the editor's scroll fraction. The shaded box is
 // the part on screen, on both axes: drag it to scroll, or click anywhere on the map to jump there (and keep dragging).
@@ -951,14 +959,15 @@ mmEl.append(mmCanvas, mmView);
 $('#editor').append(mmEl);
 let mmQueued = false;
 // The map's glyphs, drawn ahead (minimapStrip).
-let mmStrip: { doc: HlDoc; key: string; first: number; count: number; canvas: OffscreenCanvas } | null = null;
+type MmRow = { col: number; color: string; text: string }[];
+let mmStrip: { doc: HlDoc; folds: string; key: string; first: number; rows: (MmRow | undefined)[]; squeeze: number; canvas: OffscreenCanvas } | null = null;
 function setMinimap(on: boolean): void {
   minimapOn = on;
   store.set('breeze.minimap', on);
   queueMinimap();
 }
-// Once a frame at most. A scroll only copies from the drawn strip (minimapStrip), so it keeps up every frame; a text
-// change draws the glyphs again, which under the power saver (power.ts) waits for about eight a second.
+// Once a frame at most. A scroll mostly copies from the drawn strip (minimapStrip), so it keeps up every frame; a text
+// change draws glyphs again, which under the power saver (power.ts) waits for about eight a second.
 const MM_SAVER_MS = 120;
 function queueMinimap(): void {
   if (mmQueued) return;
@@ -1016,56 +1025,92 @@ function drawMinimap(): void {
   mmView.style.width = `${g.x.size}px`;
   mmView.style.height = `${g.y.size}px`;
 }
-// The map's glyphs for a run of lines, drawn into a canvas of their own and copied onto the map per frame. Drawing
-// every glyph on each scroll step was the costliest part of scrolling. A text change draws just the lines in view;
-// scrolling the same text draws twice the view's worth, so the next many steps are copies.
+// What one line of the map shows: its runs of glyphs between gaps, each in one colour.
+function minimapRow(doc: HlDoc, line: number, colFrom: number, colEnd: number): MmRow {
+  const { text, starts, kinds } = doc, row: MmRow = [];
+  const end = line + 1 < doc.lines.length ? doc.lines[line + 1] - 1 : text.length;
+  const entry = walkToCol(text, doc.lines[line], end, colFrom), to = Math.min(end, entry.at + MM_COLS * 2);
+  let k = starts.length ? lineOfOffset(starts, entry.at) : -1, col = entry.col, from = -1, fromCol = 0, color = '';
+  const flush = (at: number) => { if (from >= 0) row.push({ col: fromCol, color, text: text.slice(from, at) }); from = -1; };
+  let at = entry.at;
+  for (; at < to && col < colEnd; at++) {
+    while (k >= 0 && k + 1 < starts.length && starts[k + 1] <= at) k++;
+    const ch = text.charCodeAt(at);
+    if (ch === 32 || ch === 9) { flush(at); col += ch === 9 ? 4 - (col % 4) : 1; continue; } // tabs stop every 4 columns, as .hl draws them
+    const now = mmColor(k >= 0 && starts[k] <= at ? kinds[k] : null);
+    if (now !== color) flush(at);
+    if (from < 0) { from = at; fromCol = col; color = now; }
+    col++;
+  }
+  flush(at);
+  return row;
+}
+const sameMmRow = (a: MmRow, b: MmRow): boolean => a.length === b.length && a.every((r, i) => r.col === b[i].col && r.color === b[i].color && r.text === b[i].text);
+// The map's glyphs for a window of lines about twice the view, in a canvas of their own that is copied onto the map per
+// frame. Glyphs are the costly part, so a line is drawn when it first comes into view and again only when what it shows
+// changed: typing draws the line typed on, a scroll the few it uncovers. `rows` is what is drawn, undefined where nothing is.
 const MM_STRIP_MAX = 16000; // device px: much taller canvases are refused or slow
 function minimapStrip(doc: HlDoc, g: ReturnType<typeof mmGeometry>, dpr: number, folds: FoldMap): typeof mmStrip {
-  const lines = folds.count(doc.lines.length), perLine = MM_LINE * dpr;
-  const first = Math.floor(g.y.offset / MM_LINE), last = Math.min(lines, Math.ceil((g.y.offset + g.h) / MM_LINE));
+  const lines = folds.count(doc.lines.length), perLine = MM_LINE * dpr, charW = g.colW;
+  // Two lines more at each end: glyphs reach a little into the lines beside them.
+  const from = Math.max(0, Math.floor(g.y.offset / MM_LINE) - 2), to = Math.ceil((g.y.offset + g.h) / MM_LINE) + 2;
   const family = getComputedStyle($('#hl')).fontFamily || 'monospace';
-  const key = `${g.w}|${dpr}|${g.x.offset}|${family}|${folds.key}`;
-  const old = mmStrip, same = old?.doc === doc && old.key === key;
-  if (same && first >= old.first && last <= old.first + old.count) return old;
-  const span = last - first, most = Math.max(span, Math.floor(MM_STRIP_MAX / perLine));
-  const count = Math.max(1, Math.min(lines, most, same ? span * 2 : span + 2));
-  const start = clamp(Math.floor((first + last - count) / 2), 0, Math.max(0, lines - count));
-  const canvas = old?.canvas ?? new OffscreenCanvas(1, 1);
-  canvas.width = Math.max(1, Math.round(g.w * dpr));
-  canvas.height = Math.max(1, Math.ceil(count * perLine));
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  ctx.globalAlpha = .85;
-  // Glyphs are squeezed sideways so each one fills exactly one column, like a monospace grid.
-  ctx.font = `${MM_FONT}px ${family}`;
-  ctx.textBaseline = 'top';
-  const cols = MM_COLS, charW = g.colW;
-  const sx = charW / (ctx.measureText('M').width || charW);
-  ctx.setTransform(dpr * sx, 0, 0, dpr, 0, 0);
-  const colFrom = Math.floor(g.x.offset / charW), colEnd = Math.ceil(g.x.offset / charW) + cols;
-  const text = doc.text, starts = doc.starts, kinds = doc.kinds;
-  const plain = mmColor(null);
-  for (let row = start; row < start + count; row++) {
-    const i = folds.line(row);
-    const end = i + 1 < doc.lines.length ? doc.lines[i + 1] - 1 : text.length;
-    const entry = walkToCol(text, doc.lines[i], end, colFrom), from = entry.at, to = Math.min(end, from + cols * 2);
-    const y = (row - start) * MM_LINE;
-    let k = starts.length ? lineOfOffset(starts, from) : -1;
-    let col = entry.col, runStart = -1, runColor = '', run = '';
-    const flush = () => { if (runStart >= 0) { ctx.fillStyle = runColor; ctx.fillText(run, (runStart * charW - g.x.offset) / sx, y); runStart = -1; run = ''; } };
-    for (let at = from; at < to && col < colEnd; at++) {
-      while (k >= 0 && k + 1 < starts.length && starts[k + 1] <= at) k++;
-      const ch = text.charCodeAt(at);
-      if (ch === 32 || ch === 9) { flush(); col += ch === 9 ? 4 - (col % 4) : 1; continue; } // tabs stop every 4 columns, as .hl draws them
-      const color = k >= 0 && starts[k] <= at ? (kinds[k] ? mmColor(kinds[k]) : plain) : plain;
-      if (runStart >= 0 && color !== runColor) flush();
-      if (runStart < 0) { runStart = col; runColor = color; }
-      run += text[at];
-      col++;
-    }
-    flush();
+  const key = `${g.w}|${g.h}|${dpr}|${g.x.offset}|${family}`;
+  let s = mmStrip;
+  if (s?.key !== key) {
+    const view = Math.ceil(g.h / MM_LINE) + 8, size = Math.max(view, Math.min(view * 2, Math.floor(MM_STRIP_MAX / perLine)));
+    const canvas = s?.canvas ?? new OffscreenCanvas(1, 1);
+    canvas.width = Math.max(1, Math.round(g.w * dpr));
+    canvas.height = Math.max(1, Math.ceil(size * perLine));
+    const c = canvas.getContext('2d');
+    if (!c) return null;
+    c.globalAlpha = .85;
+    c.font = `${MM_FONT}px ${family}`;
+    c.textBaseline = 'top';
+    // Glyphs are squeezed sideways so each one fills exactly one column, like a monospace grid.
+    s = mmStrip = { doc, folds: folds.key, key, first: 0, rows: new Array(size), squeeze: charW / (c.measureText('M').width || charW), canvas };
   }
-  return mmStrip = { doc, key, first: start, count, canvas };
+  const { canvas, rows } = s, ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  if (from < s.first || to > s.first + rows.length) {
+    // Out of the window: move it, along with what is drawn when that lands on whole pixels (every 4 lines at the usual scales).
+    const first = Math.max(0, Math.floor((from + to - rows.length) / 2)) & ~3, by = first - s.first, px = by * perLine;
+    const old = rows.slice(), keep = Number.isInteger(px) && Math.abs(by) < rows.length;
+    ctx.save();
+    ctx.globalAlpha = 1;
+    if (keep) { ctx.globalCompositeOperation = 'copy'; ctx.drawImage(canvas, 0, -px); } else ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+    for (let i = 0; i < rows.length; i++) rows[i] = keep ? old[i + by] : undefined;
+    s.first = first;
+  }
+  const changed = s.doc !== doc || s.folds !== folds.key;
+  if (changed) { rows.fill(undefined, 0, from - s.first); rows.fill(undefined, to - s.first); }
+  s.doc = doc; s.folds = folds.key;
+  const colFrom = Math.floor(g.x.offset / charW), colEnd = Math.ceil(g.x.offset / charW) + MM_COLS;
+  const redraw: number[] = [];
+  for (let i = from - s.first; i < to - s.first; i++) {
+    const was = rows[i];
+    if (was && !changed) continue;
+    const row = i + s.first, now = row < lines ? minimapRow(doc, folds.line(row), colFrom, colEnd) : [];
+    rows[i] = now; // even when it looks the same: its text is a slice that would keep the old document in memory
+    if (!was || !sameMmRow(was, now)) redraw.push(i);
+  }
+  for (let n = 0; n < redraw.length;) {
+    const a = redraw[n];
+    let b = a + 1;
+    while (++n < redraw.length && redraw[n] < b + 4) b = redraw[n] + 1;
+    // Cleared with the lines beside it, on whole pixels, and every line that reaches into that box is drawn again.
+    const top = Math.floor((a - 1) * perLine), height = Math.ceil((b + 1) * perLine) - top;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, top, canvas.width, height);
+    ctx.clip();
+    ctx.clearRect(0, top, canvas.width, height);
+    ctx.setTransform(dpr * s.squeeze, 0, 0, dpr, 0, 0);
+    for (let i = Math.max(0, a - 2); i < b + 2; i++) for (const r of rows[i] ?? []) { ctx.fillStyle = r.color; ctx.fillText(r.text, (r.col * charW - g.x.offset) / s.squeeze, i * MM_LINE); }
+    ctx.restore();
+  }
+  return s;
 }
 mmEl.addEventListener('pointerdown', e => {
   const b = activeText();
@@ -1954,9 +1999,12 @@ for (const [id, key] of [['#searchCase', 'matchCase'], ['#searchRegex', 'regex']
 // Searches as you type, a moment after the last key; Enter searches at once.
 let searchTyping: TimeoutId | undefined;
 for (const id of ['#searchInput', '#searchFilter']) {
-  $(id).addEventListener('input', () => { clearTimeout(searchTyping); searchTyping = setTimeout(() => void runSearch(), 250); });
+  $(id).addEventListener('input', () => { clearTimeout(searchTyping); searchTyping = setTimeout(() => void runSearch(), 80); });
   $(id).addEventListener('keydown', e => { if (e.key === 'Enter') void runSearch(); });
 }
+// The first search opens every file of the project, a second or so. The engine keeps their texts for a while, so a search
+// for nothing as the box is clicked into has that done by the first word.
+$('#searchInput').addEventListener('focus', () => { if (rootInfo) api.fs.search('\0', true, false, '').catch(() => undefined); });
 $('#searchMore').onclick = () => {
   const on = $('#searchReplaceRow').classList.toggle('hidden') === false;
   $('#searchMore').setAttribute('aria-expanded', String(on));
@@ -1999,7 +2047,7 @@ async function runSearch(again = false): Promise<void> {
   if (again) requestAnimationFrame(() => { out.scrollTop = scroll; }); else out.scrollTop = 0;
   if (!hits.length) { out.innerHTML = '<p class="side-note">No results.</p>'; return; }
   const byFile = new Map<string, SearchHit[]>();
-  for (const h of hits) byFile.set(h.path, [...(byFile.get(h.path) ?? []), h]);
+  for (const h of hits) { const l = byFile.get(h.path); if (l) l.push(h); else byFile.set(h.path, [h]); }
   const more = hits.length >= 500 ? '+' : '';
   const find = searchRegex(q, matchCase, regex);
   const lenOf = (h: SearchHit): number => { find.lastIndex = h.col; const m = regex ? find.exec(h.text) : null; return m ? m[0].length : regex ? 0 : q.length; };

@@ -48,11 +48,30 @@ function insertAtCaret(ta: HTMLTextAreaElement, text: string): void {
   }
 }
 
+// An agent takes one to three seconds to start, so it starts while its message is typed (agent:ready in main). Asked
+// once for each message (sending one clears `aheadFor`), again when another model or effort is picked (its chip), and
+// each minute the typing goes on: main lets go of one that waits too long.
+let aheadFor = '', aheadAt = 0;
+function startAhead(c: Composer): void {
+  const ta = $<HTMLTextAreaElement>('textarea', c.box);
+  if (!ta.value.trim() || document.activeElement !== ta) return; // nothing typed, or a draft put back
+  const agent = composerAgent(c), tab = composerTab(c), name = c.surface?.name, box = name && isBoardSurface(name) ? boxKeyOf(name) : undefined;
+  const folder = (box && c.surface?.folder) || composerFolder(c);
+  if (!agent || !folder || (tab && tabBusy(tab))) return;
+  const opts = { agent, folder, session: tab?.sessions[agent] ?? null, chat: tab?.historyId, remote: appState.claudeRemote, ...(box ? { boxKey: box, ...boardPickOf(box, agent) } : {}) };
+  const key = JSON.stringify([opts, c.box.querySelector('.prompt-model')?.textContent]);
+  if (key === aheadFor && Date.now() - aheadAt < 60_000) return;
+  aheadFor = key;
+  aheadAt = Date.now();
+  api.agent.ready(opts).catch(() => { /* only a head start: sending the message says what is wrong */ });
+}
+
 function wireComposer(c: Composer): void {
   composers.push(c);
   paintIcons(c.box);
   paintIcons(c.meta);
   const ta = $<HTMLTextAreaElement>('textarea', c.box);
+  ta.addEventListener('input', () => startAhead(c));
   const plus = $<HTMLButtonElement>('.cmp-plus', c.box);
   const pick = $<HTMLInputElement>('.cmp-attach-pick', c.box);
   pick.onchange = () => {
@@ -103,59 +122,77 @@ function wireComposer(c: Composer): void {
     dropMenu(m, r.bottom + 6, r.top - 6); // drops down under the meter, like the model card
   };
   const mic = $<HTMLButtonElement>('.cmp-mic', c.box);
-  // Voice typing is local Whisper; where it can't run (the browser build, non-Windows) the system's dictation still works.
+  // Voice typing runs on the PC; where it can't (the browser build, non-Windows) the system's dictation still works.
   mic.hidden = true;
-  // A small arrow beside the mic lists the microphones to talk into.
-  mic.insertAdjacentHTML('afterend', `<button class="cmp-mic-pick" type="button" title="Choose a microphone" aria-label="Choose a microphone" aria-haspopup="menu" hidden>${svgIcon('chevronDown', 12)}</button>`);
-  const micPick = $<HTMLButtonElement>('.cmp-mic-pick', c.box);
-  micPick.onclick = () => void pickMicrophone(micPick);
-  api.dictate.status().then(s => { mic.hidden = !s.supported; micPick.hidden = !s.supported; }).catch(() => { /* stays hidden */ });
+  setMic(mic, 'idle');
+  api.dictate.status().then(s => { mic.hidden = !s.supported; }).catch(() => { /* stays hidden */ });
   mic.onclick = () => void toggleVoice(mic, ta);
+  mic.onpointerleave = () => { if (!mic.classList.contains('busy')) mic.classList.remove('no-tip'); };
+  mic.oncontextmenu = e => { e.preventDefault(); void pickMicrophone(mic); };
   // One made after start-up (a board box) paints at once; the first ones wait for git.js and settings.js to run.
   if (composersReady) paintComposer(c);
 }
 let composersReady = false;
 
 /* ----- Voice typing -----
-   Click the mic to talk, click again (or Enter / Escape) to stop. The page records 16 kHz mono and main runs Whisper on
-   it locally; the words land at the caret. The first click downloads Whisper once (about 200 MB). */
-interface VoiceTake { mic: HTMLButtonElement; ta: HTMLTextAreaElement; stop: () => Promise<Float32Array>; cancel: () => void }
+   Click the mic to talk, click again (or Enter / Escape) to stop. Main writes the recording out on this PC (dictate.ts)
+   and the words land at the caret. The first click offers the download of the speech model (1.4 GB, once). */
+interface VoiceTake { mic: HTMLButtonElement; ta: HTMLTextAreaElement; texts: string[]; stop: () => Promise<void>; cancel: () => void }
 let voice: VoiceTake | null = null;
-let voiceInstalling: Promise<void> | null = null;
+let voiceOpening = false; // a second click before the microphone is open would start a second recording
 const VOICE_RATE = 16000;
 
 async function toggleVoice(mic: HTMLButtonElement, ta: HTMLTextAreaElement): Promise<void> {
-  if (mic.classList.contains('busy')) return;
+  if (voiceOpening || mic.classList.contains('busy')) return;
   if (voice) { const same = voice.mic === mic; await finishVoice(); if (same) return; }
+  voiceOpening = true;
   try {
     const s = await api.dictate.status();
-    if (!s.ready) { await installVoice(mic); return; }
+    if (!s.ready) { installVoice(mic); return; }
     voice = await startVoice(mic, ta);
-  } catch (e) { setMic(mic, 'idle'); toastError(voiceError(e)); }
+  } catch (e) { setMic(mic, 'idle'); toastError(voiceError(e)); } finally { voiceOpening = false; }
 }
 
-function setMic(mic: HTMLButtonElement, state: 'idle' | 'recording' | 'busy', title?: string): void {
+function setMic(mic: HTMLButtonElement, state: 'idle' | 'recording' | 'busy'): void {
+  // Done talking: no tip until the pointer has left. The spinner coming and going under it would count as a new hover.
+  if (state !== 'recording' && mic.classList.contains('recording')) mic.classList.add('no-tip');
+  if (state === 'idle' && !mic.matches(':hover')) mic.classList.remove('no-tip');
   mic.classList.toggle('recording', state === 'recording');
   mic.classList.toggle('busy', state === 'busy');
   mic.setAttribute('aria-pressed', String(state === 'recording'));
-  mic.title = title ?? (state === 'recording' ? 'Stop and type it (Enter)' : state === 'busy' ? 'Writing it out…' : 'Voice typing');
+  mic.setAttribute('aria-busy', String(state === 'busy'));
+  mic.removeAttribute('title'); // else the system's own tip shows it
+  mic.dataset.tooltip = state === 'recording' ? 'Stop and type it (Enter)' : 'Voice typing (right-click to choose a microphone)';
 }
 
-function installVoice(mic: HTMLButtonElement): Promise<void> {
-  if (voiceInstalling) return voiceInstalling;
-  toast('Setting up voice typing: a one-time 200 MB download. It runs on your PC after that.');
-  setMic(mic, 'busy', 'Downloading voice typing…');
-  const off = api.dictate.onProgress(p => {
-    const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
-    mic.title = `Downloading voice typing… ${pct}%`;
+// Asks first: 1.4 GB is a lot on some connections. The dialog counts it up, and can be closed meanwhile. A download that
+// broke off goes on from where it stopped.
+function installVoice(mic: HTMLButtonElement): void {
+  openModal(`<h3>Set up voice typing?</h3>
+    <p class="sub">Breeze writes down what you say, on this PC: your voice never leaves it. That takes a one-time <b>1.4 GB</b> download, and 1.5 GB of memory while you use it.</p>
+    <div class="row end"><button class="btn" data-close>Close</button><button class="btn btn-primary" id="voiceGet">Download</button></div>`, m => {
+    const get = $<HTMLButtonElement>('#voiceGet', m);
+    get.onclick = async () => {
+      const show = (text: string) => { get.textContent = text; mic.dataset.tooltip = `Voice typing: ${text}`; };
+      get.disabled = true;
+      setMic(mic, 'busy');
+      show('Downloading…');
+      $('.sub', m).textContent = 'You can close this and keep working. The mic is ready once the download is done.';
+      const off = api.dictate.onProgress(p => show(`Downloading… ${Math.floor((p.done / p.total) * 100)}%`));
+      try {
+        await api.dictate.install();
+        if (m.isConnected) closeModal();
+        toast('Voice typing is ready. Click the mic and talk.');
+      } catch (e) {
+        get.disabled = false;
+        get.textContent = 'Try again';
+        toastError(voiceError(e));
+      } finally { off(); setMic(mic, 'idle'); }
+    };
   });
-  voiceInstalling = api.dictate.install()
-    .then(() => toast('Voice typing is ready. Click the mic and talk.'))
-    .finally(() => { off(); setMic(mic, 'idle'); voiceInstalling = null; });
-  return voiceInstalling;
 }
 
-// The microphone the person chose (the arrow beside the mic); empty is the system's default.
+// The microphone the person chose (right-click the mic); empty is the system's default.
 const MIC_KEY = 'breeze.micId';
 async function pickMicrophone(btn: HTMLButtonElement): Promise<void> {
   if (menuWasOpen(btn)) { closeMenu(); return; }
@@ -181,24 +218,44 @@ async function pickMicrophone(btn: HTMLButtonElement): Promise<void> {
 }
 
 async function startVoice(mic: HTMLButtonElement, ta: HTMLTextAreaElement): Promise<VoiceTake> {
-  const audio: MediaTrackConstraints = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  // The microphone as it is: the model makes fewer mistakes without the browser's echo, noise and volume clean-up.
+  const audio: MediaTrackConstraints = { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false };
   const wanted = store.get<string>(MIC_KEY, '');
   // A microphone that was unplugged since it was chosen falls back to the default.
   const stream = await (wanted ? navigator.mediaDevices.getUserMedia({ audio: { ...audio, deviceId: { exact: wanted } } }).catch(() => null) : Promise.resolve(null))
     ?? await navigator.mediaDevices.getUserMedia({ audio });
-  // The context resamples the mic to 16 kHz, the rate Whisper wants.
+  void api.dictate.warm();
+  // The recorder runs beside the page, so nothing is lost while the page is busy.
+  const rec = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=pcm' });
+  const stopped = new Promise(r => { rec.onstop = r; });
+  const parts: Blob[] = [], PART_MS = 4000;
+  const soFar = async (): Promise<Float32Array> => {
+    const a = await new OfflineAudioContext(1, 1, VOICE_RATE).decodeAudioData(await new Blob(parts).arrayBuffer());
+    const x = a.getChannelData(0);
+    if (a.numberOfChannels > 1) a.getChannelData(1).forEach((v, i) => { x[i] = (x[i] + v) / 2; });
+    return x;
+  };
+  // A long recording is written out while it is made, so stopping only waits for the end of it: each stretch gives the text
+  // up to its last finished sentence, and the rest goes along with the next one.
+  // shortcut: each stretch decodes the recording from its start, a tenth of a second per minute; fine up to an hour or so.
+  const texts: string[] = [];
+  let sent = 0, work: Promise<void> = Promise.resolve();
+  const writeOut = (end: boolean): Promise<void> => work = work.catch(() => { /* tried again now */ }).then(async () => {
+    if (!end && parts.length * PART_MS / 1000 - sent / VOICE_RATE < STRETCH_S) return;
+    const x = await soFar();
+    if (end && x.length < VOICE_RATE * .6) return; // a stray click, not speech
+    const { text, ms } = await api.dictate.transcribe(x.slice(sent), !end);
+    texts.push(text);
+    sent += Math.round(ms * VOICE_RATE / 1000);
+  });
+  rec.ondataavailable = e => { parts.push(e.data); writeOut(false).catch(() => { /* the next part tries again */ }); };
+  rec.start(PART_MS);
   const ctx = new AudioContext({ sampleRate: VOICE_RATE });
   const src = ctx.createMediaStreamSource(stream);
-  // ScriptProcessor needs no worklet module, which the page's CSP would have to allow.
-  const node = ctx.createScriptProcessor(4096, 1, 1);
-  const chunks: Float32Array[] = [];
-  node.onaudioprocess = e => { chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
-  src.connect(node);
-  node.connect(ctx.destination);
   const stopWave = showWave(mic, ta, ctx, src);
   const close = () => {
     stopWave();
-    node.disconnect(); src.disconnect();
+    src.disconnect();
     stream.getTracks().forEach(t => t.stop());
     void ctx.close();
     document.removeEventListener('keydown', keys, true);
@@ -213,17 +270,20 @@ async function startVoice(mic: HTMLButtonElement, ta: HTMLTextAreaElement): Prom
   setMic(mic, 'recording');
   ta.focus();
   return {
-    mic, ta,
+    mic, ta, texts,
     stop: async () => {
+      await new Promise(r => setTimeout(r, 250)); // people stop while still on the last word
+      rec.ondataavailable = e => { parts.push(e.data); }; // the last part starts no stretch of its own
+      if (rec.state !== 'inactive') rec.stop();
+      await stopped;
       close();
-      const out = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
-      let at = 0;
-      for (const c of chunks) { out.set(c, at); at += c.length; }
-      return out;
+      await writeOut(true);
     },
-    cancel: () => { close(); setMic(mic, 'idle'); },
+    cancel: () => { rec.ondataavailable = null; close(); setMic(mic, 'idle'); },
   };
 }
+
+const STRETCH_S = 28; // seconds; the model takes in up to 35 at a time
 
 /* While the mic listens, a live waveform takes the row's middle (in place of the model chip) and the prompt says
    "Listening…": the newest level enters at the right, older ones scroll left, silence is a dotted line. */
@@ -248,7 +308,7 @@ function showWave(mic: HTMLButtonElement, ta: HTMLTextAreaElement, ctx: AudioCon
     an.getFloatTimeDomainData(buf);
     let sum = 0;
     for (const v of buf) sum += v * v;
-    const now = Math.min(1, Math.sqrt(sum / buf.length) * 6);
+    const now = Math.min(1, (sum / buf.length) ** .25 * 2); // the root of the level, so that a quiet microphone shows too
     // Rises fast, falls slowly, so bars don't flicker between frames.
     level += (now - level) * (now > level ? 0.5 : 0.12);
     if (!last) last = t;
@@ -281,15 +341,16 @@ async function finishVoice(): Promise<void> {
   const take = voice;
   if (!take) return;
   voice = null;
-  const samples = await take.stop();
-  // Under about a third of a second is a stray click, not speech.
-  if (samples.length < VOICE_RATE / 3) { setMic(take.mic, 'idle'); return; }
   setMic(take.mic, 'busy');
   try {
-    const text = await api.dictate.transcribe(encodeWav(samples, VOICE_RATE));
+    await take.stop();
+    if (take.texts.length && !take.texts.some(Boolean)) toast('Didn’t catch that. Try again a little closer to the mic.');
+  } catch (e) { toastError(voiceError(e)); } finally {
+    const text = take.texts.filter(Boolean).join(' '); // what was written out is typed, also when the end of it failed
     if (text) insertAtCaret(take.ta, text);
-    else toast('Didn’t catch that. Try again a little closer to the mic.');
-  } catch (e) { toastError(voiceError(e)); } finally { setMic(take.mic, 'idle'); take.ta.focus(); }
+    setMic(take.mic, 'idle');
+    take.ta.focus();
+  }
 }
 
 function voiceError(e: unknown): string {
@@ -297,22 +358,6 @@ function voiceError(e: unknown): string {
   if (name === 'NotAllowedError') return 'Breeze can’t use the microphone. Allow it in Windows Settings › Privacy › Microphone.';
   if (name === 'NotFoundError') return 'No microphone found.';
   return errMsg(e);
-}
-
-// 16-bit PCM mono WAV.
-function encodeWav(samples: Float32Array, rate: number): Uint8Array {
-  const buf = new ArrayBuffer(44 + samples.length * 2);
-  const v = new DataView(buf);
-  const str = (at: number, s: string) => { for (let i = 0; i < s.length; i++) v.setUint8(at + i, s.charCodeAt(i)); };
-  str(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); str(8, 'WAVE');
-  str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
-  str(36, 'data'); v.setUint32(40, samples.length * 2, true);
-  for (let i = 0; i < samples.length; i++) {
-    const s = Math.max(-1, Math.min(1, samples[i]));
-    v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-  }
-  return new Uint8Array(buf);
 }
 
 /* ----- A second message while the agent works -----
@@ -472,6 +517,7 @@ function refreshComposers(): void {
     if (!c.box.isConnected && !parkedTab(composerTab(c))) { composers.splice(i, 1); continue; }
     paintComposer(c);
   }
+  if (typeof renderHomeLimits === 'function') renderHomeLimits(); // the same numbers, for every agent
 }
 
 // The Agents panel; each board box registers in board.ts.

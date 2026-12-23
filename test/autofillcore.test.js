@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const { stripTypeScriptTypes } = require('node:module');
 const ctx = vm.createContext({});
 vm.runInContext(stripTypeScriptTypes(fs.readFileSync(require.resolve('../src/renderer/breeze/autofillcore.ts'), 'utf8')), ctx);
-const { matchWord, rankWords, nearWords, textboxContext, oneEditApart } = vm.runInContext('({ matchWord, rankWords, nearWords, textboxContext, oneEditApart })', ctx);
+const { matchWord, rankWords, nearWords, textboxContext, oneEditApart, hasLetters } = vm.runInContext('({ matchWord, rankWords, nearWords, textboxContext, oneEditApart, hasLetters })', ctx);
 const plain = v => JSON.parse(JSON.stringify(v)); // out of the vm's realm, so deepEqual compares values
 
 test('a start of the word fits first, in its own case before another', () => {
@@ -74,4 +74,13 @@ test('one edit apart: an added, dropped, changed or swapped letter', () => {
   assert.ok(!oneEditApart('work', 'work'));
   assert.ok(!oneEditApart('wrok', 'word'));
   assert.ok(!oneEditApart('react', 'reply'));
+});
+
+test('the quick letters check never turns away a word that fits', () => {
+  const words = ['return', 'getElementById', 'get_settings', 'border-color', 'HTMLElement', 'XMLHttpRequest', 'userName', 'İstanbul', 'a1b2', '$el', 'x'];
+  const typed = words.flatMap(w => [w, w.slice(0, 2), w.slice(-3), [...w].filter((_, i) => i % 3 === 0).join('')]).concat(['gebi', 'ael', 'name', 'RET', 'zz', '']);
+  let fits = 0;
+  for (const t of typed) for (const w of words) if (matchWord(t, w)) { fits++; assert.ok(hasLetters(t.toLowerCase(), w), `${t} → ${w}`); }
+  assert.ok(fits > 30);
+  assert.ok(!hasLetters('ner', 'return')); // the letters are there, but not in that order
 });

@@ -40,6 +40,10 @@ let rootInfo: RootInfo | null = null;
 let restoringWorkspace = true;
 // Grey bars standing in for a panel's rows while they load, so the panel doesn't flash an empty state first.
 const skeletonRows = (n: number) => `<div class="skel" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="skel-row w${i % 4}"></i>`).join('')}</div>`;
+// The same bars inside a list's own row markup, so the real rows land exactly where these stood.
+const skelBar = (cls: string | number) => `<i class="skel-row ${typeof cls === 'number' ? `w${cls % 4}` : cls}"></i>`;
+const skelList = (n: number, role: string, label: string, row: (i: number) => string) =>
+  `<div class="skel skel-list" role="${role}" aria-label="${label}">${Array.from({ length: n }, (_, i) => row(i)).join('')}</div>`;
 const dirCache = new Map<string, DirEntry[]>();
 const expanded = new Set<string>();
 const buffers = new Map<string, EditorBuffer>();
@@ -54,6 +58,7 @@ const isUntitled = (p: string | null | undefined) => !!p && p.startsWith(UNTITLE
 // A path as the user should read it: an untitled tab is just its name.
 const shownPath = (p: string) => isUntitled(p) ? baseName(p) : p;
 let sessionTimer: TimeoutId | undefined;
+let sessionLoading = false; // a folder is opening and its tabs aren't back yet: saving now would forget them
 let openTabs: string[] = [];
 let active: string | null = null;
 // The files agents are editing: the phase, and the agent itself (a team has several; its name and colour).
@@ -105,7 +110,7 @@ function saveSession(): void {
   sessionTimer = setTimeout(flushSession, 300);
 }
 function flushSession(): void {
-  if (!rootInfo) return;
+  if (!rootInfo || sessionLoading) return;
   clearTimeout(sessionTimer);
   const pos: Session['pos'] = {};
   // A hidden surface reads scrollTop 0; a restored offset still waiting to be applied is the real one.

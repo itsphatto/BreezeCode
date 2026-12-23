@@ -16,10 +16,15 @@ window.addEventListener('focus', () => { if (rootInfo && !launching) queueGitRef
 async function refreshGit(quiet = false): Promise<void> {
   if (!rootInfo) { gitState = { repo: false }; gitLoaded = true; renderScm(); renderBranch(); return; }
   const was = gitLoaded ? JSON.stringify(gitState) : '', wasLog = gitLog;
+  // The branch and the changed files, everywhere but in Source Control.
+  let shown = '';
+  const showStatus = () => { shown = JSON.stringify(gitState); renderBranch(); renderTree(); renderTabs(); refreshHeadTexts(); };
   try {
     // Both at once: the log is thrown away when there's no repository or no commit yet.
     const log = api.git.log().catch(() => null);
     gitState = await api.git.status();
+    // A folder just opened shows its status without waiting for its history, which takes longer.
+    if (!gitLoaded) showStatus();
     const next = (gitState.repo && gitState.hasCommits ? await log : null) ?? { head: null, commits: [] };
     // The same log again (main keeps it until a ref moves): keep the old object, so the drawn graph is reused.
     if (!next.stamp || next.stamp !== gitLog.stamp) gitLog = next;
@@ -28,8 +33,8 @@ async function refreshGit(quiet = false): Promise<void> {
   }
   gitLoaded = true;
   if (!quiet || gitLog !== wasLog || JSON.stringify(gitState) !== was) {
-    renderScm(); renderBranch(); renderTree(); renderTabs();
-    refreshHeadTexts();
+    renderScm();
+    if (JSON.stringify(gitState) !== shown) showStatus();
   }
   // A switched branch has other pull requests; the window focus and every git change come through here too. Only while
   // Source Control is open, so background git activity doesn't use up GitHub's rate limit; opening it asks afresh.
@@ -280,17 +285,10 @@ async function generateCommitMsg(): Promise<void> {
       return;
     }
 
-    const stagedDiff = isStaged ? await api.git.diff([], true).catch(() => '') : '';
-    const unstagedDiff = await api.git.diff([], false).catch(() => '');
-    let diffText = '';
-    if (stagedDiff && unstagedDiff) {
-      diffText = `Staged changes:\n${stagedDiff}\n\nUnstaged changes:\n${unstagedDiff}`;
-    } else {
-      diffText = stagedDiff || unstagedDiff || '';
-    }
-    const summary = currentFiles.map(f => `${statusOf(f, isStaged).title}: ${f.path}`).join('\n');
-    const fullDiff = (diffText || '').trim() || summary;
-    const truncated = fullDiff.length > 5000 ? fullDiff.slice(0, 5000) + '\n...(truncated)' : fullDiff;
+    // With anything staged, the commit holds only that, so the message is written from only that.
+    const diffText = await api.git.diff([], isStaged).catch(() => '');
+    const summary = currentFiles.filter(f => !isStaged || (f.x !== ' ' && f.x !== '?')).map(f => `${statusOf(f, isStaged).title}: ${f.path}`).join('\n');
+    const shownDiff = fairDiff((diffText || '').trim(), 12000) || summary;
 
     const chosenModel = chosenModelFor(activeAg);
 
@@ -308,7 +306,7 @@ Changed files:
 ${summary}
 
 Diff:
-${truncated}
+${shownDiff}
 
 Instructions:
 - Follow Conventional Commits format (e.g. feat: ..., fix: ..., chore: ..., refactor: ..., docs: ..., style: ..., test: ...).
@@ -363,7 +361,7 @@ const scmSig = (el: HTMLElement) => el.matches('.scm-row') ? `${el.dataset.stage
 const scmLabel = () => document.querySelector('#scm [data-act="git.commit"]')?.textContent ?? '';
 function shootScm(): ScmShot | null {
   const el = $('#scm');
-  if (!el.querySelector('.commit-box') || !el.offsetParent || matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+  if (!scmPageOpen || !el.querySelector('.commit-box') || !el.offsetParent || matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
   const sync = el.querySelector<HTMLElement>('[data-act="git.sync"]');
   const beside = sync && sync.offsetTop === el.querySelector<HTMLElement>('[data-act="git.commit"]')?.offsetTop;
   return { blocks: new Map(Array.from(scmBlocks(), ([k, b]) => [k, { el: b, r: b.getBoundingClientRect(), sig: scmSig(b) }])), label: scmLabel(), sync: beside ? { el: sync, w: sync.getBoundingClientRect().width } : null };
@@ -460,7 +458,7 @@ function renderScm(): void {
   for (const f of changes) seenScm.add(f.path + false);
   const msg = $<HTMLTextAreaElement>('#scmMsg', el);
   msg.value = scmDraft();
-  autoResizeScmMsg(msg);
+  if (scmPageOpen) autoResizeScmMsg(msg); // out of sight it has no size: the observer fits it once the page opens
   scmMsgWidth.disconnect();
   scmMsgW = 0;
   scmMsgWidth.observe(msg);
@@ -1135,7 +1133,7 @@ type ChangeMark = 'add' | 'del';
 const headTexts = new Map<string, string | null>();
 const headAsked = new Set<string>();
 let headRoot: string | null = null;
-const markCache = new WeakMap<EditorBuffer, { text: string; head: string; marks: Map<number, ChangeMark> }>();
+const markCache = new WeakMap<EditorBuffer, { text: string; head: string; marks: Map<number, ChangeMark>; rough?: boolean }>();
 function headTextOf(path: string): string | null | undefined {
   if (rootInfo?.root !== headRoot) { headRoot = rootInfo?.root ?? null; headTexts.clear(); headAsked.clear(); }
   if (!headAsked.has(path)) {
@@ -1159,7 +1157,16 @@ function changeMarks(b: EditorBuffer): Map<number, ChangeMark> | undefined {
   const head = headTextOf(b.path);
   if (head == null || b.text.length > 2_000_000) return undefined;
   const c = markCache.get(b);
-  if (c && c.text === b.text && c.head === head) return c.marks;
+  if (c?.head === head) {
+    if (c.text === b.text && !(c.rough && typingPaused(b))) return c.marks;
+    // Typing inside a line only marks that line; the two texts are compared again once typing pauses.
+    const typed = c.text !== b.text && !typingPaused(b) ? linesEdited(c.text, b.text, b.ta?.lastEdits ?? null) : null;
+    if (typed) {
+      for (const line of typed) c.marks.set(line, 'add');
+      c.text = b.text; c.rough = true;
+      return c.marks;
+    }
+  }
   const marks = lineChanges(head, b.text);
   markCache.set(b, { text: b.text, head, marks });
   return marks;
@@ -1167,8 +1174,8 @@ function changeMarks(b: EditorBuffer): Map<number, ChangeMark> | undefined {
 // Line diff of the committed text against the editor's: the shared start and end are skipped, the middle is
 // matched by longest common subsequence (or all marked, when it is too big to match quickly).
 function lineChanges(head: string, text: string): Map<number, ChangeMark> {
-  const a = head.replace(/\r/g, '').split('\n'), b = text.replace(/\r/g, '').split('\n');
-  const marks = new Map<number, ChangeMark>();
+  const linesOf = (t: string) => (t.includes('\r') ? t.replace(/\r/g, '') : t).split('\n');
+  const a = linesOf(head), b = linesOf(text), marks = new Map<number, ChangeMark>();
   if (!head) { b.forEach((_l, i) => marks.set(i, 'add')); return marks; }
   let s = 0;
   while (s < a.length && s < b.length && a[s] === b[s]) s++;

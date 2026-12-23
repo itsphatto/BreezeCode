@@ -22,6 +22,26 @@ function parsePatch(patch: string): PatchRow[] {
   return rows;
 }
 
+// A diff cut to about `max` characters for an agent to read. Every file gets a fair share: short ones stay whole, and what
+// they leave over goes to the long ones, cut at a line. So a long first file can't push the others out.
+function fairDiff(diff: string, max: number): string {
+  if (diff.length <= max) return diff;
+  const parts = diff.split(/^(?=diff --git )/m);
+  const room = new Map<string, number>();
+  let left = max;
+  [...parts].sort((a, b) => a.length - b.length).forEach((p, i) => {
+    const share = Math.min(p.length, Math.floor(left / (parts.length - i)));
+    room.set(p, share);
+    left -= share;
+  });
+  return parts.map(p => {
+    const share = room.get(p)!;
+    if (share >= p.length) return p;
+    const cut = p.lastIndexOf('\n', share) + 1 || share;
+    return `${p.slice(0, cut).trimEnd()}\n…(${p.slice(cut).trimEnd().split('\n').length} more lines of this file cut)\n`;
+  }).join('');
+}
+
 function prStatus(p: { mergeable: boolean | null; mergeableState: string; draft: boolean }): 'ready' | 'conflict' | 'checking' | 'draft' {
   if (p.draft) return 'draft';
   if (p.mergeable === false || p.mergeableState === 'dirty') return 'conflict';

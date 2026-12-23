@@ -125,7 +125,6 @@ interface TokenDay { input: number; output: number; cacheWrite: number; cacheRea
 interface ChatLogInfo { agent: 'claude' | 'codex'; session: string; title: string; at: number; cwd: string | null }
 interface ChatLogMsg { role: 'user' | 'agent'; text: string; at: number }
 interface AgentHistory { from: string; days: number; agents: Record<string, { days: Record<string, TokenDay>; tools: number; last: number; priced?: boolean; unpriced?: number }>; }
-interface Accounts { accounts: User[]; active: string | null; }
 interface Completion { text: string; dir: boolean; }
 interface DetectedTool { id: string; name: string; found: boolean; version: string | null; optional?: boolean; hint?: string | null; cmd?: string | null; url?: string | null; }
 interface Detection { agents: DetectedAgent[]; tools: DetectedTool[]; servers?: DetectedTool[]; platform: string; demo?: boolean; }
@@ -220,6 +219,7 @@ interface MemRow { group: 'electron' | 'child'; label: string; mb: number; pids:
 interface MemReport { totalMb: number; rows: MemRow[]; childrenKnown: boolean; }
 type CollabRole = 'edit' | 'read';
 interface CollabFail { error: string; code: string }
+type CopiedInvite = { id: string; link: string } & ({ state: 'open'; host: { name: string; avatar: string } | null } | { state: 'ended' | 'unknown' | 'offline' });
 interface CollabParticipant { peer: string; name: string; login: string; avatar: string; color: string; role: CollabRole | 'host' }
 interface CollabUser { provider: string; login: string; name: string; avatar: string }
 interface CollabEntry { path: string; size: number; openable: boolean; dir?: true }
@@ -244,8 +244,10 @@ interface BreezeApi {
   fs: {
     openFolder(): Promise<RootInfo | null>;
     createFolder(): Promise<RootInfo | null>;
-    // Asks where to put it, clones the repository there and opens it; null when the folder pick is cancelled.
-    clone(url: string): Promise<RootInfo | null>;
+    // Clones the repository into the cloneInto folder and opens it.
+    clone(url: string): Promise<RootInfo>;
+    /** The folder clones go into; pick asks for another one first. */
+    cloneInto(pick?: boolean): Promise<{ path: string; name: string }>;
     openFile(): Promise<LaunchInfo | null>;
     newFile(name: string, text: string): Promise<LaunchInfo | null>;
     restore(): Promise<RootInfo | LaunchInfo | null>;
@@ -317,6 +319,8 @@ interface BreezeApi {
     kick(peer: string): Promise<void>;
     end(): Promise<void>;
     join(link: string): Promise<CollabFail | { sessionId: string }>;
+    /** The invite on the clipboard, and whether its session is still going ('unknown': the relay is too old to say). */
+    copied(): Promise<CopiedInvite | null>;
     leave(): Promise<void>;
     open(rel: string): Promise<CollabFail | { text: string }>;
     close(rel: string): Promise<void>;
@@ -388,6 +392,7 @@ interface BreezeApi {
     kill(id: number): Promise<void>;
     write(id: number, text: string): Promise<void>;
     complete(word: string): Promise<Completion[]>;
+    warm(): Promise<void>; // a line is about to be typed: have a shell ready for it
     onData(cb: (id: number, chunk: string) => void): () => void;
     onExit(cb: (id: number, code: number | null) => void): () => void;
   };
@@ -432,6 +437,8 @@ interface BreezeApi {
   agent: {
     // `remote`: Remote Control is on (Settings → Agents), so a Claude Code chat stays open in the Claude app.
     run(opts: { agent: string; mode: AgentMode; prompt: string; session: string | null; chat?: string; remote?: boolean }): Promise<number>;
+    // A message is being typed: its agent starts now, so Enter only has to hand it over.
+    ready(opts: { agent: string; folder: string; session: string | null; chat?: string; remote?: boolean; boxKey?: string; model?: string; effort?: string }): Promise<void>;
     remoteControl(on: boolean): Promise<boolean>;
     // Full access (Settings → Agents): kept by main, like Device Control below.
     fullAccess(on?: boolean): Promise<boolean>;
@@ -544,37 +551,24 @@ interface BreezeApi {
     comment(n: number, body: string): Promise<GhResult<GhComment>>;
     close(n: number): Promise<GhResult<{ closed: boolean }>>;
     approve(n: number, sha?: string): Promise<GhResult<{ approved: boolean }>>;
-    // The active account's last year of contributions; error 'not-github' when the active account isn't GitHub.
+    // The signed-in account's last year of contributions; error 'not-github' when it isn't a GitHub one.
     contributions(year?: number | null): Promise<GhResult<GhContributions>>;
   };
   auth: {
     user(): Promise<User | null>;
-    accounts(): Promise<Accounts>;
-    switchTo(id: string): Promise<User>;
     start(provider: string): Promise<{ started?: boolean; error?: string }>;
     cancel(): Promise<void>;
-    signOut(): Promise<User | null>;
-    remove(id: string): Promise<User | null>;
+    signOut(): Promise<void>;
     onEvent(cb: (ev: AuthEvent) => void): () => void;
   };
-  // The composer's mic: local Whisper in main. install() downloads it once (progress in bytes); transcribe() takes 16 kHz mono WAV.
+  // The composer's mic: a speech model in main. install() downloads it once (progress in bytes), warm() loads it ahead, transcribe() takes 16 kHz mono
+  // and says how much of it its text covers: not all, when there is more to come.
   dictate: {
     status(): Promise<{ supported: boolean; ready: boolean }>;
     install(): Promise<void>;
-    transcribe(wav: Uint8Array): Promise<string>;
+    warm(): Promise<void>;
+    transcribe(pcm: Float32Array, more: boolean): Promise<{ text: string; ms: number }>;
     onProgress(cb: (p: { done: number; total: number }) => void): () => void;
-  };
-  // Social feeds for Vibe Mode. The desktop app signs in through its own browser window and lays the feed over #vibeFrame.
-  vibe: {
-    status(): Promise<Record<string, boolean>>;
-    connect(id: string, bounds: Rect): Promise<boolean>;
-    connectBounds(bounds: Rect): Promise<void>;
-    connectClose(): Promise<void>;
-    disconnect(id: string): Promise<void>;
-    show(id: string, bounds: Rect): Promise<void>;
-    bounds(bounds: Rect): Promise<void>;
-    mute(muted: boolean): Promise<void>;
-    hide(): Promise<void>;
   };
   win: { reload(): Promise<void>; toggleDevTools(): Promise<void>; memory(): Promise<MemReport | null>; showLog(): Promise<void>; quit(): Promise<void>; edit(role: string): Promise<void>; theme(t: Theme): Promise<void>; devIcon(on: boolean): Promise<void>;
     glass(on: boolean): Promise<boolean>; // false: this system can't draw a see-through window
@@ -693,7 +687,7 @@ const SPRING_BOUNCE = 'linear(0, .037, .13, .259, .404, .552, .691, .814, .917, 
 // Changes a label's text with a quick fade-in, and lets its box grow or shrink to the new width instead of jumping.
 function swapText(el: HTMLElement, text: string): void {
   if (el.textContent === text) return;
-  if (!el.isConnected) { el.textContent = text; return; }
+  if (!el.isConnected || el.closest('.hidden')) { el.textContent = text; return; } // out of sight: nothing to measure or animate
   const from = el.getBoundingClientRect().width;
   el.textContent = text;
   el.getAnimations().forEach(a => { if (a.id === 'swap') a.cancel(); });
@@ -791,7 +785,7 @@ function keepDraft(ta: HTMLTextAreaElement, key: () => string): void {
 const sashDragging = (): boolean => document.documentElement.classList.contains('sash-dragging');
 
 /* ================= Appearance ================= */
-// Set as early as the page's scripts run, so the window comes up in the chosen colours (Settings → Appearance).
+// Set as early as the page's scripts run, so the window comes up in the chosen colours (Settings → Look).
 type Theme = 'dark' | 'contrast' | 'light';
 const THEME_IDS: Theme[] = ['dark', 'contrast', 'light'];
 const savedTheme = store.get<string>('breeze.theme', 'light');
@@ -800,7 +794,7 @@ document.documentElement.dataset.theme = theme;
 // The code font size in px (editors, the debugger's source). The line height follows it.
 const CODE_SIZE_MIN = 10, CODE_SIZE_MAX = 24, CODE_SIZE_DEFAULT = 14;
 let codeSize = clamp(Math.round(Number(store.get<number>('breeze.codeSize', CODE_SIZE_DEFAULT)) || CODE_SIZE_DEFAULT), CODE_SIZE_MIN, CODE_SIZE_MAX);
-// Settings → Appearance → Text. [id, label, CSS family stack]; the id is the stored value. Every code font ships
+// Settings → Look. [id, label, CSS family stack]; the id is the stored value. Every code font ships
 // with Breeze (assets/fonts, @font-face in breeze.css and termwin.css); Google Sans Code is the default. Of the
 // interface fonts the first three ship too; the rest are system fonts, offered only when installed (fontInstalled).
 type FontChoice = [string, string, string];

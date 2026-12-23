@@ -170,6 +170,7 @@ async function collabShare(): Promise<void> {
   collab.shared = new Set(r.shared);
   collab.link = r.link;
   collab.httpsLink = r.httpsLink;
+  seeInvite(r.sessionId);
   for (const b of buffers.values()) void collabAdopt(b);
   collabStatus();
   collabCopyLink(r.cutAt ? `Invite link copied. This folder is big: guests see the first ${r.cutAt.toLocaleString()} files` : 'Session started. Invite link copied');
@@ -228,12 +229,17 @@ function collabAsk(peer: string, user: CollabUser): void {
 const collabAskCards = () => [...document.querySelectorAll<HTMLElement>('#collabAsks .collab-ask')];
 
 /* ----- Guest ----- */
-async function collabJoin(link?: string): Promise<void> {
+// Invites already answered (joined, put away, or made here), so Home doesn't offer them again.
+const INVITES_KEY = 'breeze.invitesSeen';
+const inviteSeen = (id: string) => store.get<string[]>(INVITES_KEY, []).includes(id);
+function seeInvite(id: string): void { store.set(INVITES_KEY, [id, ...store.get<string[]>(INVITES_KEY, []).filter(x => x !== id)].slice(0, 50)); }
+async function collabJoin(link?: string, fail: (msg: string) => void = toastError): Promise<void> {
   if (collab.mode) { collabQuick(); return; }
   const l = link ?? await askName('Join a session', '', 'Join');
   if (!l) return;
   const r = await api.collab.join(l.trim());
-  if ('error' in r) { toastError(r.error); return; }
+  if ('error' in r) { fail(r.error); return; }
+  seeInvite(r.sessionId);
   collab.mode = 'guest';
   collab.role = null;
   collab.readOnly = true;

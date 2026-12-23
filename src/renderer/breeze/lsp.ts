@@ -22,7 +22,7 @@ async function lspOpen(b: EditorBuffer): Promise<void> {
   if (r.available) { lspOn.add(b.path); if (b.path === active) outlineSoon(0); typeHintsSoon(b, 0); return; }
   if (r.install && !startup && !lspHinted.has(r.install)) {
     lspHinted.add(r.install);
-    toast(`For autocomplete and go to definition in .${extOf(b.path)} files, install a language server: ${r.install}. It's also in Settings → Help & About → Language servers.`);
+    toast(`For autocomplete and go to definition in .${extOf(b.path)} files, install a language server: ${r.install}. It's also in Settings → About → Languages.`);
   }
 }
 // The server gets the whole text, a moment after typing stops.

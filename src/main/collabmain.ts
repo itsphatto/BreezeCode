@@ -4,10 +4,14 @@ import * as crypto from 'node:crypto';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
-import { HostSession, GuestSession, type Role, type User } from './collabsession';
+import type { HostSession, GuestSession, Role, User } from './collabsession';
 import { RelayLink } from './collabwire';
 import { MAX_SHARED_FILES, hidesSecrets, listShared, pathIn, sharedPath, type SharedEntry } from './collabshare';
-import { EditChannel, diffEdit, type TextEdit } from './collabdoc';
+import type { EditChannel, TextEdit } from './collabdoc';
+
+// Loaded with the first session, not with Breeze: the syncing library under them held every launch up for 35 ms.
+const sessions = () => require('./collabsession') as typeof import('./collabsession');
+const docs = () => require('./collabdoc') as typeof import('./collabdoc');
 
 export const INVITE_PREFIX = 'breeze://join/';
 const SESSION_ID = /^[0-9a-f]{32}$/;
@@ -18,7 +22,9 @@ export interface CollabDeps {
   win: () => BrowserWindow | null;
   root: () => string | null;
   relayUrl: () => string;
-  /** The active account's sign-in for the relay to check, or null (signed out, or an account without a kept token). */
+  /** The text on the clipboard. */
+  clipboard: () => Promise<string>;
+  /** The signed-in account's sign-in for the relay to check, or null (signed out, or an account without a kept token). */
   signIn: () => Promise<{ provider: 'github' | 'google'; token: string; user: User } | null>;
   ignoredDirs: ReadonlySet<string>;
 }
@@ -40,6 +46,25 @@ export function inviteFrom(argv: readonly string[]): string | null {
   for (const a of argv) if (a.startsWith(INVITE_PREFIX)) return inviteId(a);
   return null;
 }
+
+export type InviteState = { state: 'open'; host: { name: string; avatar: string } | null } | { state: 'ended' | 'unknown' | 'offline' };
+/** Whether an invite's session is still going, without knocking. 'unknown': a relay too old to say. */
+export async function lookUp(relay: string, id: string): Promise<InviteState> {
+  try {
+    const r = await fetch(`${relay.replace(/\/+$/, '')}/s/${id}?look=1`, { signal: AbortSignal.timeout(5000) });
+    if (r.status === 404) return { state: 'ended' };
+    if (r.status === 426) return { state: 'unknown' };
+    if (!r.ok) return { state: 'offline' };
+    const h = (await r.json() as { host?: { name?: unknown; avatar?: unknown } | null }).host;
+    return { state: 'open', host: h ? { name: String(h.name ?? '').slice(0, 80), avatar: /^https:\/\//.test(String(h.avatar)) ? String(h.avatar) : '' } : null };
+  } catch { return { state: 'offline' }; }
+}
+// Why the relay turned a guest away, by its close reason.
+const REFUSED: Record<string, string> = {
+  'no-host': 'Couldn’t join. This session has ended: an invite only works while the person who sent it is sharing. To fix: ask them for a new link.',
+  full: 'Couldn’t join. The session is full. To fix: try again when someone leaves.',
+  'sign-in failed': 'Couldn’t join. Your sign-in wasn’t accepted. To fix: sign out in Settings, sign in again, then join.',
+};
 
 export function relaySocketUrl(relay: string, id: string, role: 'host' | 'guest'): string {
   const base = relay.replace(/\/+$/, '').replace(/^http/, 'ws');
@@ -108,7 +133,7 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
   // Hashes of every text each shared file has had on disk: a session text that isn't one of them has unsaved edits.
   const diskTexts = new Map<string, Set<string>>();
   const textHash = (t: string) => crypto.createHash('sha1').update(t).digest('base64');
-  const channel = (rel: string) => { let c = channels.get(rel); if (!c) { c = new EditChannel(true); channels.set(rel, c); } return c; };
+  const channel = (rel: string) => { let c = channels.get(rel); if (!c) { c = new (docs().EditChannel)(true); channels.set(rel, c); } return c; };
 
   const emit = (ev: Record<string, unknown>) => {
     deps.win()?.webContents.send('collab:event', ev);
@@ -153,7 +178,7 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
     if (host !== h || now == null) return;
     if (now !== disk) {
       if (!isDiskText(rel, now)) return;
-      h.localEdit(rel, [diffEdit(now, disk)]);
+      h.localEdit(rel, [docs().diffEdit(now, disk)]);
     }
     diskSeen.set(rel, seen);
   }
@@ -166,7 +191,7 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
   };
   const signIn = async () => {
     const s = await deps.signIn();
-    if (!s) throw new CollabError('signed-out', 'Sign in with GitHub or Google to share or join a session. Signed in with Google already? Sign in once more');
+    if (!s) throw new CollabError('signed-out', 'Sharing and joining need an account. To fix: sign in with GitHub or Google. If you already use Google here, sign in once more.');
     return s;
   };
   const fail = (e: unknown) => ({ error: e instanceof Error ? e.message : String(e), code: e instanceof CollabError ? e.code : 'network' });
@@ -186,7 +211,7 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
   deps.handle('collab:docText', async (_e, rel) => {
     if (typeof rel !== 'string') return null;
     await refreshFromDisk(rel, 'opening');
-    channels.set(rel, new EditChannel(true));
+    channels.set(rel, new (docs().EditChannel)(true));
     return (host ? host.docText(rel) : guest?.docText(rel)) ?? null;
   });
   deps.handle('collab:pendingInvite', () => { const id = pendingInvite; pendingInvite = null; return id; });
@@ -217,7 +242,7 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
       diskSeen.set(rel, await mtimeOf(abs));
       noteDisk(rel, text);
     };
-    const h: HostSession = new HostSession({
+    const h: HostSession = new (sessions().HostSession)({
       link: new RelayLink(relaySocketUrl(url, id, 'host'), { t: 'hello', provider: s.provider, token: s.token }),
       root, user: s.user, list,
       readText: async rel => {
@@ -288,17 +313,36 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
   deps.handle('collab:kick', (_e, peer) => host?.kick(String(peer)));
   deps.handle('collab:end', () => { host?.end(); host = null; stopAll(); });
 
+  // The invite on the clipboard, if there is one and its session may still be going. The page never sees any other text.
+  // Only a whole invite link counts: a bare id could be any 32-letter hash.
+  deps.handle('collab:copied', async () => {
+    if (host || guest) return null;
+    const url = deps.relayUrl().replace(/\/+$/, ''), link = (await deps.clipboard()).trim();
+    if (!url || link.length > 300 || !(link.startsWith(INVITE_PREFIX) || link.startsWith(`${url}/j/`))) return null;
+    const id = inviteId(link);
+    return id && { id, link, ...await lookUp(url, id) };
+  });
   deps.handle('collab:join', guarded(async (link) => {
     busy();
     const id = inviteId(link);
-    if (!id) throw new CollabError('bad-link', 'That isn\'t a Breeze session link');
+    if (!id) throw new CollabError('bad-link', 'Couldn’t join. That isn’t a Breeze invite. To fix: copy the whole link they sent you.');
     const url = relay();
     const s = await signIn();
     stopAll();
-    const g = new GuestSession({ link: new RelayLink(relaySocketUrl(url, id, 'guest'), { t: 'hello', provider: s.provider, token: s.token }) });
+    const wire = new RelayLink(relaySocketUrl(url, id, 'guest'), { t: 'hello', provider: s.provider, token: s.token });
+    const g = new (sessions().GuestSession)({ link: wire });
     guest = g;
+    // The page opens the editor once this answers, so a session that has ended is told here first, not after.
+    let answered = false;
+    const refused = new Promise<string | null>(resolve => {
+      const answer = (why: string | null) => { answered = true; clearTimeout(timer); resolve(why); };
+      const timer = setTimeout(answer, PAGE_REPLY_MS * 2, null);
+      wire.once('open', () => answer(null));
+      wire.once('down', () => answer(null)); // no connection yet: it keeps trying
+      wire.once('closed', ({ reason }) => answer(reason || 'refused'));
+    });
     g.on('status', (status, detail) => {
-      emit({ type: 'status', status, detail });
+      if (answered) emit({ type: 'status', status, detail });
       if (['denied', 'kicked', 'ended', 'failed'].includes(status) && guest === g) { guest = null; stopAll(); }
     });
     g.on('role', role => emit({ type: 'role', role }));
@@ -308,6 +352,8 @@ export function registerCollab(deps: CollabDeps): { invite: (id: string) => void
     g.on('remote-edit', remoteEdit);
     g.on('cursors', r => emit({ type: 'cursors', ...r }));
     g.on('file-gone', f => { channels.delete(f.rel); emit({ type: 'file-gone', ...f }); });
+    const why = await refused;
+    if (why) throw new CollabError(why === 'no-host' ? 'ended' : 'refused', REFUSED[why] ?? `Couldn’t join. The relay closed the connection (${why}). To fix: try again in a moment.`);
     return { sessionId: id };
   }));
   deps.handle('collab:leave', () => { guest?.leave(); guest = null; stopAll(); });

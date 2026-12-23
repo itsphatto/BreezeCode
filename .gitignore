@@ -17,6 +17,7 @@ src/renderer/doccore.js
 src/renderer/bigsurface.js
 src/renderer/termwin.js
 src/main/*.js
+src/main/*.mjs
 *.tsbuildinfo
 engine/target/
 hands/target/

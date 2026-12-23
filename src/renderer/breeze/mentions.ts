@@ -445,10 +445,22 @@ function watchGrow(root: Node): void {
   const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: t => (t as Text).data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
   for (let t = texts.nextNode(); t; t = texts.nextNode()) if (t.parentElement) growWatch(t.parentElement);
 }
-watchGrow(document);
-new MutationObserver(records => {
-  for (const r of records) for (const n of r.addedNodes) watchGrow(n);
-}).observe(document.body, { childList: true, subtree: true });
+// New content is looked over in the idle time after it is drawn: reading styles in the middle of a redraw had the page
+// work them out twice, and at launch that was 50 ms before the window showed.
+const growQueue: Node[] = [];
+function queueGrow(nodes: Iterable<Node>): void {
+  const idle = !growQueue.length;
+  growQueue.push(...nodes);
+  if (idle && growQueue.length) requestIdleCallback(lookOver, { timeout: 1000 });
+}
+function lookOver(left: IdleDeadline): void {
+  let n = 0;
+  do { const node = growQueue[n++]; if (node.isConnected) watchGrow(node); } while (n < growQueue.length && (left.didTimeout || left.timeRemaining() > 1));
+  growQueue.splice(0, n);
+  if (growQueue.length) requestIdleCallback(lookOver, { timeout: 1000 });
+}
+queueGrow([document]);
+new MutationObserver(records => { for (const r of records) queueGrow(r.addedNodes); }).observe(document.body, { childList: true, subtree: true });
 function syncPromptHl(kit: PromptKit = IDE_KIT): void {
   const ta = kit.ta;
   const fromH = ta.getBoundingClientRect().height;

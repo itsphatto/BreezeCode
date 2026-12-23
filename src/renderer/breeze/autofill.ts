@@ -112,14 +112,30 @@ const EDITOR_WORDS: Record<string, string[]> = {
 };
 // Word counts per open file, refreshed while typing: small files almost every keystroke, so a word just typed is offered.
 const wordCache = new WeakMap<EditorBuffer, { at: number; text: string; counts: Map<string, number> }>();
+const wordsCounting = new WeakSet<EditorBuffer>();
+const WORDS_AT_ONCE = 40_000;
 function fileWords(b: EditorBuffer): Map<string, number> {
-  const cached = wordCache.get(b);
+  const cached = wordCache.get(b), text = b.text;
   // Big files are counted less often: the count takes longer and a few new words barely change it. Unchanged ones never again.
-  if (cached && (cached.text === b.text || Date.now() - cached.at < Math.max(150, b.text.length / 50))) return cached.counts;
-  const counts = new Map<string, number>();
-  for (const m of b.text.slice(0, LINT_MAX).matchAll(WORD_RE)) counts.set(m[0], (counts.get(m[0]) ?? 0) + 1);
-  wordCache.set(b, { at: Date.now(), text: b.text, counts });
-  return counts;
+  if (cached && (cached.text === text || Date.now() - cached.at < Math.max(150, text.length / 50))) return cached.counts;
+  const all = text.slice(0, LINT_MAX), counts = new Map<string, number>();
+  const count = (part: string) => { for (const m of part.matchAll(WORD_RE)) counts.set(m[0], (counts.get(m[0]) ?? 0) + 1); };
+  const done = () => { wordCache.set(b, { at: Date.now(), text, counts }); return counts; };
+  if (all.length <= WORDS_AT_ONCE) { count(all); return done(); }
+  // A long file held a keystroke up for 30 ms and more: it is counted a part at a time while nothing else runs, and the
+  // last count stands until then.
+  if (!wordsCounting.has(b)) {
+    wordsCounting.add(b);
+    let at = 0;
+    const step = () => {
+      const end = lineEnd(all, at + WORDS_AT_ONCE);
+      count(all.slice(at, end));
+      at = end;
+      if (at < all.length) requestIdleCallback(step); else { wordsCounting.delete(b); done(); }
+    };
+    requestIdleCallback(step);
+  }
+  return cached?.counts ?? counts;
 }
 // The word taken after typing a start of it, under that start and each longer one (us → userName for us, use, user…),
 // so the same start offers it first next time. The oldest are dropped past 500.
@@ -135,8 +151,9 @@ function rememberPick(typed: string, word: string): void {
 }
 function editorCandidates(b: EditorBuffer, prefix: string, pos: number): Suggestion[] {
   const lang = langOf(b.path)[0], counts = fileWords(b), keywords = new Set(EDITOR_WORDS[lang] ?? []);
-  const weights = new Map<string, number>();
-  const add = (w: string, n: number) => weights.set(w, (weights.get(w) ?? 0) + n);
+  const weights = new Map<string, number>(), typed = prefix.toLowerCase();
+  // Only words with the typed letters are weighed: that is a few dozen out of the open files' tens of thousands.
+  const add = (w: string, n: number) => { if (weights.has(w) || hasLetters(typed, w)) weights.set(w, (weights.get(w) ?? 0) + n); };
   // A keyword counts like a name used about seven times: it no longer outranks every name in the file.
   for (const w of keywords) add(w, 6);
   // Each further use counts a little less (log), so a name used a lot doesn't bury one used a few times right here.
@@ -387,7 +404,7 @@ function terminalAutofillKeys(e: KeyboardEvent): boolean {
 }
 termInput.addEventListener('input', () => { updateGhost(); if (suggest?.owner === termInput) hideSuggest(); });
 termInput.addEventListener('blur', () => { termGhost.innerHTML = ''; hideSuggest(); });
-termInput.addEventListener('focus', updateGhost);
+termInput.addEventListener('focus', () => { updateGhost(); if (term.proc == null) background(api.term.warm()); });
 
 
 /* ----- Every other textbox: words you typed before, plus the words in open files ----- */
@@ -514,8 +531,8 @@ const COMMON_WORDS = [...new Set((
   'written wrote yet receive'
 ).split(' '))]; // once each, at its first (most common) place
 function isTextbox(el: EventTarget | null): el is Textbox {
-  const ok = el instanceof HTMLTextAreaElement ? !el.matches('.code-input, .ob-input')
-    : el instanceof HTMLInputElement && ['text', 'search'].includes(el.type) && el !== termInput && !el.matches('#qoIn, .cmd-in, .menu input, .tree-input, .name-input'); // the first two arrow through their own lists; file names get no word suggestions
+  const ok = el instanceof HTMLTextAreaElement ? !el.matches('.code-input, .ob-input, #homeAskInput')
+    : el instanceof HTMLInputElement && ['text', 'search'].includes(el.type) && el !== termInput && !el.matches('#qoIn, .cmd-in, .menu input, .tree-input, .name-input, .set-search input'); // the first two and Settings' searches have their own lists; file names get no word suggestions
   return ok && !(el as Textbox).readOnly && !(el as Textbox).disabled;
 }
 // Which word follows which, so after a word the list offers the next, like a search box: keyed by the one word before

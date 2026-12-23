@@ -2,21 +2,21 @@
 interface AppState {
   onboarded: boolean; step: number; name: string | null; termsAcceptedAt: number | null;
   user: User | null; agent: string | null; detect: Detection | null;
-  vibeArmed: boolean; vibeSites: string[]; vibeSite: string | null;
   discord: boolean; discordDetails: boolean; devMode: boolean;
-  // Super Error Alert (Settings → Miscellaneous): a run that fails flashes the window's corners red and sounds a siren.
+  // Super Error Alert (Settings → General → Sound): a run that fails flashes the window's corners red and sounds a siren.
   superErrorAlert: boolean;
   // Remote Control (Settings → Agents): Claude Code chats are also open in the Claude app and on claude.ai.
   claudeRemote: boolean;
 }
 const savedApp = store.get<Partial<AppState>>('breeze.app', {});
 const appState: AppState = {
-  onboarded: false, step: 0, name: null, termsAcceptedAt: null, user: null, agent: null, detect: null, vibeArmed: false, vibeSites: [], vibeSite: null,
+  onboarded: false, step: 0, name: null, termsAcceptedAt: null, user: null, agent: null, detect: null,
   discord: true, discordDetails: true, devMode: false, superErrorAlert: false, claudeRemote: true,
   ...savedApp,
 };
 // Breeze Space (and the Breeze Agent workspace before it) is gone: a save from then still names the one it was on.
-delete (appState as unknown as Record<string, unknown>).mode;
+// Vibe Code Mode is gone too, with the feeds it kept.
+for (const k of ['mode', 'vibeArmed', 'vibeSites', 'vibeSite']) delete (appState as unknown as Record<string, unknown>)[k];
 // A save from before the name screen has no `name` (every save since does) and counts the later steps one lower.
 if (savedApp.name === undefined && savedApp.step) appState.step++;
 const saveApp = () => store.set('breeze.app', appState);
@@ -62,7 +62,6 @@ function goStep(n: number): void {
   // step shows; a scan landing mid-flight re-centred the whole step in one frame.
   if (n === STEP.name || n === STEP.agent || n === STEP.tools) detectTools().catch(() => { /* the step shows the error */ });
   if (n === STEP.home && Date.now() - homeReadyAt > 15_000) renderHome();
-  if (n === STEP.home) setTimeout(() => maybeStartTour(), 1500); // the tutorial, once (tour.ts)
   // Once set up, Home covers the sky with a panel of its own, so the sky goes (breeze.css).
   $('#onboard').classList.toggle('settled', appState.onboarded);
   syncTitleBar(); // Home's title bar is the theme's, setup's is the sky
@@ -463,7 +462,7 @@ function playStep(prev: number, n: number, oldLogo: HTMLElement | null, from: DO
         // Setup's last Continue: Home fades up under the tools step as that fades away, and its panel settles in, all
         // on one clock with a gentle start (Home's first frame is a heavy one; a late frame mustn't jump far).
         obRun(el, [{ opacity: 0 }, { opacity: 1 }], { duration: OB_D * .72, easing: OB_FADE });
-        obRun($('.home-shell', el), [{ transform: 'translateY(16px) scale(.985)' }, { transform: 'none' }], { duration: OB_D * .72, easing: OB_EASE });
+        obRun($('.home-main', el), [{ transform: 'translateY(16px) scale(.985)' }, { transform: 'none' }], { duration: OB_D * .72, easing: OB_EASE });
         obRun($('.home-head', el), [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: OB_D * .62, delay: 90, easing: OB_EASE });
       }
       instantly(carried, () => carried.forEach(e => e.classList.add('ob-held')));
@@ -597,10 +596,11 @@ syncTitleBar();
 // is now under the pointer (a theme, a new file).
 $('#onboard').addEventListener('click', e => { if (e.detail > 1) { e.preventDefault(); e.stopPropagation(); } }, true);
 
-/* ----- Accounts ----- */
+/* ----- Account ----- */
 function setUser(u: User | null): void {
   user = u; appState.user = u; saveApp();
   renderUser();
+  void refreshPrs(); // signing in or out changes what the pull request list can show
 }
 const initialsOf = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(w => [...w.replace(/^[เ-ไ](?=.)/, '')][0] ?? '').join('').toUpperCase(); // by code point: w[0] splits an emoji. A Thai vowel written before its consonant is not an initial
 // A guest (no account signed in) gets the classic gray silhouette, head and shoulders cut off by the circle (styles
@@ -614,38 +614,27 @@ function avatarHtml(u: User | null, title: string): string {
 }
 function renderUser(): void {
   const title = user ? `${user.name} · ${user.provider}` : 'Not signed in';
-  $('#avatars').innerHTML = avatarHtml(user, title);
   $('#userChip').textContent = user ? `● ${user.name} · ${user.provider}` : 'Not signed in';
-  renderHomeProfile();
+  renderHomeGreeting();
   renderConnected();
 }
-// Home's account button (picture, name and email, or an invitation to sign in) and its greeting.
-let homeProfileHtml = '';
-function renderHomeProfile(): void {
+function renderHomeGreeting(): void {
   const who = displayName(), first = who?.split(/\s+/)[0];
   // Signed out there is no one to welcome back, so it invites them in instead.
   $('#homeGreet').textContent = (!appState.onboarded ? 'Ready when you are' : first ? 'Welcome back' : 'Welcome to Breeze') + (first ? ',' : '');
   $('#homeLead').textContent = !appState.onboarded ? 'Open a folder, or just ask.'
     : first ? timeGreeting()
-    : 'Sign in to bring your name and picture along, or just open a project.';
+    : 'Sign in from Settings to bring your name and picture along, or just open a project.';
   $('#homeName').textContent = first ?? '';
-  const btn = $('#homeProfile');
-  // Just the picture, like the IDE's title bar; who it is goes in the tooltip.
-  const html = user?.avatar ? avatarHtml(user, '') : user ? `<span class="avatar tint-host">${esc(initialsOf(who ?? user.name))}</span>` : guestAvatarHtml('');
-  btn.title = user ? `${who} · ${user.provider}` : 'Sign in';
-  // Opening a project redraws the user; redrawing the same picture flashed it out and back as Home left.
-  if (html !== homeProfileHtml) { homeProfileHtml = html; btn.innerHTML = html; }
-  btn.setAttribute('aria-label', user ? `${who} · ${user.provider}` : `${who ? `${who}. ` : ''}Sign in with GitHub or Google`);
-  // Signed in it opens the account menu; signed out it goes straight to signing in.
-  btn.setAttribute('aria-haspopup', user ? 'menu' : 'dialog');
   renderHomeContrib();
 }
 
 /* ----- Home: the GitHub account's contribution graph ----- */
 // Shown only while the signed-in account is a GitHub one. Asked for once per account (main keeps it ten minutes);
-// another account, or none, hides it until its own answer lands.
+// another account hides it until its own answer lands.
 let contribFor: string | null = null;
 let contribSeq = 0;
+let contribOut = true; // no calendar to show: the token graph takes its place (loadHomeTokens, home.ts)
 const CONTRIB_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const contribDay = (iso: string) => new Date(`${iso}T00:00:00`);
 function renderHomeContrib(): void {
@@ -654,116 +643,110 @@ function renderHomeContrib(): void {
   if (key === contribFor) return;
   contribFor = key;
   box.classList.add('hidden');
-  if (!key) return;
+  contribOut = !key;
+  if (typeof loadHomeTokens === 'function') loadHomeTokens();
+  if (!key) { contribSeq++; return; }
   const seq = ++contribSeq;
   background(api.gh.contributions().then(r => {
-    if (seq !== contribSeq || !r.ok) return; // signed out meanwhile, or GitHub didn't answer: the graph stays away
+    if (seq !== contribSeq) return; // another account meanwhile
+    if (!r.ok) { contribOut = true; loadHomeTokens(); return; }
     drawContrib(r.data);
     box.classList.remove('hidden');
   }));
 }
-// A year button: the newest year goes back to the last twelve months, as GitHub's profile does; the graph stays put
-// until the year's answer lands, and a failed one leaves it as it was.
-function showContribYear(year: number | null): void {
+// A year button: the newest year goes back to the last twelve months, as GitHub's profile does. The pill slides over at
+// once; the graph changes when the year's answer lands, and a failed one sends the pill back.
+let contribShown = 0;
+function showContribYear(y: number, newest: boolean): void {
   const seq = ++contribSeq;
-  background(api.gh.contributions(year).then(r => {
+  markContribYear(y);
+  background(api.gh.contributions(newest ? null : y).then(r => {
     if (seq !== contribSeq) return;
-    if (r.ok) { const data = r.data; morphContribYear(() => drawContrib(data)); }
-    else toastError(r.message ?? 'Could not load that year from GitHub');
+    if (r.ok) { drawContrib(r.data); return; }
+    markContribYear(contribShown);
+    toastError(r.message ?? 'Could not load that year from GitHub');
   }));
 }
-// The squares cross-fade into the new year's (a view transition, .contrib-morph in breeze.css) while the blue pill
-// slides from the old year's button to the new one's and the count rolls to its new number.
-function morphContribYear(change: () => void): void {
-  const root = document.documentElement;
-  if (!document.startViewTransition || motionOff() || matchMedia('(prefers-reduced-motion: reduce)').matches
-    || [...root.classList].some(c => c.endsWith('-morph') || c === 'scm-fade')) { change(); return; }
-  const from = document.querySelector('.contrib-year-pill')?.getBoundingClientRect();
-  const total = document.querySelector('#homeContribTitle .cg-total')?.textContent;
-  root.classList.add('contrib-morph');
-  const t = startMorph(change);
-  const done = () => root.classList.remove('contrib-morph');
-  t.finished.then(done, done);
-  t.updateCallbackDone.then(() => {
-    const count = document.querySelector<HTMLElement>('#homeContribTitle .cg-total');
-    if (count && total != null && count.textContent !== total) rollText(count, total);
-    const pill = document.querySelector<HTMLElement>('.contrib-year-pill');
-    const to = pill?.getBoundingClientRect();
-    if (!pill || !from || !to?.width) return;
-    pill.animate([
-      { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})` },
-      { transform: 'none' },
-    ], { duration: 510, easing: SPRING });
-  }, () => {});
+function markContribYear(y: number): void {
+  const box = $('#homeContribYears');
+  const pill = box.querySelector<HTMLElement>('.contrib-year-pill') ?? Object.assign(document.createElement('span'), { className: 'contrib-year-pill' });
+  const from = pill.getBoundingClientRect(); // where it is now, mid-slide too
+  for (const b of $$<HTMLElement>('.contrib-year', box)) {
+    const on = b.textContent === String(y);
+    b.setAttribute('aria-pressed', String(on));
+    if (on && pill.parentElement !== b) b.prepend(pill);
+  }
+  pill.getAnimations().forEach(a => a.cancel());
+  const to = pill.getBoundingClientRect();
+  if (!from.width || !to.width || motionOff() || reducedMotion() || (from.left === to.left && from.top === to.top)) return;
+  pill.animate([
+    { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})` },
+    { transform: 'none' },
+  ], { duration: 510, easing: SPRING });
 }
 function drawContribYears(c: GhContributions): void {
   const box = $('#homeContribYears');
-  box.textContent = '';
-  if (c.years.length < 2) return;
-  const shown = c.year ?? c.years[0];
-  for (const y of c.years) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'contrib-year';
-    b.textContent = String(y);
-    b.setAttribute('aria-pressed', String(y === shown));
-    if (y === shown) b.prepend(Object.assign(document.createElement('span'), { className: 'contrib-year-pill' }));
-    b.onclick = () => { if (y !== shown) showContribYear(y === c.years[0] ? null : y); };
-    box.append(b);
+  const years = c.years.length < 2 ? [] : c.years;
+  if ([...box.children].map(b => b.textContent).join() !== years.join()) {
+    box.replaceChildren(...years.map(y => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'contrib-year';
+      b.textContent = String(y);
+      b.onclick = () => { if (b.getAttribute('aria-pressed') !== 'true') showContribYear(y, y === years[0]); };
+      return b;
+    }));
   }
-}
-// A month's label, named so a year change (.contrib-morph) glides it from its old place to its new one; a month
-// that shows twice (the last twelve months can start and end in it) names its second label apart.
-function contribMonth(m: number, named: Set<number>): HTMLSpanElement {
-  const s = document.createElement('span');
-  s.className = 'cg-month';
-  s.textContent = CONTRIB_MONTHS[m];
-  s.style.setProperty('--cg-vt', `cg-m${m}${named.has(m) ? '-2' : ''}`);
-  named.add(m);
-  return s;
+  contribShown = c.year ?? c.years[0];
+  markContribYear(contribShown);
 }
 const contribSpan = (c: GhContributions) => c.year ? `in ${c.year}` : 'in the last year';
-// The count sits in a span of its own, so a year change can roll just that number (rollText, setup.ts).
-function setContribTitle(c: GhContributions, tail: string): void {
-  const n = document.createElement('span');
-  n.className = 'cg-total';
-  n.textContent = c.total.toLocaleString();
-  $('#homeContribTitle').replaceChildren(n, ` contribution${c.total === 1 ? '' : 's'}${tail}`);
-}
+// Drawn over the graph already there: each square changes colour where it is, the months slide to their new places
+// (flip) and the title morphs, so another year reads as the same calendar turning.
 function drawContrib(c: GhContributions): void {
   drawContribYears(c);
-  setContribTitle(c, ` ${contribSpan(c)}`);
+  morphText($('#homeContribTitle'), `${c.total.toLocaleString()} contribution${c.total === 1 ? '' : 's'} ${contribSpan(c)}`, undefined, { apart: true });
   const graph = $('#homeContribGraph');
   graph.setAttribute('aria-label', `${c.total} GitHub contributions ${contribSpan(c)}`);
-  graph.textContent = '';
   // Placed by grid line (set from script: the page's CSP blocks inline style attributes). Column 1 holds the day
   // names, row 1 the month names; a day sits in its week's column and its weekday's row.
   const put = (el: HTMLElement, col: number, row: number) => { el.style.gridColumn = String(col); el.style.gridRow = String(row); graph.append(el); };
   graph.style.setProperty('--weeks', String(c.weeks.length));
-  ['Mon', 'Wed', 'Fri'].forEach((d, i) => {
-    const s = document.createElement('span');
-    s.className = 'cg-wd';
-    s.textContent = d;
-    put(s, 1, 3 + i * 2);
-  });
-  let lastMonth = -1;
-  const named = new Set<number>();
+  if (!graph.childElementCount) {
+    ['Mon', 'Wed', 'Fri'].forEach((d, i) => put(Object.assign(document.createElement('span'), { className: 'cg-wd', textContent: d }), 1, 3 + i * 2));
+  }
+  const months = () => $$<HTMLElement>('.cg-month', graph);
+  flip(months, () => {
+    months().forEach(el => el.remove());
+    let last = -1;
+    c.weeks.forEach((week, w) => {
+      const first = contribDay(week[0].date), m = first.getMonth();
+      // A month is named over the first week that starts in it, unless it is too near the end to fit its name.
+      if (m !== last && (w > 0 || first.getDate() <= 7) && w < c.weeks.length - 2) put(Object.assign(document.createElement('span'), { className: 'cg-month', textContent: CONTRIB_MONTHS[m] }), w + 2, 1);
+      last = m;
+    });
+  }, el => (months().find(o => o.textContent === el.textContent) === el ? '' : 'again ') + el.textContent); // the last twelve months can start and end in the same one
+  const cells = new Map($$<HTMLElement>('.cg-day', graph).map(el => [el.dataset.at, el]));
+  const redraw = cells.size > 0;
   c.weeks.forEach((week, w) => {
-    const first = contribDay(week[0].date);
-    // A month is named over the first week that starts in it, unless it is too near the end to fit its name.
-    const m = first.getMonth();
-    if (m !== lastMonth && (w > 0 || first.getDate() <= 7) && w < c.weeks.length - 2) put(contribMonth(m, named), w + 2, 1);
-    lastMonth = m;
     for (const d of week) {
-      const day = contribDay(d.date);
-      const cell = document.createElement('i');
-      cell.className = 'cg-day';
+      const day = contribDay(d.date), at = `${w}-${day.getDay()}`;
+      let cell = cells.get(at);
+      cells.delete(at);
+      if (!cell) {
+        cell = document.createElement('i');
+        cell.className = 'cg-day';
+        cell.dataset.at = at;
+        put(cell, w + 2, day.getDay() + 2);
+        if (redraw && !reducedMotion()) cell.animate([{ opacity: 0 }, {}], 300);
+      }
       cell.dataset.l = String(d.level);
       // Only days with something on them get a tip (ui.ts shows it); the graph is one image to screen readers.
       if (d.count) cell.dataset.tooltip = `${d.count} contribution${d.count === 1 ? '' : 's'} on ${day.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}`;
-      put(cell, w + 2, day.getDay() + 2);
+      else delete cell.dataset.tooltip;
     }
   });
+  cells.forEach(el => el.remove()); // days this year doesn't have, at either end
   $('#homeContribOpen').onclick = () => background(api.sys.openExternal(`https://github.com/${encodeURIComponent(c.login)}`));
 }
 // The progress dots sit in the gutter under a step. Once the window is too short for that gutter the step scrolls
@@ -775,75 +758,16 @@ function syncDots(): void {
 }
 const fitDots = new ResizeObserver(syncDots);
 [$('#onboard'), ...$$('.ob-step')].forEach(el => fitDots.observe(el));
-let accounts: Accounts = { accounts: [], active: null };
-const accountKey = (u: User) => `${u.provider}:${u.login ?? ''}`;
-async function refreshAccounts(): Promise<void> {
-  accounts = await api.auth.accounts().catch(() => accounts);
-  void refreshPrs(); // signing in or out, or switching account, changes what the pull request list can show
-}
-async function switchAccount(a: User): Promise<void> {
-  if (accountKey(a) === accounts.active) return;
-  setUser(await api.auth.switchTo(accountKey(a)));
-  await refreshAccounts();
-  toast(`Switched to ${a.name}`);
-}
 async function signOut(): Promise<void> {
-  const next = await api.auth.signOut();
-  setUser(next);
-  await refreshAccounts();
-  toast(next ? `Signed out — now using ${next.name}` : 'Signed out');
-}
-// Forgets a remembered account; forgetting the active one moves to the next.
-async function removeAccount(a: User): Promise<void> {
-  const wasActive = accountKey(a) === accounts.active;
-  const next = await api.auth.remove(accountKey(a));
-  if (wasActive) setUser(next);
-  await refreshAccounts();
-  toast(`Removed ${a.email ?? a.name}`);
+  await api.auth.signOut();
+  setUser(null);
+  toast('Signed out');
 }
 // The hold-to-delete button (same as the branch picker's), used for anything that's hard to undo.
-const holdDelHtml = (label: string, attrs = '', tag: 'button' | 'span' = 'button', icon = 'trash') =>
-  `<${tag} class="br-del" ${tag === 'span' ? 'role="button" tabindex="0" ' : ''}${attrs} title="Hold for 5 seconds to remove" aria-label="Hold for 5 seconds to remove ${escAttr(label)}">${svgIcon(icon, 14)}</${tag}>`;
-function accountItems(): MenuItem[] {
-  const list: MenuItem[] = accounts.accounts.map(a => ({
-    label: a.name, key: a.provider, checked: () => accountKey(a) === accounts.active, run: () => background(switchAccount(a)),
-    remove: () => background(removeAccount(a)),
-  }));
-  return [...list, ...(list.length ? [{ sep: true }] : []), { label: 'Add account', run: addAccount }];
-}
-// Clicking your picture: who you are, your other accounts (in a submenu), Settings and signing out.
-function openAccountMenu(anchor: HTMLElement): void {
-  if (menuWasOpen(anchor)) {
-    closeMenu();
-    return;
-  }
-  closeMenu();
-  anchor.classList.add('open');
-  const r = anchor.getBoundingClientRect();
-  const items: MenuItem[] = user
-    ? [{ header: user }, { label: 'Accounts', sub: accountItems }, { sep: true }, { label: 'Settings', act: 'settings.open', key: 'Ctrl+,' }, { sep: true }, { label: 'Sign Out', run: () => background(signOut()) }]
-    : [{ label: 'Sign in', run: addAccount }, ...(accounts.accounts.length ? [{ label: 'Accounts', sub: accountItems }] : [])];
-  popupMenu(r.right, r.bottom + 6, items, () => anchor.classList.remove('open'), anchor);
-  const m = $('#menuRoot .menu');
-  if (m) {
-    m.classList.add('account-menu');
-    m.style.left = `${Math.max(8, r.right - m.offsetWidth)}px`;
-  }
-}
-for (const id of ['#avatars', '#homeProfile']) {
-  $(id).onclick = e => {
-    const anchor = e.currentTarget as HTMLElement;
-    if (anchor.id === 'homeProfile' && !user) { closeMenu(); addAccount(); return; }
-    if (menuWasOpen(anchor)) {
-      closeMenu();
-      return;
-    }
-    background(refreshAccounts().then(() => openAccountMenu(anchor)));
-  };
-}
-
+const holdDelHtml = (label: string, attrs: string) =>
+  `<button class="br-del" ${attrs} title="Hold for 5 seconds to remove" aria-label="Hold for 5 seconds to remove ${escAttr(label)}">${svgIcon('trash', 14)}</button>`;
 /* ----- Sign in (GitHub device flow / Google loopback, handled in main.js) ----- */
-// The onboarding step and the "Add account" dialog share this panel; signinRoot is the one in use.
+// The onboarding step and the sign-in dialog share this panel; signinRoot is the one in use.
 const SIGNIN_PANEL = `<div class="signin-btns" data-si="choices">
     <button class="btn" data-signin="GitHub"><svg width="18" height="18" viewBox="1.67 1.5 20 20"><use width="24" height="24" href="#i-gh"/></svg>Continue with GitHub</button>
     <button class="btn" data-signin="Google"><img src="../../assets/icons/google.png" width="18" height="18" alt="">Continue with Google</button>
@@ -926,11 +850,12 @@ function leaveAccount(): void {
   goStep(STEP.agent);
 }
 accountNext.onclick = leaveAccount;
-function addAccount(): void {
-  const intro = user
-    ? '<h3>Add an account</h3><p class="sub">Sign in with another GitHub or Google account. Switch between accounts from your picture in the title bar.</p>'
-    : `<h3>Sign in to Breeze</h3><p class="sub">Your browser opens to finish signing in, then you're back here.</p>`;
-  openModal(`${intro}<div class="signin-modal">${SIGNIN_PANEL}</div>`, m => {
+function openSignIn(): void {
+  // Opened while signed in by a pull request that needs GitHub, or an expired sign-in.
+  const sub = user
+    ? `Breeze keeps one account signed in. A different one replaces ${esc(user.name)}.`
+    : "Your browser opens to finish signing in, then you're back here.";
+  openModal(`<h3>Sign in to Breeze</h3><p class="sub">${sub}</p><div class="signin-modal">${SIGNIN_PANEL}</div>`, m => {
     signinRoot = $('.signin-modal', m);
     bindSignin(signinRoot);
   }, () => {
@@ -952,7 +877,6 @@ api.auth.onEvent(ev => {
   } else if (ev.t === 'done' && ev.user) {
     setUser(ev.user);
     signinView(false);
-    background(refreshAccounts());
     // On the account screen the row that replaces the buttons says it; the box to tick is what's next.
     if (signinRoot === onboardSignin) { if (!appState.onboarded && step === STEP.signIn) (termsBox.checked ? accountNext : termsBox).focus(); }
     else { toast(`Signed in as ${ev.user.name}`); closeModal(); }
@@ -962,7 +886,7 @@ api.auth.onEvent(ev => {
 
 // Hover icons (breeze.css, .icon-live): the loop runs while the pointer is on the button; leaving eases the icon back
 // from its current pose, since dropping a CSS animation snaps it home.
-const ICON_HOVER = '#onboard .recent-open, #onboard .btn, #homeProfile';
+const ICON_HOVER = '#onboard .recent-open, #onboard .btn';
 document.addEventListener('pointerover', e => (e.target as Element).closest?.(ICON_HOVER)?.classList.add('icon-live'));
 document.addEventListener('pointerout', e => {
   const b = (e.target as Element).closest?.(ICON_HOVER);

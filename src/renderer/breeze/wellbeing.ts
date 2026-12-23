@@ -1,5 +1,5 @@
 /* ================= Wellbeing: the break timer ================= */
-// Settings → Wellbeing. A countdown sits in the search bar's pill (IDE and board). When it reaches zero the pill opens
+// Settings → General → Breaks. A countdown sits in the search bar's pill (IDE and board). When it reaches zero the pill opens
 // out like the search does, but holds a message and Snooze / Stop, while everything behind it blurs lightly.
 // Snooze asks again in a few minutes. Stop ends this break: on Repeat the next round starts, on One time the timer is off.
 // The end time is saved, so a reload keeps counting (or is already due).
@@ -37,6 +37,8 @@ const wbPills = () => Array.from(document.querySelectorAll<HTMLButtonElement>('.
 // The pill in every search bar: a ring that drains, and the time left.
 function wbPaint(): void {
   const left = wbLeft();
+  const hint = document.querySelector('[data-wb-left]'); // Settings, open on Breaks
+  if (hint) hint.textContent = wbHint();
   const showing = wb.on && !wbOpen;
   for (const p of wbPills()) {
     p.hidden = !showing;
@@ -134,20 +136,15 @@ function wbRing(): void {
   panel.querySelector<HTMLElement>('.btn-primary')?.focus();
 }
 
-// Settings → Wellbeing.
-const wbHint = () => (wb.on ? (wbDue() ? 'Break time now.' : `${wbClock(wbLeft())} left.`) : 'Off.');
-const wbSelect = (id: string, n: number, unit: string, step: number, cur: number, aria: string) =>
-  `<select class="select" id="${id}" aria-label="${aria}">${Array.from({ length: Math.floor(n / step) + 1 }, (_, i) => i * step)
-    .map(v => `<option value="${v}"${v === cur ? ' selected' : ''}>${v} ${unit}</option>`).join('')}</select>`;
+// Settings → General → Breaks.
+const wbHint = () => (wb.on ? (wbDue() ? 'Break time now' : `Next break in ${wbClock(wbLeft())}`) : 'Off');
+const wbNumber = (id: string, v: number, max: number, unit: string, aria: string) =>
+  `<label class="input set-num"><input id="${id}" value="${v}" inputmode="numeric" maxlength="${String(max).length}" aria-label="${aria}" autocomplete="off"><span>${unit}</span></label>`;
 function wellbeingSettingsHtml(): string {
-  return `<h4>Wellbeing</h4>
-    <h5>Break timer</h5>
-    ${settingRow('Break timer', `A countdown in the search bar. When it ends, the bar opens and reminds you to take a break. ${wbHint()}`,
-      `<button class="btn btn-sm" id="sWbToggle">${wb.on ? 'Stop' : 'Start'}</button>`)}
-    ${settingRow('Every', 'Time between breaks.',
-      `<div class="set-code wb-time">${wbSelect('sWbMin', WB_MAX_MIN, 'min', 1, Math.floor(wb.seconds / 60), 'Minutes')}${wbSelect('sWbSec', 59, 'sec', 1, wb.seconds % 60, 'Seconds')}</div>`)}
-    ${settingRow('After a break', 'Repeat: pressing Stop starts the next round. One time: Stop turns the timer off.',
-      segHtml('sWbMode', [['repeat', 'Repeat'], ['once', 'One time']], wb.repeat ? 'repeat' : 'once'))}`;
+  return `${settingRow('Remind me to take a break', `<span data-wb-left>${wbHint()}</span>`, switchHtml('sWbToggle', wb.on, 'Remind me to take a break'))}
+    ${settingsMore('breaks', wb.on, `
+    ${settingRow('Every', `Up to ${WB_MAX_MIN} minutes`, `${wbNumber('sWbMin', Math.floor(wb.seconds / 60), WB_MAX_MIN, 'min', 'Minutes')}${wbNumber('sWbSec', wb.seconds % 60, 59, 'sec', 'Seconds')}`)}
+    ${settingRow('After a break', 'Repeat starts the next round. Once turns the timer off', segHtml('sWbMode', [['repeat', 'Repeat'], ['once', 'Once']], wb.repeat ? 'repeat' : 'once'))}`)}`;
 }
 
 // Each search bar gets its pill, and a break panel that opens under its head.

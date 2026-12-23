@@ -90,6 +90,7 @@ let cmdAsk: CmdAsk | null = null;
 const CMD_FILES_MAX = 8, CMD_CMDS_MAX = 5;
 let cmdOpen = false, cmdSel = 0, cmdRows: CmdRow[] = [];
 let cmdFiles: string[] | null = null;
+let cmdFilesOf: string | undefined; // the project they are of
 let cmdReturnFocus: HTMLElement | null = null;
 let cmdEntries: ReturnType<typeof paletteEntries> = [];
 
@@ -125,13 +126,20 @@ function openCmdCenter(query = '', pick: CmdPick | null = null, ask: CmdAsk | nu
     cmdReturnFocus = active instanceof HTMLElement && active !== document.body ? active : null;
     cmdOpen = true;
     cmdEntries = paletteEntries();
-    cmdFiles = null;
+    if (cmdFilesOf !== rootInfo?.root) cmdFiles = null; // the same project's last list shows until the new one is in
     center.classList.add('open');
     input.tabIndex = 0;
     input.setAttribute('aria-expanded', 'true');
     input.placeholder = rootInfo ? `Search ${rootInfo.name}  ·  type > for commands` : 'Search commands';
     if (rootInfo) {
-      api.fs.listFiles().then(list => { if (cmdOpen) { cmdFiles = list; renderCmd(); } }, () => { cmdFiles = []; if (cmdOpen) renderCmd(); });
+      const of = rootInfo.root;
+      const show = (list: string[]) => {
+        if (!cmdOpen || rootInfo?.root !== of) return;
+        const same = cmdFiles?.length === list.length && list.every((f, i) => f === cmdFiles![i]);
+        cmdFiles = list; cmdFilesOf = of;
+        if (!same) renderCmd();
+      };
+      api.fs.listFiles().then(show, () => show([]));
     }
   }
   if (pick || ask) input.placeholder = (pick ?? ask)!.placeholder;

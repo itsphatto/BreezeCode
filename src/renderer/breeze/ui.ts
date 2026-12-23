@@ -105,13 +105,53 @@ function flip(items: () => HTMLElement[], change: () => void, key: (el: HTMLElem
     if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 420, easing: SPRING });
   }
 }
+// A searched list redrawn as a morph. Call it before the redraw, and what it returns after (with the new box, if that was
+// replaced too): rows that stay slide to their new place, new ones grow in, and the ones that go shrink away in a layer
+// over the list. Each starts from how it looks now, so typing on mid-way never snaps. For wide rows: flip's .6 scale is
+// for small parts, and there what goes is just gone.
+const ROW_GONE: Keyframe = { opacity: 0, scale: '.96', translate: '0 0' };
+function morphRows(box: HTMLElement, key: (el: HTMLElement) => string): (to?: HTMLElement) => void {
+  if (motionReduced()) return () => {};
+  const showing = (list: HTMLElement, view: DOMRect) => ([...list.children] as HTMLElement[]).filter(el => !el.matches('.row-ghosts, .hover-glide, .menu-search'))
+    .map(el => ({ el, r: el.getBoundingClientRect() })).filter(({ r }) => r.height && r.bottom > view.top && r.top < view.bottom);
+  const was = box.getBoundingClientRect();
+  const going = new Map(showing(box, was).map(({ el, r }) => {
+    const { opacity, scale } = getComputedStyle(el);
+    return [key(el), { el, r, w: el.offsetWidth, look: { opacity, scale } }];
+  }));
+  const ghosts = box.querySelector<HTMLElement>(':scope > .row-ghosts') ?? Object.assign(document.createElement('div'), { className: 'row-ghosts', inert: true });
+  return (to = box) => {
+    const top = to.scrollTop; // read before the layer is back in, which would hold a shorter list open
+    for (const { el, r } of showing(to, to.getBoundingClientRect())) {
+      const old = going.get(key(el));
+      going.delete(key(el));
+      if (!old) { el.animate([ROW_GONE, {}], { duration: 360, easing: SPRING }); continue; }
+      const dy = (old.r.top + old.r.bottom - r.top - r.bottom) / 2; // middles, which a row still growing in keeps
+      if (Math.abs(dy) >= 1 || old.look.opacity !== '1') el.animate([{ ...old.look, translate: `0 ${dy}px` }, {}], { duration: 420, easing: SPRING });
+    }
+    if (!going.size && !ghosts.childElementCount) return;
+    Object.assign(ghosts.style, { top: `${top}px`, height: `${Math.max(was.height, to.clientHeight)}px` });
+    to.append(ghosts);
+    const at = ghosts.getBoundingClientRect();
+    for (const { el, r, w, look } of going.values()) {
+      el.classList.remove('stagger-item'); // back in the page, its rise would play again
+      el.removeAttribute('data-mi'); // no longer a row the arrow keys can find
+      Object.assign(el.style, { position: 'absolute', margin: '0', left: `${(r.left + r.right - w) / 2 - at.left}px`, top: `${r.top - at.top}px`, width: `${w}px` });
+      ghosts.append(el);
+      el.animate([{ ...look, translate: '0 0' }, ROW_GONE], { duration: 140, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' })
+        .onfinish = () => { el.remove(); if (!ghosts.childElementCount) ghosts.remove(); };
+    }
+  };
+}
 // Turns a class on or off that brings `part` in or out (.hidden on the part itself, a row's .busy for its dot): coming,
 // it grows in; going, it shrinks away first. Either way the rest of its row slides over (flip). Asked again before it
 // has gone, it stays.
+const goingOut = new WeakMap<HTMLElement, Animation>(); // kept here: getAnimations() lays the page out on every call
 function morphClass(el: HTMLElement, cls: string, on: boolean, part: HTMLElement = el): void {
-  const going = part.getAnimations().find(a => a.id === 'morph-out');
-  if (going) { if (el.classList.contains(cls) === on) going.cancel(); return; }
+  const going = goingOut.get(part);
+  if (going && going.playState !== 'idle') { if (el.classList.contains(cls) === on) going.cancel(); return; }
   if (el.classList.contains(cls) === on) return;
+  if (part.parentElement?.closest('.hidden')) { el.classList.toggle(cls, on); return; } // on a page that is out of sight
   const row = () => [...(part.parentElement?.children ?? [])] as HTMLElement[];
   const toggle = () => flip(row, () => el.classList.toggle(cls, on));
   const was = part.checkVisibility();
@@ -119,7 +159,8 @@ function morphClass(el: HTMLElement, cls: string, on: boolean, part: HTMLElement
   const leaves = was && !part.checkVisibility();
   el.classList.toggle(cls, !on);
   if (!leaves || motionReduced()) { toggle(); return; }
-  const out = part.animate([{}, MORPH_GONE], { id: 'morph-out', duration: 140, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
+  const out = part.animate([{}, MORPH_GONE], { duration: 140, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
+  goingOut.set(part, out);
   out.onfinish = () => { toggle(); out.cancel(); };
 }
 const morphShow = (el: HTMLElement, show: boolean) => morphClass(el, 'hidden', !show);
@@ -204,8 +245,8 @@ function hoverGlide(box: HTMLElement, rows: string, skip = ':disabled'): void {
 }
 function staggerModal(m: HTMLElement): void {
   const settings = m.querySelector('.settings-modal');
-  // Row by row, as a dropdown's rows come in, not the side tab in three blocks.
-  if (settings) { staggerIn(settings.querySelectorAll('.set-profile, .set-search, .set-group > *, .set-sep')); staggerIn(settings.querySelectorAll('.set-pane > *'), 2); return; }
+  // Row by row, as a dropdown's rows come in, not the side list in one block.
+  if (settings) { staggerIn(settings.querySelectorAll('.set-nav > .set-search, .set-item')); staggerIn(settings.querySelectorAll('.set-head > *, .set-pane > *'), 2); return; }
   const kids = [...m.children];
   staggerIn(kids.length === 1 ? kids[0].children : kids);
 }
@@ -240,19 +281,20 @@ function openModal(html: string, bind?: (m: HTMLElement) => void, onClose?: () =
   if (modalGrowOwner) m.classList.add('grow-from');
   staggerModal(m);
 }
+// Shrink onto the button's own box (place, size and rounded ends), not just toward its centre, so it lands there.
+function shrinkOnto(m: HTMLElement, owner: HTMLElement): void {
+  const o = owner.getBoundingClientRect(), p = m.getBoundingClientRect();
+  const sx = o.width / m.offsetWidth, sy = o.height / m.offsetHeight;
+  const r = parseFloat(getComputedStyle(owner).borderTopLeftRadius) || 0;
+  m.style.transformOrigin = '0 0';
+  m.style.setProperty('--back', `translate(${o.left - p.left}px, ${o.top - p.top}px) scale(${sx}, ${sy})`);
+  m.style.setProperty('--back-r', `${r / sx}px / ${r / sy}px`);
+}
 function closeModal(): void {
   const scrim = topScrim();
   if (!scrim) return;
-  // Shrink onto the button's own box (place, size and rounded ends), not just toward its centre, so it lands there.
   const m = scrim.querySelector<HTMLElement>('.modal.grow-from');
-  if (m && modalGrowOwner?.isConnected) {
-    const o = modalGrowOwner.getBoundingClientRect(), p = m.getBoundingClientRect();
-    const sx = o.width / m.offsetWidth, sy = o.height / m.offsetHeight;
-    const r = parseFloat(getComputedStyle(modalGrowOwner).borderTopLeftRadius) || 0;
-    m.style.transformOrigin = '0 0';
-    m.style.setProperty('--back', `translate(${o.left - p.left}px, ${o.top - p.top}px) scale(${sx}, ${sy})`);
-    m.style.setProperty('--back-r', `${r / sx}px / ${r / sy}px`);
-  }
+  if (m && modalGrowOwner?.isConnected) shrinkOnto(m, modalGrowOwner);
   modalGrowOwner = null;
   // Play the closing animation on a detached copy so a new modal can open immediately.
   scrim.classList.add('closing');
@@ -274,23 +316,14 @@ function bindToasts(root: ParentNode = document): void {
 }
 
 /* ================= Custom Tooltip UI ================= */
-// New text in a tip that is already up: the text fades in and the box resizes from its old size to the new one.
-function morphTooltip(el: HTMLElement, text: string): void {
-  const from = el.getBoundingClientRect();
-  el.textContent = text;
-  const to = el.getBoundingClientRect();
-  el.getAnimations().forEach(a => { if (a.id === 'tip') a.cancel(); });
-  const size = el.animate([{ width: `${from.width}px`, height: `${from.height}px` }, { width: `${to.width}px`, height: `${to.height}px` }], { duration: 390, easing: SPRING });
-  size.id = 'tip';
-  const fade = el.animate([{ color: 'transparent', filter: 'blur(2px)' }, { color: '#f5f5f7', filter: 'blur(0)' }], { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' });
-  fade.id = 'tip';
-}
+// It shows, changes and goes at once: no animation, by the user's choice.
 let tooltipEl: HTMLElement | null = null;
 let tooltipTimer: TimeoutId | undefined;
 let cursorX = 0;
 let cursorY = 0;
 let lastTooltipTime = 0;
 const TOOLTIP_DELAY = 800; // ms of hover before a tip shows
+const GRAPH_TOOLTIP_DELAY = 100; // on Home's contribution graph, where the tip is the only way to read a day
 
 function initTooltip(): void {
   tooltipEl = document.createElement('div');
@@ -377,24 +410,23 @@ function initTooltip(): void {
       const val = target.getAttribute('alt') || '';
       if (val.trim()) target.dataset.tooltip = val.trim();
     }
-    const tip = target.dataset.tooltip;
+    const tip = target.classList.contains('no-tip') ? '' : target.dataset.tooltip;
     if (!tip || !tooltipEl) {
       hideTooltip();
       return;
     }
     clearTimeout(tooltipTimer);
     clearTimeout(hideTimer);
-    // Already showing (moving from one tab to the next): the same tip stays up, its text fades over and its box
-    // grows or shrinks to the new text instead of the whole tip fading out and in again.
+    // Already showing (moving from one tab to the next): the same tip stays up with the new text.
     if (tooltipEl.classList.contains('visible')) {
-      if (tooltipEl.textContent !== tip) morphTooltip(tooltipEl, tip);
+      tooltipEl.textContent = tip;
       updateTooltipPos();
       lastTooltipTime = Date.now();
       return;
     }
-    // A tip waits for 0.8s of hover, so passing over controls shows nothing; one that just closed (moving along a
+    // A tip waits for 0.8s of hover (less on the contribution graph), so passing over controls shows nothing; one that just closed (moving along a
     // toolbar) comes back at once.
-    const warmDelay = (Date.now() - lastTooltipTime < 600) ? 0 : TOOLTIP_DELAY;
+    const warmDelay = (Date.now() - lastTooltipTime < 600) ? 0 : target.closest('.contrib-graph') ? GRAPH_TOOLTIP_DELAY : TOOLTIP_DELAY;
     tooltipTimer = setTimeout(() => {
       if (!target.isConnected || !tooltipEl) return;
       tooltipEl.textContent = tip;
@@ -408,7 +440,7 @@ function initTooltip(): void {
     const related = e.relatedTarget as HTMLElement | null;
     const current = (e.target as HTMLElement).closest<HTMLElement>('[data-tooltip]');
     if (current && related && current.contains(related)) return;
-    // A beat of grace, so stepping straight onto the next item morphs the tip instead of hiding it.
+    // A beat of grace, so stepping straight onto the next item keeps the tip up instead of blinking it.
     clearTimeout(hideTimer);
     hideTimer = setTimeout(hideTooltip, 70);
   }, true);

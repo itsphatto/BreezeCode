@@ -73,13 +73,24 @@ test('the "onboarding" code plays the launch before the welcome', () => {
   assert.match(replay, /prepend\(intro\);[\s\S]*wait\(800\);[\s\S]*backToOnboarding\(STEP\.welcome\);[^\n]*\n\s*stopObMotion\(\);[^\n]*\n\s*await liftLaunch\(intro\);/);
 });
 
+test("Home's New file and New folder start in a view of their own, not in the folder that was open", () => {
+  const file = /async function newUntitledFile[\s\S]*?\n\}/.exec(setup)[0];
+  // Cancelling the name, or staying in the folder, leaves everything as it was.
+  assert.match(file, /if \(!name\) return;\s+if \(rootInfo && !\(await closeFolderCmd\(\)\)\) return;\s+enterIde\(\);\s+const b = untitledBuffer\(name\);/);
+  const folder = /async function chooseProject[\s\S]*?\n\}/.exec(setup)[0];
+  assert.match(folder, /if \(create && !rootInfo\) resetWorkspace\(\);[^\n]*\n\s+await loadWorkspace\(r\);/);
+});
+
 test("every part of Home the scripts look up by id is on the page, and none of its actions is lost", () => {
   const ask = read('renderer/breeze/homeask.ts');
-  const ids = new Set([...(steps + setup + ask).matchAll(/['"`(\s,]#(home[A-Z]\w*)/g)].map(m => m[1]));
+  const ids = new Set([...(steps + setup + ask + read('renderer/breeze/home.ts')).matchAll(/['"`(\s,]#(home[A-Z]\w*)/g)].map(m => m[1]));
   assert.ok(ids.size > 15);
   for (const id of ids) assert.ok(page.includes(`id="${id}"`), id);
-  for (const run of ['chooseProject(false)', 'chooseProject(true)', 'chooseFile()', 'newUntitledFile()', 'openCloneBar', 'collabJoin()']) assert.ok(setup.includes(run), run);
-  assert.ok(page.includes('breeze/homeask.js'));
+  for (const run of ['chooseProject(false)', 'chooseProject(true)', 'chooseFile()', 'newUntitledFile()', 'cloneRepo(url)', 'joinTyped(link)']) assert.ok(setup.includes(run), run);
+  for (const id of [...page.matchAll(/popovertarget="(home\w+)"/g)].map(m => m[1])) assert.match(page, new RegExp(`<form class="home-pop" id="${id}" popover`), id);
+  assert.ok(page.includes('breeze/homeask.js') && page.includes('breeze/home.js'));
+  // A button inside the prompt's form would send it unless it says it is a plain button.
+  for (const id of ['pickFolder', 'pickFile', 'createFile', 'createFolder', 'cloneRepo', 'homeJoin', 'homeAskDir']) assert.match(page, new RegExp(`<button[^>]*type="button"[^>]*id="${id}"`), id);
   // A message sent from Home gets a chat of its own before it is put in the panel's box, so a draft there survives.
   assert.ok(ask.indexOf('newAgentTabAction(s);') > 0 && ask.indexOf('newAgentTabAction(s);') < ask.indexOf('s.prompt.value = text;'));
 });

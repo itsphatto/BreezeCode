@@ -9,10 +9,11 @@ const lastIde: boolean = (() => {
 })();
 // A reload of the window (Ctrl+R, a settings change that reloads) still has its project, so it swaps back before
 // start-up and Home never flashes by. A fresh launch waits for the project (the window stays hidden until then).
-const reloadedIde: boolean = (() => {
-  const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-  return nav?.type === 'reload' && lastIde;
-})();
+const reloaded = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
+const reloadedIde: boolean = reloaded && lastIde;
+// The window itself isn't up yet (a later start of the desktop app), so an editor drawn now needn't be hidden in it as
+// well: hidden first and shown after, every element was styled and drawn twice.
+let unseen = false;
 // Opened from Explorer: straight into the editor with the right-clicked file (setup still comes first on a first run).
 function showLaunched(info: LaunchInfo): void {
   if (info.open) openFile(info.open);
@@ -30,16 +31,15 @@ async function boot(): Promise<void> {
   applyLayout();
   showView(layout.view);
   renderTree(); renderTabs(); renderEditor(); renderAgents(); renderPreview(); emptyChat(); renderScm(); renderBranch(); bindToasts(); initTooltip();
+  hoverGlide($('#homeChatRows'), '[data-home-chat]'); // around the list, whose redraws would wipe the highlight
   void holdStartup(refreshGit());
   renderDetection();
-  setVibeArmed(appState.vibeArmed);
   if (appState.discord) { renderDiscord('off', 'Connecting to Discord'); queueDiscord(); }
   if (appState.devMode) background(api.win.devIcon(true));
   applyAgentTray(); // the tray, for agentic tasks' schedules and triggers (it shows only while a task needs it)
   // The main process remembers who signed in; it wins over the renderer's copy.
   const signed = await api.auth.user().catch(() => null);
   if (signed || isDesktop) { user = signed; appState.user = signed; saveApp(); }
-  await refreshAccounts();
   if (!appState.onboarded) goStep(step);
   booted = true;
   updateActIndicator(true);
@@ -47,10 +47,13 @@ async function boot(): Promise<void> {
   restoringWorkspace = false;
   if (info) await loadWorkspace(info);
   else { term.cwd = await api.term.cwd(); renderPs(); }
+  const early = unseen && !!info && ('launched' in info ? appState.onboarded : lastIde); // straight into the editor
+  if (early) document.documentElement.removeAttribute('data-launching');
   if (info && 'launched' in info) showLaunched(info);
   else if (reloadedIde || (lastIde && info)) enterIde(); // a folder from the command line won above
+  if (early) (document.activeElement as HTMLElement | null)?.blur(); // a key pressed as Breeze starts mustn't land in a file
   renderTree(); renderScm();
-  if (step === STEP.home) renderHome();
+  if (step === STEP.home) renderHome(false); // goStep already brought it in
   // Wait for what the startup above set going, then for every picture on screen (logos, avatar) to be decoded.
   // Work started by that work (a git refresh queuing another) is caught by looping until nothing new was added.
   for (let seen = 0; startupWaits && seen < startupWaits.length;) {
@@ -157,7 +160,6 @@ async function replayLaunch(): Promise<void> {
     if (appState.onboarded) detectTools().catch(() => { /* shown in the setup card */ });
     // After an update: "What's new" pops into the title bar, once Home has settled in.
     setTimeout(() => background(offerWhatsNew()), 700);
-    setTimeout(maybeStartTour, 2200); // after the greeting has typed in
   };
   if (window.breeze) {
     // Desktop, first start: the intro plays over the desktop in the splash window (main.ts) while this window loads
@@ -172,7 +174,10 @@ async function replayLaunch(): Promise<void> {
       if (ran === null) {
         // No splash: a later start, or a reload. The window shows as soon as the page is ready; when start-up takes
         // longer than a moment, it shows first in its plain colour, so the click on the icon isn't left unanswered.
-        await Promise.race([Promise.all([started, document.fonts.ready]), wait(1200)]);
+        unseen = !reloaded;
+        const ready = await Promise.race([Promise.all([started, document.fonts.ready]).then(() => true), wait(1200)]);
+        unseen = false;
+        if (!ready) document.documentElement.setAttribute('data-launching', '');
         const opened = await api.win.launchShow().catch(() => false);
         await started;
         reveal();
