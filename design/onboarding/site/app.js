@@ -868,7 +868,7 @@ api.auth.onEvent(ev => {
 });
 
 
-const CLAUDE_ALIAS_LABELS                         = { fable: 'Fable 5.2', opus: 'Opus 5.5', sonnet: 'Sonnet 5.5', haiku: 'Haiku 5.5' };
+const CLAUDE_ALIAS_LABELS                         = { fable: 'Fable 5.2', opus: 'Opus 5.6', sonnet: 'Sonnet 5.5', haiku: 'Haiku 5.5' };
 function versionLabel(v                           )         {
   if (!v) return '';
   if (CLAUDE_ALIAS_LABELS[v.toLowerCase()]) return CLAUDE_ALIAS_LABELS[v.toLowerCase()];

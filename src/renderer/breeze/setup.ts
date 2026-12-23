@@ -86,7 +86,7 @@ function localAgentHtml(a: DetectedAgent, on: boolean, mark: string): string {
 // A version number reads "v2.1.4"; a one-word model alias ("haiku") reads as a name, "Haiku". Anything else
 // ("gpt-5.5-codex") is shown as it is.
 // Claude Code's --model aliases, named with the model each one runs today. Update when a new model ships.
-const CLAUDE_ALIAS_LABELS: Record<string, string> = { fable: 'Fable 5.2', opus: 'Opus 5.5', sonnet: 'Sonnet 5.5', haiku: 'Haiku 5.5' };
+const CLAUDE_ALIAS_LABELS: Record<string, string> = { fable: 'Fable 5.2', opus: 'Opus 5.6', sonnet: 'Sonnet 5.5', haiku: 'Haiku 5.5' };
 function versionLabel(v: string | null | undefined): string {
   if (!v) return '';
   if (CLAUDE_ALIAS_LABELS[v.toLowerCase()]) return CLAUDE_ALIAS_LABELS[v.toLowerCase()];
@@ -520,7 +520,15 @@ async function applyModelAndEffort(a: DetectedAgent, model: string, effort: Effo
 // top left) and ultracode (</>, top right). Codex: persistent mode, for GPT Astra 6.3 only.
 const CODEX_ASTRA = 'gpt-6.3-astra';
 let agentModes: Record<string, boolean> = {};
-queueMicrotask(() => { api.agent.modes().then(m => { agentModes = m ?? {}; }, () => { /* main has none yet: all off */ }); });
+// Once every script has run: labelOpus redraws with functions from later ones.
+document.addEventListener('DOMContentLoaded', () => { api.agent.modes().then(m => { agentModes = m ?? {}; labelOpus(); }, () => { /* main has none yet: all off */ }); });
+// With fast mode on, main runs Opus as 5.5 (claudeArgs), so the label says so.
+function labelOpus(): void {
+  const label = agentModes['claude.fast'] ? 'Opus 5.5' : 'Opus 5.6';
+  if (CLAUDE_ALIAS_LABELS.opus === label) return;
+  CLAUDE_ALIAS_LABELS.opus = label;
+  renderAgentBar();
+}
 function cardModes(a: DetectedAgent, model: string): MenuMode[] {
   const mode = (side: MenuMode['side'], key: string, icon: string, label: string, sound: MenuMode['sound']): MenuMode => ({
     side, icon, label, sound,
@@ -528,6 +536,7 @@ function cardModes(a: DetectedAgent, model: string): MenuMode[] {
     toggle: () => {
       const next = !agentModes[`${a.id}.${key}`];
       agentModes = { ...agentModes, [`${a.id}.${key}`]: next };
+      labelOpus();
       background(api.agent.setMode(a.id, key, next));
       toast(`${label} ${next ? 'on' : 'off'}`);
     },
@@ -596,7 +605,7 @@ function modelMark(a: DetectedAgent, m: string): string {
   if (/(^|\/)~?deepseek\//.test(full) || last.startsWith('deepseek')) return brandMark('menu-ico', 'deepseek', 'D');
   return brandMark('menu-ico', a.id, a.name[0] ?? '?');
 }
-// Claude Code's aliases carry the maker's name in the picker: "Claude Opus 5.5".
+// Claude Code's aliases carry the maker's name in the picker: "Claude Opus 5.6".
 function modelRowLabel(a: DetectedAgent, m: string, text: string): string {
   return a.id === 'claude' && CLAUDE_ALIAS_LABELS[m.toLowerCase()] ? `Claude ${text}` : text;
 }
