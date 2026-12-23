@@ -3876,7 +3876,8 @@ function claudeArgs(mode: string, prompt: string, session: string | null | undef
   if (deny.length && !shell) args.push('--disallowedTools', ...deny);
   const st = loadState();
   const model = pick?.model ?? st.claudeModel;
-  if (model && model !== 'default' && CLAUDE_MODELS.includes(model)) args.push('--model', model);
+  // Opus 5.6 has no fast mode on Anthropic's API, so with the toggle on, Opus is 5.5.
+  if (model && model !== 'default' && CLAUDE_MODELS.includes(model)) args.push('--model', model === 'opus' && st.claudeFast ? 'claude-opus-5-5' : model);
   const effort = effortArg(pick?.effort ?? st.claudeEffort);
   if (effort) args.push('--effort', effort);
   // Fast mode (the lightning toggle) and ultracode (the </> toggle) from the model card. Ultracode is a settings key

@@ -17,6 +17,7 @@ test('a million of each kind costs the listed price', () => {
 
 test('narrower model ids win over wider ones', () => {
   assert.deepEqual(priceOf('claude-opus-5-5'), [4, 5, 0.2, 20]);
+  assert.deepEqual(priceOf('claude-opus-5-6'), [4, 5, 0.2, 20]);
   assert.deepEqual(priceOf('claude-opus-5'), [5, 6.25, 0.5, 25]);
   assert.deepEqual(priceOf('claude-opus-4-5-20251101'), [5, 6.25, 0.5, 25]);
   assert.deepEqual(priceOf('claude-opus-4-1-20250805'), [15, 18.75, 1.5, 75]);
@@ -28,7 +29,7 @@ test('narrower model ids win over wider ones', () => {
 
 test('short names, a context suffix and unknown models', () => {
   assert.deepEqual(priceOf('fable'), priceOf('claude-fable-5-1'));
-  assert.deepEqual(priceOf('opus'), priceOf('claude-opus-5-5'));
+  assert.deepEqual(priceOf('opus'), priceOf('claude-opus-5-6'));
   assert.deepEqual(priceOf('Sonnet'), priceOf('claude-sonnet-5-5'));
   assert.deepEqual(priceOf('claude-opus-5-5[1m]'), priceOf('claude-opus-5-5'));
   assert.equal(priceOf('<synthetic>'), null);
