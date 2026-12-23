@@ -159,7 +159,6 @@ const demoPrFiles: Record<number, GhFile[]> = {
   ],
 };
 
-let demoConnectDone: (() => void) | null = null;
 // Second brain in the browser preview: a made-up folder memory with a few file hubs, so the graph can be tried.
 function demoBrain(): BreezeApi['brain'] {
   const files = ['src/main/main.ts', 'src/renderer/breeze/board.ts', 'src/main/agentbrain.ts', 'package.json', 'src/renderer/breeze/settings.ts', 'test/board.test.js'];
@@ -303,14 +302,11 @@ function demoApi(): BreezeApi {
   const binary = new Set(['assets/beans.jpg']);
   const dirs = new Set(['assets']);
   let info: RootInfo = { root: 'demo:/coffee-shop-landing', name: 'coffee-shop-landing' };
-  let accounts: User[] = [];
   let current: User | null = null;
-  const accountKey = (u: User) => u.provider + ':' + (u.login ?? '');
   const under = (p: string, rel: string) => (rel ? p.startsWith(rel + '/') : true);
   const exists = (p: string) => files.has(p) || dirs.has(p);
   const inside = (k: string, rel: string) => k === rel || k.startsWith(rel + '/');
   const needOpen = () => { if (!store.get('breeze.demoOpen', false)) throw new Error('No folder is open'); };
-  const feeds = () => store.get<Record<string, boolean>>('breeze.demoVibe', {});
   const markOpened = () => store.set('breeze.demoOpenedAt', Date.now());
   return {
     fs: {
@@ -341,6 +337,7 @@ function demoApi(): BreezeApi {
         markOpened();
         return info;
       },
+      async cloneInto() { return { path: 'demo:/Documents', name: 'Documents' }; },
       // Browser preview: no git, so a "clone" is an in-memory project named after the repository, after a short wait.
       async clone(url) {
         if (!/^(https?:\/\/|ssh:\/\/|[\w.-]+@[\w.-]+:)\S+$/i.test(url.trim())) throw new Error('That doesn\'t look like a repository address. Try https://github.com/owner/repo');
@@ -452,6 +449,7 @@ function demoApi(): BreezeApi {
       async run() { return { error: 'The terminal runs commands only in the Breeze desktop app (npm start).' }; },
       async kill() { /* nothing runs in the browser */ },
       async write() { /* nothing runs in the browser */ },
+      async warm() { /* nothing runs in the browser */ },
       async complete(word) {
         const names = [...new Set([...files.keys(), ...dirs].map(p => p.split('/')[0]))];
         return names.filter(n => n.toLowerCase().startsWith(word.toLowerCase())).sort((a, b) => a.localeCompare(b)).map(n => ({ text: dirs.has(n) ? n + '/' : n, dir: dirs.has(n) }));
@@ -460,7 +458,7 @@ function demoApi(): BreezeApi {
       onExit() { return () => { }; },
     },
     run: { file() { return Promise.resolve({ error: 'Programs run only in the Breeze desktop app (npm start).' }); } },
-    // Hosts are kept for the page's life so Settings → SSH can be tried; nothing connects in the browser.
+    // Hosts are kept for the page's life so Settings → Connections → SSH can be tried; nothing connects in the browser.
     ssh: {
       async hosts() { return demoSshHosts.map(h => ({ ...h })); },
       async saveHost(h) {
@@ -478,7 +476,7 @@ function demoApi(): BreezeApi {
       async stopTunnel() { return []; },
       onAsk() { return () => { }; },
       onTunnels() { return () => { }; },
-      // Set-up in the browser: a pretend key and a pretend Windows PC, so every state of Settings → SSH can be seen.
+      // Set-up in the browser: a pretend key and a pretend Windows PC, so every state of that page can be seen.
       async keyInfo(create) { return create || demoSsh.key ? (demoSsh.key = true, { publicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGJyZWV6ZS1kZW1vLWtleS1vbmx5LW5vdC1yZWFsLWF0LWFsbA breeze-code', keyPath: '~/.ssh/breeze_ed25519' }) : {}; },
       async useKey(id) {
         demoSsh.key = true;
@@ -671,8 +669,9 @@ function demoApi(): BreezeApi {
       },
       onEvent(cb) { agentListeners.push(cb); return () => { }; },
       async live() { return []; },
+      async ready() { },
       async remoteControl() { return true; },
-      async fullAccess(on?: boolean) { if (typeof on === 'boolean') store.set('breeze.demoFullAccess', on); return store.get<boolean>('breeze.demoFullAccess', false) === true; },
+      async fullAccess(on?: boolean) { if (typeof on === 'boolean') store.set('breeze.demoFullAccess', on); return store.get<boolean>('breeze.demoFullAccess', true); },
       async deviceControl(on?: boolean) { if (typeof on === 'boolean') store.set('breeze.demoDevice', on); return store.get<boolean>('breeze.demoDevice', false) === true; },
       onRemote() { return () => { }; },
     },
@@ -765,6 +764,7 @@ A skill from the browser preview. In the app this shows the skill's SKILL.md.`; 
       async share() { return { error: 'Collaborative sessions need the desktop app', code: 'not-configured' }; },
       async approve() {}, async setRole() {}, async kick() {}, async end() {},
       async join() { return { error: 'Collaborative sessions need the desktop app', code: 'not-configured' }; },
+      async copied() { return null; },
       async leave() {},
       async open() { return { error: 'Collaborative sessions need the desktop app', code: 'not-configured' }; },
       async close() {}, async save() {}, async create() {}, async move() {}, async edit() {}, async cursor() {},
@@ -929,53 +929,17 @@ A skill from the browser preview. In the app this shows the skill's SKILL.md.`; 
     },
     auth: {
       async user() { return current; },
-      async accounts() { return { accounts, active: current ? accountKey(current) : null }; },
-      async switchTo(id) {
-        const u = accounts.find(a => accountKey(a) === id);
-        if (!u) throw new Error('That account is no longer signed in');
-        current = u;
-        return u;
-      },
       async start(provider) {
-        const n = accounts.filter(a => a.provider === provider).length + 1;
-        const user: User = { provider, name: `Demo ${provider} ${n}`, login: 'demo' + n };
+        const user: User = { provider, name: `Demo ${provider}`, login: 'demo' };
         setTimeout(() => {
-          accounts = [...accounts, user];
           current = user;
           authListeners.forEach(cb => cb({ t: 'done', user }));
         }, 1400);
         return { started: true };
       },
       async cancel() { /* the demo sign-in finishes by itself */ },
-      async signOut() {
-        accounts = accounts.filter(a => a !== current);
-        current = accounts[0] ?? null;
-        return current;
-      },
-      async remove(id) {
-        accounts = accounts.filter(a => accountKey(a) !== id);
-        if (current && accountKey(current) === id) current = accounts[0] ?? null;
-        return current;
-      },
+      async signOut() { current = null; },
       onEvent(cb) { authListeners.push(cb); return () => { }; },
-    },
-    // Browser preview: "connecting" opens the site in a new tab; the feed itself only plays in the desktop app.
-    vibe: {
-      async status() { return feeds(); },
-      async connect(id) {
-        const site = SOCIAL_SITES.find(s => s.id === id);
-        if (site) window.open(site.url, '_blank', 'noopener');
-        store.set('breeze.demoVibe', { ...feeds(), [id]: true });
-        // The desktop app resolves when the sign-in view is closed; the preview waits for the close button too.
-        return new Promise<boolean>(resolve => { demoConnectDone = () => resolve(true); });
-      },
-      async connectBounds() { /* no view in the browser */ },
-      async connectClose() { demoConnectDone?.(); demoConnectDone = null; },
-      async disconnect(id) { store.set('breeze.demoVibe', { ...feeds(), [id]: false }); },
-      async show() { /* placeholder only */ },
-      async bounds() { /* placeholder only */ },
-      async mute() { /* placeholder only */ },
-      async hide() { /* placeholder only */ },
     },
     // Emmet runs in the desktop app's main process; the browser preview has no engine for it.
     emmet: {
@@ -984,7 +948,8 @@ A skill from the browser preview. In the app this shows the skill's SKILL.md.`; 
     dictate: {
       async status() { return { supported: false, ready: false }; },
       async install() { throw new Error('Voice typing is available in the desktop app'); },
-      async transcribe() { return ''; },
+      async warm() { /* no model here */ },
+      async transcribe() { return { text: '', ms: 0 }; },
       onProgress() { return () => { /* nothing to stop */ }; },
     },
     discord: {
@@ -1025,21 +990,13 @@ A skill from the browser preview. In the app this shows the skill's SKILL.md.`; 
   };
 }
 
-// The feeds Vibe Mode can play. Sign-in and the feed itself are handled by main.js in the desktop app.
-interface SocialSite { id: string; name: string; mark: string; url: string; }
-const SOCIAL_SITES: SocialSite[] = [
-  { id: 'instagram', name: 'Instagram Reels', mark: '◎', url: 'https://www.instagram.com/reels/' },
-  { id: 'facebook', name: 'Facebook Reels', mark: 'f', url: 'https://www.facebook.com/reel/' },
-];
-
-// Brand artwork for agents and feeds, keyed by the same id as the tint class. Anything without a file falls back to its letter or symbol.
+// Brand artwork for agents, keyed by the same id as the tint class. Anything without a file falls back to its letter or symbol.
 const BRAND_ICONS: Record<string, string> = {
   codex: 'codex.svg',
   claude: 'claude-mark.svg', // the orange mark alone, no tile behind it
   antigravity: 'antigravity.png',
   opencode: 'opencode.svg',
   copilot: 'githubcopilot_white.png', // light theme swaps in githubcopilot.png (breeze.css)
-  instagram: 'instagram.png', facebook: 'facebook.png',
   local: 'ollama.svg',
   ollama: 'ollama.svg',
   gemini: 'gemini.svg',
@@ -1055,15 +1012,13 @@ const DEMO_LLMS: Record<string, { url: string; models: string[] }> = {
   deepseek: { url: 'https://api.deepseek.com', models: ['deepseek-flash', 'deepseek-v4-pro'] },
 };
 const demoLlmKey = (provider: string) => (provider === 'local' ? 'breeze.demoLlm' : `breeze.demoLlm.${provider}`);
-// Logos that are a shape rather than a square tile; they show whole instead of clipped to the tile's corners.
-const BARE_ICONS = new Set(['facebook']);
 // An agent's logo in one colour (.board-mark in breeze.css), or '' for an agent without one.
 const MONO_MARKS = new Set(['claude', 'codex', 'antigravity', 'opencode', 'copilot', 'local', 'gemini', 'openrouter', 'deepseek', 'dsh']);
 const monoMark = (id: string | null | undefined, cls = ''): string => id && MONO_MARKS.has(id) ? `<span class="board-mark board-mark-${id}${cls}" aria-hidden="true"></span>` : '';
 function brandMark(cls: string, id: string, fallback: string): string {
   const file = BRAND_ICONS[id];
   const inner = file ? `<img class="brand-img" src="../../assets/icons/${file}" alt="" draggable="false">` : esc(fallback);
-  return `<span class="${cls} tint-${id}${file ? ' has-img' : ''}${file && BARE_ICONS.has(id) ? ' bare' : ''}">${inner}</span>`;
+  return `<span class="${cls} tint-${id}${file ? ' has-img' : ''}">${inner}</span>`;
 }
 
 /* ----- Line icons: Hugeicons stroke-rounded (@hugeicons/core-free-icons, name in each comment), 24×24 IconNode format so morphicons can morph one into another ----- */
@@ -1123,7 +1078,6 @@ const LINE_ICONS: Record<string, IconNode> = {
   volumeOff: [['path', { d: SPEAKER }], ['path', { d: 'm22 9-6 6' }], ['path', { d: 'm16 9 6 6' }]],
   volumeMin: [['path', { d: SPEAKER }]],
   volumeLow: [['path', { d: SPEAKER }], ['path', { d: 'M16 9a5 5 0 0 1 0 6' }]],
-  eye: [['path', { d: 'M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0' }], ['circle', { cx: 12, cy: 12, r: 3 }]],
   gear: [['path', { d: 'M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z' }], ['circle', { cx: 12, cy: 12, r: 3 }]],
   user: [['path', { d: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2' }], ['circle', { cx: 12, cy: 7, r: 4 }]],
   users: [['path', { d: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2' }], ['circle', { cx: 9, cy: 7, r: 4 }], ['path', { d: 'M22 21v-2a4 4 0 0 0-3-3.87' }], ['path', { d: 'M16 3.13a4 4 0 0 1 0 7.75' }]],

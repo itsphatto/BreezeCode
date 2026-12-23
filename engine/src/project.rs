@@ -2,11 +2,12 @@
 //! Both mirror what main.ts did in JS (listFiles, readSearchable, searchText), result for result:
 //! the same files in the same order, the same skipped files, the same hit fields.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 
 use memchr::memmem;
 use serde::Serialize;
@@ -102,6 +103,54 @@ pub fn read_searchable(abs: &Path) -> Option<String> {
     })
 }
 
+/// The texts of files searched lately. Find in Files runs again on each pause in typing, and opening every file of the
+/// project again was most of each run. A kept text stands while its file has the same size and time of change.
+#[derive(Default)]
+struct Kept { files: HashMap<PathBuf, KeptFile>, bytes: usize, used: Option<Instant> }
+struct KeptFile { len: u64, modified: SystemTime, text: Option<Arc<str>> }
+static KEPT: Mutex<Option<Kept>> = Mutex::new(None);
+/// No more text than this is kept; files past it are read each time.
+const KEPT_MAX_BYTES: usize = 128 * 1024 * 1024;
+/// The texts are let go this long after the last search.
+const KEPT_FOR: Duration = Duration::from_secs(120);
+/// A file changed this recently is read again next time: some disks date changes to 2 s, so another could look the same.
+const SETTLED: Duration = Duration::from_secs(3);
+
+/// `read_searchable`, from the kept texts when the file hasn't changed.
+fn searchable(abs: &Path) -> Option<Arc<str>> {
+    let meta = std::fs::metadata(abs).ok()?;
+    let (len, Ok(modified)) = (meta.len(), meta.modified()) else { return read_searchable(abs).map(Arc::from) };
+    if let Some(k) = KEPT.lock().ok()?.as_ref().and_then(|k| k.files.get(abs)) {
+        if k.len == len && k.modified == modified { return k.text.clone(); }
+    }
+    let text: Option<Arc<str>> = read_searchable(abs).map(Arc::from);
+    if modified.elapsed().is_ok_and(|age| age > SETTLED) {
+        if let Some(kept) = KEPT.lock().ok()?.as_mut() {
+            let size = |f: &KeptFile| f.text.as_ref().map_or(0, |t| t.len());
+            let now = KeptFile { len, modified, text: text.clone() };
+            if kept.bytes + size(&now) <= KEPT_MAX_BYTES {
+                kept.bytes += size(&now);
+                if let Some(old) = kept.files.insert(abs.to_path_buf(), now) { kept.bytes -= size(&old); }
+            }
+        }
+    }
+    text
+}
+
+/// Called as a search starts: keeps texts from here on, and lets them go once KEPT_FOR passes without another search.
+fn keep_texts() {
+    let Ok(mut kept) = KEPT.lock() else { return };
+    let first = kept.is_none();
+    kept.get_or_insert_with(Kept::default).used = Some(Instant::now());
+    if first {
+        std::thread::spawn(|| loop {
+            std::thread::sleep(KEPT_FOR / 4);
+            let Ok(mut kept) = KEPT.lock() else { return };
+            if kept.as_ref().and_then(|k| k.used).is_none_or(|u| u.elapsed() > KEPT_FOR) { *kept = None; return; }
+        });
+    }
+}
+
 /// The start of `line`, cut to HIT_TEXT_UNITS UTF-16 units. A character that would straddle the cut is left out.
 fn hit_text(line: &str) -> String {
     let mut units = 0;
@@ -183,7 +232,7 @@ fn grep_text(text: &str, rel: &str, f: &Matcher, limit: usize) -> Vec<GrepHit> {
 
 /// Searches `files` in order for `query`, case-folded unless `match_case`, and returns the first
 /// `limit` hits in file order, then line order. An empty query finds nothing. Files are read on
-/// several threads a batch at a time, and no batch starts once there are enough hits.
+/// several threads, and no more are read once there are enough hits.
 pub fn grep(files: &[Found], query: &str, match_case: bool, limit: usize) -> Vec<GrepHit> {
     if query.is_empty() { return Vec::new(); }
     grep_with(files, &Matcher::text(query, match_case), limit)
@@ -191,36 +240,30 @@ pub fn grep(files: &[Found], query: &str, match_case: bool, limit: usize) -> Vec
 
 /// Searches `files` in order with `f`, as `grep` does.
 pub fn grep_with(files: &[Found], f: &Matcher, limit: usize) -> Vec<GrepHit> {
-    let mut results = Vec::new();
-    if limit == 0 { return results; }
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 16);
-    let batch = threads * 32;
-    for chunk in files.chunks(batch) {
-        let slots: Vec<Mutex<Vec<GrepHit>>> = chunk.iter().map(|_| Mutex::new(Vec::new())).collect();
-        let next = AtomicUsize::new(0);
-        let left = limit - results.len();
-        std::thread::scope(|s| {
-            for _ in 0..threads.min(chunk.len()) {
-                s.spawn(|| loop {
-                    let k = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(file) = chunk.get(k) else { break };
-                    if let Some(text) = read_searchable(&file.abs) {
-                        let hits = grep_text(&text, &file.rel, f, left);
-                        if let Ok(mut slot) = slots[k].lock() { *slot = hits; }
-                    }
-                });
+    if limit == 0 { return Vec::new(); }
+    keep_texts();
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 16).min(files.len());
+    let (next, found) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let mut by_file: Vec<(usize, Vec<GrepHit>)> = std::thread::scope(|s| {
+        let workers: Vec<_> = (0..threads).map(|_| s.spawn(|| {
+            let mut mine = Vec::new();
+            // Files are taken in order, so once the ones taken hold `limit` hits no later file can be among the first.
+            while found.load(Ordering::Relaxed) < limit {
+                let k = next.fetch_add(1, Ordering::Relaxed);
+                let Some(file) = files.get(k) else { break };
+                let Some(text) = searchable(&file.abs) else { continue };
+                let hits = grep_text(&text, &file.rel, f, limit);
+                if !hits.is_empty() {
+                    found.fetch_add(hits.len(), Ordering::Relaxed);
+                    mine.push((k, hits));
+                }
             }
-        });
-        for slot in slots {
-            let hits = slot.into_inner().unwrap_or_default();
-            for h in hits {
-                if results.len() >= limit { return results; }
-                results.push(h);
-            }
-        }
-        if results.len() >= limit { break; }
-    }
-    results
+            mine
+        })).collect();
+        workers.into_iter().flat_map(|w| w.join().unwrap_or_default()).collect()
+    });
+    by_file.sort_unstable_by_key(|(k, _)| *k);
+    by_file.into_iter().flat_map(|(_, hits)| hits).take(limit).collect()
 }
 
 #[cfg(test)]
@@ -300,6 +343,34 @@ mod tests {
         assert_eq!(grep_with(&files, &Matcher::text("CONST fn", false), 500).iter().map(|h| (h.line, h.col)).collect::<Vec<_>>(), [(2, 0)]);
         assert!(Matcher::regex(r"(?=x)", false).is_none());
         assert!(grep_with(&listed(t.path(), vec!["missing.ts".into()]), &re, 500).is_empty());
+    }
+    #[test] fn a_kept_text_is_read_again_once_its_file_changes() {
+        let t = TempDir::new();
+        let f = t.path().join("a.txt");
+        let write = |text: &str, age: u64| {
+            std::fs::write(&f, text).unwrap();
+            std::fs::File::options().write(true).open(&f).unwrap().set_modified(SystemTime::now() - Duration::from_secs(age)).unwrap();
+        };
+        write("needle one", 100);
+        let files = walk(t.path(), &ignore(), 100);
+        let hits = |q: &str| grep(&files, q, true, 500).len();
+        assert_eq!((hits("needle"), hits("needle")), (1, 1));
+        assert!(KEPT.lock().unwrap().as_ref().unwrap().files.contains_key(&files[0].abs));
+        write("noodle one", 50);   // the same length, another time
+        assert_eq!((hits("needle"), hits("noodle")), (0, 1));
+        write("noodle one two", 50);   // the same time, another length
+        assert_eq!(hits("two"), 1);
+        write("just now..", 0);
+        assert_eq!(hits("just"), 1);
+        std::fs::remove_file(&f).unwrap();
+        assert_eq!(hits("noodle"), 0);
+    }
+    #[test] fn the_first_hits_in_file_order_whatever_the_threads_do() {
+        let t = TempDir::new();
+        for i in 0..200 { t.file(&format!("f{i:03}.txt"), "x hit\nhit\n".repeat(1 + i % 3).as_bytes()); }
+        let files = walk(t.path(), &ignore(), 1000);
+        let all = grep(&files, "hit", true, 100_000);
+        for limit in [1, 2, 7, 50, 399] { assert_eq!(grep(&files, "hit", true, limit), all[..limit]); }
     }
     #[test] fn grep_cuts_long_lines_to_300_units() {
         let t = TempDir::new();

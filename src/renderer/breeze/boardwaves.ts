@@ -1,5 +1,5 @@
-/* ================= ASCII waves: Home, and the board's new chats ================= */
-// Clear water lies behind Home and behind each new chat on the board (nothing sent in it yet): a click sends a ring of
+/* ================= ASCII waves: the board's new chats ================= */
+// Clear water lies behind each new chat on the board (nothing sent in it yet): a click sends a ring of
 // ASCII characters (. : - = + * # % @) out from that spot. It is water, not a drawing: the ring bounces off the text
 // and the prompt box and runs around them, and the page's edges soak it up. Nothing runs between clicks; under reduced
 // motion or the power saver clicks make no waves.
@@ -241,9 +241,3 @@ function createAsciiWaves(host: HTMLElement, opts: WavesOptions): WavesHandle | 
   rewatch();
   sync();
 })();
-
-// Home: the same water behind the start page, bouncing off its headings, links, recent folders, the graph and the
-// prompt box.
-createAsciiWaves($('#homeLayout'), {
-  walls: '.home-head h2, .home-head p, .home-ask .composer-box, .home-ask .cmp-meta, .home-cols h3, .home-row, .contrib-open, .contrib-box, .contrib-years > *, .home-clone:not(.hidden)',
-});

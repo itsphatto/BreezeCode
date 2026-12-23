@@ -1,0 +1,4 @@
+// v0 = before, n1 = first tighter wording, n2 = the shipped one. A swap that no longer finds its line stops the run.
+module.exports = core => { const swap = (from, to) => (task, memory, feedback) => { const s = core.planPrompt(task, memory, feedback); if (s.split(from).length !== 2) throw new Error('the plan prompt changed'); return s.replace(from, () => to); };
+  const NEW = 'Use as few steps as the goal needs: a small change is one step. Each step is a piece of the goal that ends finished and checked, so reading files, running tests and reviewing are part of a step, never steps of their own. Plan nothing the goal does not ask for. Order them so each builds on the last.';
+  return { v0: swap(NEW, 'Each step must be one\n\nthing an agent can finish and check on its own. Order them so each builds on the last.'), n2: core.planPrompt }; };

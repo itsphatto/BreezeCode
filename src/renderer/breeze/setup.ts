@@ -1,99 +1,3 @@
-/* ----- Vibe Mode feeds (the feed picker) ----- */
-// Sites the user connected live in appState.vibeSites; signedIn says which of them have a session cookie.
-let signedIn: Record<string, boolean> = {};
-const siteById = (id: string | null) => SOCIAL_SITES.find(s => s.id === id);
-const connectedSites = () => SOCIAL_SITES.filter(s => appState.vibeSites.includes(s.id));
-function feedCardHtml(s: SocialSite): string {
-  const connected = appState.vibeSites.includes(s.id);
-  const cls = ['social-card', connected ? 'connected' : '', s.id === appState.vibeSite ? 'on' : ''].filter(Boolean).join(' ');
-  let sub = 'Not connected';
-  if (connected) sub = 'Signed in';
-  const connectLabel = connected ? 'Disconnect' : 'Connect';
-  return `<div class="${cls}" data-site="${s.id}" role="button" tabindex="0">
-    ${brandMark('mark', s.id, s.mark)}<span class="sc-text"><span class="nm">${esc(s.name)}</span><span class="sub">${sub}</span></span>
-    <button class="btn btn-sm" data-connect="${s.id}">${connectLabel}</button></div>`;
-}
-async function renderFeedChoices(root: HTMLElement): Promise<void> {
-  signedIn = await api.vibe.status().catch(() => ({}));
-  // A feed whose sign-in has expired or been cleared is no longer connected.
-  const stale = appState.vibeSites.filter(id => id in signedIn && !signedIn[id]);
-  if (stale.length) {
-    appState.vibeSites = appState.vibeSites.filter(id => !stale.includes(id));
-    if (appState.vibeSite && stale.includes(appState.vibeSite)) appState.vibeSite = appState.vibeSites[0] ?? null;
-    saveApp();
-  }
-  let first = true;
-  const draw = () => {
-    root.innerHTML = SOCIAL_SITES.map(feedCardHtml).join('');
-    if (first) { first = false; staggerIn(root.children, 3); }
-    $$('[data-site]', root).forEach(card => {
-      const id = card.dataset.site ?? '';
-      const pick = (onButton: boolean) => {
-        // A connected card's body makes it the feed Vibe Mode plays; the button connects or disconnects.
-        if (!onButton && appState.vibeSites.includes(id)) {
-          const from = root.querySelector('.social-card.on')?.getBoundingClientRect();
-          appState.vibeSite = id; saveApp(); draw();
-          slideSelected(root.querySelector<HTMLElement>(`[data-site="${CSS.escape(id)}"]`), from);
-          return;
-        }
-        background(toggleFeed(id).then(draw));
-      };
-      card.onclick = e => pick(!!(e.target as HTMLElement).closest('[data-connect]'));
-      card.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === card) { e.preventDefault(); pick(false); } };
-    });
-  };
-  draw();
-}
-// Signing in to a feed: the app blurs behind a rounded frame and the site loads into it (a view laid over the
-// frame's body by the desktop app). Close, Esc or a click on the backdrop ends it.
-function connectFeed(site: SocialSite): Promise<boolean> {
-  const scrim = document.createElement('div');
-  scrim.className = 'feed-connect';
-  scrim.innerHTML = `<div class="feed-connect-frame" role="dialog" aria-label="Sign in to ${escAttr(site.name)}">
-      <div class="feed-connect-head">${brandMark('mark', site.id, site.mark)}<span>Sign in to ${esc(site.name)}</span>
-        <button class="btn btn-sm btn-primary" data-fc-done>Done</button></div>
-      <div class="feed-connect-body"><div class="spinner"></div></div></div>`;
-  document.body.append(scrim);
-  const body = $('.feed-connect-body', scrim);
-  const rect = (): Rect => { const r = body.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; };
-  const place = () => background(api.vibe.connectBounds(rect()));
-  addEventListener('resize', place);
-  const close = () => background(api.vibe.connectClose());
-  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-  document.addEventListener('keydown', onKey, true);
-  $('[data-fc-done]', scrim).onclick = close;
-  scrim.onmousedown = e => { if (e.target === scrim) close(); };
-  // The view is placed once the frame has finished growing in, so it lands on the frame's final box.
-  const opened = new Promise<void>(r => setTimeout(r, 520));
-  return opened.then(() => api.vibe.connect(site.id, rect())).catch(() => false).finally(() => {
-    removeEventListener('resize', place);
-    document.removeEventListener('keydown', onKey, true);
-    scrim.classList.add('closing');
-    setTimeout(() => scrim.remove(), 260);
-  });
-}
-async function toggleFeed(id: string): Promise<void> {
-  const site = siteById(id);
-  if (!site) return;
-  if (appState.vibeSites.includes(id)) {
-    await api.vibe.disconnect(id);
-    appState.vibeSites = appState.vibeSites.filter(x => x !== id);
-    signedIn[id] = false;
-    if (appState.vibeSite === id) appState.vibeSite = appState.vibeSites[0] ?? null;
-    saveApp();
-    toast(`${site.name} disconnected`);
-    return;
-  }
-  // A feed only counts as connected once the site really has a sign-in; closing the window unsigned adds nothing.
-  signedIn[id] = await connectFeed(site);
-  if (!signedIn[id]) { toastError(`Couldn't confirm a ${site.name} sign-in, so it isn't connected. Try Connect again and sign in first.`); return; }
-  appState.vibeSites = [...appState.vibeSites, id];
-  appState.vibeSite = id;
-  saveApp();
-  setVibeArmed(true);
-  toast(`${site.name} connected`);
-}
-
 /* ----- AI agent detection ----- */
 const AGENT_STYLE: Record<string, { letter: string; tint: string }> = {
   codex: { letter: 'Cx', tint: 'codex' },
@@ -125,7 +29,7 @@ function detectTools(force = false): Promise<Detection> {
     fixSelectedAgent(); // no agent step any more: the first agent found is the one Breeze starts with (Settings → Agents changes it)
     renderDetection();
     // Settings opened before this scan finished shows the list saved from last time: redraw it with this one.
-    if (JSON.stringify(prev) !== JSON.stringify(d) && (settingsTab === 'agents' || settingsTab === 'help') && settingsRoot()) refreshSettings();
+    if (JSON.stringify(prev) !== JSON.stringify(d) && settingsShows('agents', 'suggestions', 'tools', 'languages')) refreshSettings();
     return d;
   }).catch((e: unknown) => {
     obLooking = false;
@@ -136,7 +40,7 @@ function detectTools(force = false): Promise<Detection> {
   return detecting;
 }
 // No Scan button: Breeze looks again on its own when it comes back into focus (an agent may have been installed or
-// signed in meanwhile) and when Home, Settings → Agents or Help & About opens, at most every 30 seconds. Settings redraws if
+// signed in meanwhile) and when Home, or Settings on its agents, build tools or languages, opens, at most every 30 seconds. Settings redraws if
 // anything changed. For ten minutes after an install starts (even during setup), every return to the window looks again.
 let lastAutoScan = 0;
 function autoRescan(): void {
@@ -346,7 +250,7 @@ function toolInstall(t: DetectedTool): { attrs: string; does: string } {
   if (t.url) return { attrs: `data-get="${escAttr(t.url)}"`, does: `Opens the ${t.name} download page: ${t.url}` };
   return { attrs: '', does: t.hint ?? '' };
 }
-// The install buttons in Settings → Help & About. An install finishes in its own terminal, so for a while
+// The install buttons in Settings → About. An install finishes in its own terminal, so for a while
 // after one starts Breeze looks again every time it comes back into focus (see autoRescan).
 let installStarted = 0;
 function bindToolButtons(root: HTMLElement): void {
@@ -632,7 +536,7 @@ function cardModes(a: DetectedAgent, model: string): MenuMode[] {
   if (a.id === 'codex' && model === CODEX_ASTRA) return [mode('right', 'persistent', 'infinity', 'Persistent mode', 'persist')];
   return [];
 }
-// "Switch Model": the agent's models in a flat list, then a slider for its effort (a local server has none).
+// The model menu: the agent's models in a flat list, then a slider for its effort (a local server has none).
 // Every surface that picks a model uses this, so they all behave the same.
 // makeDefault (an agent's own chip): setting its model or effort also makes it the default agent.
 // `target`: where the pick goes instead of the agent's own settings (an Agent board box keeps its own model and effort).
@@ -751,7 +655,7 @@ function modelPickerItems(a: DetectedAgent, makeDefault = false, target?: ModelT
     hint: i => EFFORT_HINTS[EFFORTS[i]],
     modes: cardModes(a, current()),
   } }];
-  const list: MenuItem[] = [{ label: 'Switch Model', enabled: () => false }, ...models, ...effort];
+  const list: MenuItem[] = [...models, ...effort];
   // The search field on top finds a model by name across this agent and, with `others`, every other one found.
   const pool = [a, ...(others ? (appState.detect?.agents ?? []).filter(b => b.id !== a.id && b.found) : [])];
   const hits = (q: string): MenuItem[] => {
@@ -868,14 +772,13 @@ function openAgentPicker(toKey = false): void {
     detectTools(!first).then(() => { if (first) { render(); if (toKey) focusKey(); } }, () => { /* shown in the agent card */ });
   }, () => {
     pickerRefresh = null;
-    if (settingsTab === 'agents') refreshSettings(); // Settings, still open underneath, shows the agent and model picked here
+    if (settingsShows('agents', 'suggestions')) refreshSettings(); // Settings, still open underneath, shows the agent and model picked here
   });
 }
 
 /* ----- Home: jump back into a recent project, or start one ----- */
 // null until the first list arrives, so Home shows placeholder rows instead of flashing its empty layout.
 let homeRecent: RecentFolder[] | null = null;
-let recentListHtml = '';
 let homeSeq = 0;
 // Long paths keep their end, the part that tells two projects apart.
 const shortPath = (p: string, max = 52) => p.length > max ? `…${p.slice(-(max - 1))}` : p;
@@ -884,19 +787,30 @@ function scanForHome(): void {
   if (appState.detect) autoRescan();
   else detectTools().catch(() => { /* the cards show the error */ });
 }
-// Home's rail switches its panel between these views.
+// What shows under Home's sky: the chats, calendar and usage ('session'), or one agent's usage ('agent'), for which the
+// sky shrinks to a strip. The strip's box is the same prompt box, so a message half written stays in it.
 function showHomeView(view: string): void {
-  $$<HTMLElement>('.home-rail [data-home-view]').forEach(b => {
-    const on = b.dataset.homeView === view;
-    b.classList.toggle('on', on);
-    b.ariaCurrent = on ? 'page' : null;
-    // Hidden, nothing can be measured: the indicator goes back to its CSS place, the first view's.
-    if (on) $('.home-rail .act-indicator').style.transform = b.offsetParent ? `translateY(${b.offsetTop + (b.offsetHeight - 20) / 2}px)` : '';
-  });
-  $$('.home-view').forEach(v => v.classList.toggle('hidden', v.dataset.view !== view));
-  $('.home-main').scrollTop = 0;
-  // Coming to the page, the bars rise in afresh rather than morph from the last visit's.
-  if (view === 'agent') { dashDrawn = dashSized = ''; $('#adBars').textContent = ''; loadAgentDash(); }
+  const main = $('.home-main');
+  if (main.dataset.view === view) { if (view === 'agent') loadAgentDash(); return; }
+  const change = () => {
+    main.dataset.view = view;
+    $$('.home-view').forEach(v => v.classList.toggle('hidden', v.dataset.view !== view));
+    if (view === 'session') renderHomeChats(true);
+    main.scrollTop = 0;
+    // Coming to the page, the bars rise in afresh rather than morph from the last visit's.
+    if (view === 'agent') { dashDrawn = dashSized = ''; $('#adBars').textContent = ''; loadAgentDash(); }
+  };
+  // The sky grows and shrinks between its two sizes (a view transition, .home-morph in breeze.css).
+  const root = document.documentElement;
+  if (!main.getClientRects().length || !document.startViewTransition || motionOff() || matchMedia('(prefers-reduced-motion: reduce)').matches
+    || [...root.classList].some(c => c.endsWith('-morph') || c === 'scm-fade')) { change(); return; }
+  root.classList.add('home-morph');
+  const done = () => root.classList.remove('home-morph');
+  startMorph(change).finished.then(done, done);
+}
+function closeHomeUsage(): void {
+  showHomeView('session');
+  $('#homeLimits').querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
 }
 
 /* ----- Home → Agent: one agent's token use, and the other agents ----- */
@@ -950,7 +864,7 @@ const dayTotal = (d?: TokenDay) => (d ? d.input + d.output + d.cacheWrite + d.ca
 function dashAgents(): DetectedAgent[] {
   const all = appState.detect?.agents ?? [];
   const used = new Set(Object.keys(dashHistory?.agents ?? {}));
-  // Agents that report no usage (Antigravity, OpenCode, Copilot) are left off this page, even as the default agent (as on Settings → Usage).
+  // Agents that report no usage (Antigravity, OpenCode, Copilot) are left off this page, even as the default agent.
   const list = all.filter(a => !['antigravity', 'opencode', 'copilot'].includes(a.id) && (a.found || used.has(a.id))).sort((a, b) => agentRank(a) - agentRank(b));
   const def = list.findIndex(a => a.id === appState.agent);
   if (def > 0) list.unshift(...list.splice(def, 1));
@@ -960,16 +874,8 @@ function loadAgentDash(): void {
   renderAgentDash();
   refreshAgentDash();
 }
-// The page is on screen, on Home or in Settings → Agents.
 function dashOnScreen(): boolean {
   return !!$('.agent-dash').offsetParent;
-}
-// Settings → Agents shows this same page: its one copy moves into Settings' slot (null: back to Home), drawn afresh.
-function mountAgentDash(slot: HTMLElement | null): void {
-  const dash = $('.agent-dash'), to = slot ?? $('.home-view[data-view="agent"]');
-  if (dash.parentElement === to) return;
-  to.append(dash);
-  if (dashOnScreen()) { dashDrawn = dashSized = ''; $('#adBars').textContent = ''; loadAgentDash(); }
 }
 // Main reads the agents' logs afresh on each ask (only changed logs are re-read, ~60–100ms with a session running), so
 // a page left open asks again every 5 seconds while it is on screen and the window is shown, and as soon as the window
@@ -999,6 +905,22 @@ function refreshAgentDash(): void {
 const DASH_SKEL = '<span class="skel-row ad-skel" role="img" aria-label="Loading"></span>';
 const DASH_BLOCKS = '.ad-tab, .ad-facts > div, .ad-limit, .ad-legend > span, .ad-empty';
 const DASH_EASE = SPRING;
+// The chart's bars and tip: a spring that goes 1.5% past and only comes back. SPRING dips under at its end, which on a
+// bar's long way was half a pixel out, a stop, and a flick back.
+const DASH_LAND = 'linear(0, .0273, .0955, .1875, .2909, .3965, .4982, .5921, .6759, .7488, .8104, .8615, .9028, .9355, .9607, .9796, .9933, 1.0029, 1.0091, 1.0129, 1.0147, 1.0152, 1.0147, 1.0136, 1.0122, 1.0107, 1.0091, 1.0075, 1.0061, 1.0048, 1.0038, 1.0028, 1.0021, 1.0014, 1.001, 1.0006, 1.0003, 1.0001, 1)';
+// Bars already at their new places and sizes travel there from where each stood (`was`), or up from under the axis. By
+// transform: a height moves a whole pixel at a time. Each bar goes on below the axis, clipped there (.ad-bar::after).
+function glideBars(bars: HTMLElement[], was: (DOMRect | undefined)[], beat = 0): void {
+  if (motionOff()) return;
+  bars.forEach(b => b.getAnimations().forEach(a => { if (a.id === 'glide') a.cancel(); })); // not its colour's fade
+  const now = bars.map(b => b.getBoundingClientRect());
+  bars.forEach((b, i) => {
+    const o = was[i], r = now[i];
+    if (!r.width) return; // out of sight
+    const from = o?.width ? `translate(${o.left - r.left}px, ${o.top - r.top}px) scaleX(${o.width / r.width})` : `translateY(${r.height}px)`;
+    b.animate([{ transform: from }, { transform: 'none' }], { duration: 800, delay: i * beat, easing: DASH_LAND, fill: 'backwards' }).id = 'glide';
+  });
+}
 const DASH_GROW: Keyframe[] = [{ opacity: 0, transform: 'scale(.96)', filter: 'blur(2px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }];
 type DashShot = { blocks: Map<string, { r: DOMRect; bg: string; bd: string; fg: string }>; texts: Map<string, string> };
 function dashBlockKey(el: HTMLElement): string {
@@ -1095,7 +1017,7 @@ function renderAgentDash(): void {
   // The default agent's tab first shown, else the first one.
   if (!agents.some(a => a.id === dashAgent)) dashAgent = (agents.find(a => a.id === appState.agent) ?? agents[0])?.id ?? null;
   const cur = agents.find(a => a.id === dashAgent) ?? null;
-  const shot = shootDash();
+  const shot = dashSwap ? null : shootDash(); // another agent's numbers fade in, they don't roll (fadeDash)
   // Every agent's usage card drawn once, unseen (no paint between), so the row stays the tallest one's height whichever
   // is picked. In em: it grows with the page's font size.
   // shortcut: measures the usage card only; a chart legend that wraps for one agent can still move the row.
@@ -1164,7 +1086,7 @@ function dashResetText(at: number | null): string {
   if (min < 24 * 60) return `Resets in ${Math.floor(min / 60)}h ${min % 60}m`;
   return `Resets ${new Date(at * 1000).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`;
 }
-// Every usage limit the agent reports (5-hour, weekly…): what is left, a bar of what is used, and when it resets.
+// Every usage limit the agent reports (5-hour, weekly…): what is left, in words and as a bar, and when it resets.
 function renderDashLimits(limits: LimitWindow[], el = $('#adLimits')): void {
   const html = limits.map(l => {
     const used = Math.round(l.used), left = 100 - used;
@@ -1172,12 +1094,12 @@ function renderDashLimits(limits: LimitWindow[], el = $('#adLimits')): void {
     const reset = dashResetText(l.resetsAt);
     return `<div class="ad-limit ${level}">
       <div class="ad-limit-top"><span>${esc(l.label)} limit</span><b>${left}% left</b></div>
-      <div class="ad-meter" role="meter" aria-label="${escAttr(l.label)} limit used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${used}"><i data-used="${used}"></i></div>
+      <div class="ad-meter" role="meter" aria-label="${escAttr(l.label)} limit left" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${left}"><i data-left="${left}"></i></div>
       ${reset ? `<div class="ad-limit-reset">${esc(reset)}</div>` : ''}
     </div>`;
   }).join('');
   el.classList.toggle('hidden', !limits.length);
-  const width = (i: HTMLElement) => { i.style.width = `${Math.max(Number(i.dataset.used), 1)}%`; };
+  const width = (i: HTMLElement) => { i.style.width = `${Math.max(Number(i.dataset.left), 1)}%`; };
   // The same limits as on screen keep their bars, which only take the new width: redrawn on every refresh, each one
   // played its fill from empty again. Their texts are swapped (playDash animates what changed).
   const fresh = document.createElement('div');
@@ -1195,7 +1117,7 @@ function renderDashLimits(limits: LimitWindow[], el = $('#adLimits')): void {
     $('.ad-limit-top', o).replaceWith($('.ad-limit-top', n));
     const meter = $('.ad-meter', o), bar = $<HTMLElement>('i', meter);
     meter.setAttribute('aria-valuenow', $('.ad-meter', n).getAttribute('aria-valuenow') ?? '');
-    bar.dataset.used = $<HTMLElement>('.ad-meter i', n).dataset.used;
+    bar.dataset.left = $<HTMLElement>('.ad-meter i', n).dataset.left;
     width(bar);
     const oldReset = o.querySelector('.ad-limit-reset'), newReset = n.querySelector('.ad-limit-reset');
     if (oldReset && newReset) oldReset.replaceWith(newReset);
@@ -1211,7 +1133,15 @@ function dashAllDays(): string[] {
 // The days the chart shows: the last of the range.
 const dashDays = (): string[] => dashAllDays().slice(-dashRange);
 const dashDayLabel = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-// A bar a day, stacked by kind of token; hovering one shows its numbers.
+function markDashRange(): void {
+  $$<HTMLElement>('#adRange [data-range]').forEach(b => { const on = Number(b.dataset.range) === dashRange; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
+}
+// How busy a day was, for its bar's shade (breeze.css): its share of the busiest day, which is blue on Home.
+function shadeBar(bar: HTMLElement, n: number, max: number): void {
+  bar.style.setProperty('--lvl', String(max ? n / max : 1));
+  bar.classList.toggle('top', max > 0 && n === max);
+}
+// A bar a day, stacked by kind of token (one shade on Home); hovering one shows its numbers.
 function renderDashChart(a: DetectedAgent | null): void {
   const h = a && dashHistory?.agents[a.id];
   const days = dashDays();
@@ -1228,22 +1158,19 @@ function renderDashChart(a: DetectedAgent | null): void {
   if (a && !dashHistory) total.innerHTML = DASH_SKEL;
   else total.textContent = h ? `${compact(all)}${priced && all ? ` · ≈ ${money(cost)}` : ''} over ${days.length} days` : '';
   total.title = priced ? costNote : '';
-  $$<HTMLElement>('#adRange [data-range]').forEach(b => { const on = Number(b.dataset.range) === dashRange; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
+  markDashRange();
   swapHtml($('#adY'), [top, top / 2, 0].map(v => `<span>${max ? compact(v) : ''}</span>`).join(''));
   const bars = $('#adBars');
   bars.dataset.n = String(days.length);
   $('#adX').dataset.n = String(days.length);
   bars.setAttribute('aria-label', a ? `${a.name}: ${compact(all)} tokens over the last ${days.length} days` : 'No agent');
-  // The same number of days as drawn: the bars stay and ease to their new heights (a CSS transition); another number
-  // draws them afresh, rising in. A bar has a segment for every kind, an unused one at no height, so each can morph.
-  const morph = bars.children.length === days.length;
-  // Another range (7d, 14d, 30d): the bars are made afresh, and each day still shown glides from its old place and size,
-  // its date with it; days new to the chart grow up from the axis. The first draw rises in instead.
-  const flip = !morph && bars.children.length > 0 && dashOnScreen() && !motionOff();
-  const wasBars = new Map(flip ? Array.from(bars.children as HTMLCollectionOf<HTMLElement>, c => [c.dataset.day, c.getBoundingClientRect()]) : []);
-  const wasX = new Map(flip ? $$<HTMLElement>('#adX span').filter(s => s.textContent).map(s => [s.textContent, s.getBoundingClientRect()]) : []);
-  if (!morph) {
-    if (flip) bars.classList.remove('anim'); // or every new bar plays its rise
+  // The bars stay for the same number of days and are made afresh for another; either way each day travels from where it
+  // stood (glideBars), its date with it, and the first draw rises in. A refresh with the same numbers moves nothing.
+  const fresh = bars.children.length !== days.length, first = !bars.children.length;
+  const drawn = `${a?.id ?? ''}|${dashRange}|${totals.join(',')}`, moves = drawn !== dashDrawn && dashOnScreen();
+  const wasBars = new Map(moves ? Array.from(bars.children as HTMLCollectionOf<HTMLElement>, c => [c.dataset.day, c.getBoundingClientRect()]) : []);
+  const wasX = new Map(moves && fresh ? $$<HTMLElement>('#adX span').filter(s => s.textContent).map(s => [s.textContent, s.getBoundingClientRect()]) : []);
+  if (fresh) {
     bars.textContent = '';
     for (let i = 0; i < days.length; i++) {
       const col = document.createElement('div');
@@ -1259,21 +1186,19 @@ function renderDashChart(a: DetectedAgent | null): void {
     // Set from script: the page's CSP blocks inline style attributes.
     DASH_KINDS.forEach(([k], j) => { (col.children[j] as HTMLElement).style.height = totals[i] ? `${(day?.[k] ?? 0) / totals[i] * 100}%` : '0%'; });
     col.style.height = totals[i] ? `${totals[i] / top * 100}%` : '';
-    col.style.setProperty('--lvl', String(max ? totals[i] / max : 1)); // the busiest day is full blue, quieter ones darker
+    shadeBar(col, totals[i], max);
     col.classList.toggle('zero', !totals[i]); // not .empty: that is the app-wide empty-state class (padding, centring)
-    col.style.setProperty('--i', String(i));
   });
+  if (moves) {
+    dashDrawn = drawn;
+    glideBars(Array.from(bars.children as HTMLCollectionOf<HTMLElement>), days.map(d => wasBars.get(d)), first ? 35 : 0);
+  }
   // Days named under the bars counting back from the last, which is always named: each one for a week, every other
   // one for two weeks, every fifth for a month.
   const every = days.length <= 7 ? 1 : days.length <= 14 ? 2 : 5;
   swapHtml($('#adX'), days.map((d, i) => `<span>${(days.length - 1 - i) % every === 0 ? esc(dashDayLabel(d)) : ''}</span>`).join(''));
-  if (flip) {
+  if (moves && fresh && !first && !motionOff()) {
     const glide = { duration: 675, easing: DASH_EASE };
-    for (const col of Array.from(bars.children as HTMLCollectionOf<HTMLElement>)) {
-      const o = wasBars.get(col.dataset.day), r = col.getBoundingClientRect();
-      if (!o) { col.animate([{ opacity: 0, transform: 'scaleY(0)' }, { opacity: 1, transform: 'none' }], glide); continue; }
-      col.animate([{ transform: `translateX(${o.left - r.left}px) scale(${o.width / (r.width || 1)}, ${o.height / (r.height || 1)})` }, { transform: 'none' }], glide);
-    }
     for (const s of $$<HTMLElement>('#adX span')) {
       const o = s.textContent && wasX.get(s.textContent);
       if (o) s.animate([{ transform: `translateX(${o.left - s.getBoundingClientRect().left}px)` }, { transform: 'none' }], glide);
@@ -1287,56 +1212,46 @@ function renderDashChart(a: DetectedAgent | null): void {
   swapHtml($('#adLegend'), a && !dashHistory ? DASH_SKEL : h && all
     ? `<span class="ad-leg-total">Total <b>${compact(all)}</b></span>${priced ? `<span class="ad-leg-cost" title="${escAttr(costNote)}">Est. cost <b>≈ ${money(cost)}</b></span>` : ''}${sums.map(([k, label, n]) => `<span><i data-k="${k}"></i>${esc(label)} <b>${compact(n)}</b></span>`).join('')}`
     : `<span class="ad-leg-none">${a ? `${esc(a.name)} hasn't used any tokens in the last ${days.length} days.` : ''}</span>`);
-  const drawn = `${a?.id ?? ''}|${dashRange}|${totals.join(',')}`;
-  if (drawn !== dashDrawn && dashOnScreen()) {
-    dashDrawn = drawn;
-    // Morphing bars keep their axes and legend; what changes on them animates on its own (playDash).
-    if (!morph && !flip) replayAnim([bars, $('#adY'), $('#adX'), $('#adLegend')]);
-  }
+  // Bars that move keep their axes and legend; what changes on them animates on its own (playDash).
+  if (moves && first) replayAnim([$('#adY'), $('#adX'), $('#adLegend')]);
 }
+// Like the app tooltip, the card shows, changes and goes at once: no animation, by the user's choice.
 function showDashTip(bar: HTMLElement): void {
   const h = dashAgent ? dashHistory?.agents[dashAgent] : null;
   const d = bar.dataset.day ?? '';
   const day = h?.days[d];
   const tip = $('#adTip');
-  // Already showing another bar's: it slides and resizes from there and its text blurs in, like the app tooltip
-  // (morphTooltip). Measured before the last morph is dropped, so a quick sweep across bars carries on from mid-way.
-  const from = tip.classList.contains('hidden') ? null : tip.getBoundingClientRect();
-  // The rows shown now, by label (the day by its place), so a number that carries over rolls to its new value.
-  const tipKey = (row: Element) => (row.matches('.ad-tip-day') ? 'day' : Array.from(row.childNodes).find(n => n.nodeType === Node.TEXT_NODE)?.textContent ?? row.className);
-  const tipNum = (row: Element) => (row.matches('.ad-tip-day') ? row as HTMLElement : row.querySelector<HTMLElement>('b'));
-  const wasRows = new Map(from ? Array.from(tip.children, r => [tipKey(r), tipNum(r) ? dashText(tipNum(r)!) : '']) : []);
-  tip.getAnimations().forEach(a => { if (a.id === 'tip') a.cancel(); });
   const rows = DASH_KINDS.filter(([k]) => (day?.[k] ?? 0) > 0).map(([k, label]) => `<div><i data-k="${k}"></i>${esc(label)}<b>${compact(day![k] ?? 0)}</b></div>`).join('');
   const cost = h?.priced && day ? `<div class="ad-tip-cost">Est. cost<b>≈ ${money(day.cost ?? 0)}</b></div>` : '';
   tip.innerHTML = `<div class="ad-tip-day">${esc(dashDayLabel(d))}</div>${rows || '<div class="ad-tip-none">No tokens</div>'}${rows ? cost : ''}`;
   tip.classList.remove('hidden');
   const card = $('.ad-chart'), cr = card.getBoundingClientRect(), br = bar.getBoundingClientRect();
   const left = Math.min(br.right - cr.left + 8, cr.width - tip.offsetWidth - 8);
-  tip.style.left = `${left < br.left - cr.left ? br.left - cr.left - tip.offsetWidth - 8 : left}px`;
-  tip.style.top = `${Math.max(8, Math.min(br.top - cr.top, cr.height - tip.offsetHeight - 8))}px`;
-  if (!from) return;
-  const to = tip.getBoundingClientRect();
-  const ease = SPRING;
-  tip.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)`, width: `${from.width}px`, height: `${from.height}px` },
-    { transform: 'none', width: `${to.width}px`, height: `${to.height}px` }], { duration: 390, easing: ease }).id = 'tip';
-  for (const row of Array.from(tip.children)) {
-    const num = tipNum(row), was = wasRows.get(tipKey(row));
-    if (was !== undefined && num) { if (was !== num.textContent) rollText(num, was); }
-    else row.animate([{ opacity: 0, filter: 'blur(2px)' }, { opacity: 1, filter: 'blur(0)' }], { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' });
-  }
+  // On whole screen pixels, or its text is drawn blurred.
+  const snap = (edge: number, at: number) => `${Math.round((edge + at) * devicePixelRatio) / devicePixelRatio - edge}px`;
+  tip.style.left = snap(cr.left, left < br.left - cr.left ? br.left - cr.left - tip.offsetWidth - 8 : left);
+  tip.style.top = snap(cr.top, Math.max(8, Math.min(br.top - cr.top, cr.height - tip.offsetHeight - 8)));
+}
+// Another agent or range: its button lights at once, the numbers that change go out together and the new ones come in,
+// while the bars ease to their new places. Rolling every digit at once was a jumble.
+const DASH_CHART_SWAPS = '#adY, #adLegend, #adChartTotal', DASH_SWAPS = `#adBig, #adTrend, #adFacts, #adLimits, ${DASH_CHART_SWAPS}`;
+let dashSwap = 0; // the timer until the old numbers are out
+function fadeDash(swaps: string): void {
+  if (motionOff() || reducedMotion()) { renderAgentDash(); return; }
+  if (dashSwap) return; // already on their way out: the one picked last comes in
+  const out = $$<HTMLElement>(swaps).map(el => el.animate([{}, { opacity: 0 }], { duration: 110, easing: 'ease-out', fill: 'forwards' }));
+  dashSwap = window.setTimeout(() => {
+    renderAgentDash();
+    dashSwap = 0;
+    out.forEach(a => a.cancel());
+    $$<HTMLElement>(swaps).forEach(el => el.animate([{ opacity: 0 }, {}], { duration: 260, easing: 'ease-out' }));
+  }, 110);
 }
 function pickDashAgent(id: string): void {
   if (!id || id === dashAgent) return;
   dashAgent = id;
-  // The lit tab glides to the picked one (a view transition, .ad-morph in breeze.css), as the contribution years' pill
-  // does; the cards' own changes play live meanwhile (playDash).
-  const root = document.documentElement;
-  if (!document.startViewTransition || motionOff() || matchMedia('(prefers-reduced-motion: reduce)').matches
-    || [...root.classList].some(c => c.endsWith('-morph') || c === 'scm-fade')) { renderAgentDash(); return; }
-  root.classList.add('ad-morph');
-  const done = () => root.classList.remove('ad-morph');
-  startMorph(renderAgentDash).finished.then(done, done);
+  $$<HTMLElement>('#adTabs .ad-tab').forEach(t => { const on = t.dataset.dashAgent === id; t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on)); });
+  fadeDash(DASH_SWAPS);
 }
 $('#adTabs').addEventListener('click', e => pickDashAgent((e.target as HTMLElement).closest<HTMLElement>('[data-dash-agent]')?.dataset.dashAgent ?? ''));
 $('#adRange').addEventListener('click', e => {
@@ -1344,77 +1259,50 @@ $('#adRange').addEventListener('click', e => {
   if (!DASH_RANGES.includes(n) || n === dashRange) return;
   dashRange = n;
   store.set('breeze.dashRange', n);
-  const shot = shootDash();
-  renderDashChart(dashAgents().find(a => a.id === dashAgent) ?? null);
-  playDash(shot);
+  markDashRange();
+  fadeDash(DASH_CHART_SWAPS);
 });
-// Off a bar the tip goes after a beat, so crossing the gap to the next bar moves it instead of popping it in again.
-// Leaving, it sinks and fades the way it came in, then hides; pointing at a bar meanwhile keeps it.
+// Off a bar the tip goes after a beat, so crossing the gap to the next bar moves it instead of blinking it.
 let dashTipHide = 0;
-let dashTipOut: Animation | null = null;
 const hideDashTip = () => {
   clearTimeout(dashTipHide);
-  dashTipHide = window.setTimeout(() => {
-    const tip = $('#adTip');
-    if (tip.classList.contains('hidden') || dashTipOut) return;
-    dashTipOut = tip.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(6px) scale(.94)' }],
-      { duration: 150, easing: SPRING });
-    dashTipOut.onfinish = () => { tip.classList.add('hidden'); dashTipOut = null; };
-  }, 70);
+  dashTipHide = window.setTimeout(() => $('#adTip').classList.add('hidden'), 70);
 };
 $('#adBars').addEventListener('pointerover', e => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('.ad-bar');
-  if (b) { clearTimeout(dashTipHide); dashTipOut?.cancel(); dashTipOut = null; showDashTip(b); } else hideDashTip();
+  if (b) { clearTimeout(dashTipHide); showDashTip(b); } else hideDashTip();
 });
 $('#adBars').addEventListener('pointerleave', hideDashTip);
-$$<HTMLElement>('.home-rail [data-home-view]').forEach(b => b.onclick = () => showHomeView(b.dataset.homeView ?? 'session'));
-function renderHome(): void {
+$('#homeLogo').onclick = () => showHomeView('session');
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented || $('.home-main').dataset.view !== 'agent' || !$('.home-main').getClientRects().length) return;
+  if (modalOpen() || $('#menuRoot .menu', document) || (e.target as HTMLElement).closest?.('textarea, input')) return;
+  closeHomeUsage();
+});
+// rise: false when Home is already up and only its data is refreshed, so the chats don't come in twice.
+function renderHome(rise = true): void {
   showHomeView('session');
-  renderHomeProfile();
+  background(offerInvite());
+  renderHomeGreeting();
   scanForHome();
-  if (typeof readHomeAccess === 'function') readHomeAccess(); // Settings may have changed it
-  renderRecentList();
+  renderHomeAsk();
+  loadHomeChats(rise);
   const seq = ++homeSeq;
   background(api.fs.recent().catch(() => [] as RecentFolder[]).then(list => {
     if (seq !== homeSeq) return;
     homeRecent = list;
-    renderRecentList();
+    renderHomeAsk();
+    readHomeChats();
+    renderHomeChats();
+    loadHomeTokens();
   }));
 }
-// The folder a project sits in: the row names the project itself.
+// The folder a project sits in: its button names the project itself.
 const parentDir = (p: string) => p.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, '') || p;
 const recentDay = (at: number) => {
   const today = new Date().setHours(0, 0, 0, 0);
   return at >= today ? 'Today' : at >= new Date(today).setDate(new Date(today).getDate() - 1) ? 'Yesterday' : timeAgo(at);
 };
-// A recent project: its name and when it was last open. Two of the same name also say where they are.
-function recentRowHtml(r: RecentFolder): string {
-  const when = r.missing ? 'Folder not found' : r.openedAt ? recentDay(r.openedAt) : '';
-  const twin = homeRecent?.some(x => x.path !== r.path && x.name === r.name);
-  return `<div class="recent-row${r.missing ? ' missing' : ''}" role="listitem">
-    <button class="recent-open home-row" data-open="${escAttr(r.path)}" title="${escAttr(when ? `${r.path} · ${when}` : r.path)}">
-      ${svgIcon('folder', 16)}<span class="nm">${esc(r.name)}${twin ? ` <small>in ${esc(parentDir(r.path).split(/[\\/]/).pop()!)}</small>` : ''}</span><span class="end">${esc(when)}</span>
-    </button>
-    <button class="recent-forget" data-forget="${escAttr(r.path)}" title="Remove from Recent" aria-label="Remove ${escAttr(r.name)} from Recent">${TAB_CLOSE_SVG}</button>
-  </div>`;
-}
-// As many rows as Start has, with More as the last; More shows the rest.
-const RECENT_SHOWN = 4;
-let recentAll = false;
-function renderRecentList(): void {
-  const list = homeRecent;
-  const el = $('#homeRecent');
-  const shown = list && !recentAll ? list.slice(0, RECENT_SHOWN) : list;
-  const more = list && shown && list.length > shown.length ? '<button class="home-row recent-more" data-more>' + svgIcon('chevronDown', 16) + '<span class="nm">More</span></button>' : '';
-  const html = !list || !shown ? skeletonRows(4)
-    : list.length ? shown.map(recentRowHtml).join('') + more
-    : '<div class="recent-empty">Folders you open show up here.</div>';
-  if (typeof renderHomeAsk === 'function') renderHomeAsk(); // its box names a recent folder until one is picked
-  // Start-up draws Home more than once; redrawing the same rows would make them flicker.
-  if (html === recentListHtml && el.childElementCount) return;
-  recentListHtml = html;
-  el.innerHTML = html;
-}
 // Opening a project from Home goes back to the page it was left on: the Agent board if it was there, else the editor.
 function leaveHome(): void {
   if (rootInfo && store.get<string>(projectScreenKey(rootInfo.root), '') === '#board') returnToBoard();
@@ -1426,57 +1314,39 @@ function goHome(): void {
   goStep(STEP.home);
 }
 $('#logoHome').onclick = goHome;
-async function openFromHome(dir: string, row: HTMLElement): Promise<void> {
+async function openFromHome(dir: string, row?: HTMLElement): Promise<void> {
   const r = homeRecent?.find(x => x.path === dir);
   // A folder that's gone can't be opened, so picking it takes it off the list.
   if (r?.missing) {
     homeRecent = (homeRecent ?? []).filter(x => x.path !== dir);
-    renderRecentList();
+    renderHomeAsk();
+    homeChatsSoon();
     background(api.fs.forgetRecent(dir).then(() => toast(`${r.name} was moved or deleted, so it's off the list`)));
     return;
   }
   if (rootInfo?.root !== dir) {
     if (!(await confirmDiscard())) return;
-    row.classList.add('busy');
-    try { await loadWorkspace(await api.fs.openRecent(dir)); } catch (e) { row.classList.remove('busy'); toastError(errMsg(e)); renderHome(); return; }
+    row?.classList.add('busy');
+    try { await loadWorkspace(homeAskPicked?.root === dir ? homeAskPicked : await api.fs.openRecent(dir)); } catch (e) { row?.classList.remove('busy'); toastError(errMsg(e)); renderHome(); return; }
   }
-  leaveHome();
+  store.set('breeze.homeAskDir', dir); // back on Home, the agent works in the folder opened last
+  enterIde(); // the editor by name: chats have their own way to the board
 }
 // The × beside a project: off the list only; the folder itself is left alone.
 function forgetFromHome(dir: string): void {
   const r = homeRecent?.find(x => x.path === dir);
   if (!r) return;
-  const rows = $$('.recent-open', $('#homeRecent'));
-  const at = rows.findIndex(b => b.dataset.open === dir);
   homeRecent = (homeRecent ?? []).filter(x => x.path !== dir);
-  renderRecentList();
-  // Keyboard focus moves to the next project (or the one before), not back to the top of the page.
-  const left = $$('.recent-open', $('#homeRecent'));
-  left[Math.min(at, left.length - 1)]?.focus();
+  renderHomeAsk();
+  homeChatsSoon(); // its chats go with it
   background(api.fs.forgetRecent(dir).then(() => toast(`Removed ${r.name} from Recent`)));
 }
-$('#homeRecent').addEventListener('click', e => {
-  const t = e.target as HTMLElement;
-  if (t.closest('[data-more]')) { recentAll = true; renderRecentList(); return; }
-  const forget = t.closest<HTMLElement>('[data-forget]');
-  if (forget) { forgetFromHome(forget.dataset.forget ?? ''); return; }
-  const open = t.closest<HTMLElement>('[data-open]');
-  if (open) background(openFromHome(open.dataset.open ?? '', open.parentElement as HTMLElement));
-});
-// Up and down move between projects, like a menu.
-$('#homeRecent').addEventListener('keydown', e => {
-  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-  const rows = $$('.recent-open', $('#homeRecent'));
-  const i = rows.indexOf(document.activeElement as HTMLElement);
-  if (i < 0) return;
-  e.preventDefault();
-  rows[(i + (e.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length].focus();
-});
 // "Open folder" picks an existing folder; "Create new" makes a new, empty project folder. Both open it.
 async function chooseProject(create: boolean): Promise<void> {
   if (!(await confirmDiscard())) return;
   const r = await (create ? api.fs.createFolder() : api.fs.openFolder());
   if (!r) return;
+  if (create && !rootInfo) resetWorkspace(); // tabs open without a folder would come along: loadWorkspace clears only a folder's
   await loadWorkspace(r);
   toast(create ? `Created ${r.name}` : `Opened ${r.name}`);
   leaveHome();
@@ -1492,80 +1362,96 @@ async function chooseFile(): Promise<void> {
   toast(`Opened ${r.open ?? r.name}`);
   enterIde();
 }
-// "New file" goes straight to the IDE and asks only for a name; the file is written once it is saved or run, which
-// asks where to put it (see saveUntitled).
+// "New file" asks only for a name, then opens it in an empty editor of its own: the folder that was open is closed
+// first. The file is written once it is saved or run, which asks where to put it (see saveUntitled).
 async function newUntitledFile(): Promise<void> {
-  enterIde();
   const name = (await askName('New file', 'untitled.txt', 'Create'))?.replaceAll('\\', '/').split('/').pop()?.trim();
   if (!name) return;
+  if (rootInfo && !(await closeFolderCmd())) return;
+  enterIde();
   const b = untitledBuffer(name);
   openTabs.push(b.path);
   setActive(b.path);
   b.ta?.focus();
 }
-// Clone Repository: a bar over the greeting takes the address. Enter asks where to put it, clones and opens it;
-// Esc, or clicking away while it's empty, puts the bar away. Errors stay in the bar so the address can be fixed.
-const cloneForm = $<HTMLFormElement>('#homeClone'), cloneUrl = $<HTMLInputElement>('#homeCloneUrl'), cloneHint = $('#homeCloneHint');
-const CLONE_HINT = 'Press Enter to pick a folder and clone, or Esc to cancel.';
-let cloning = false;
-function openCloneBar(): void {
-  cloneForm.classList.remove('hidden', 'err');
-  cloneHint.textContent = CLONE_HINT;
-  cloneUrl.focus();
-  cloneUrl.select();
+// Clone a repository and Join a session each open a small box under their button. They are native popovers: Esc or a
+// click elsewhere closes them and the focus goes back. What went wrong stays in the box, so the link can be fixed.
+const cloneForm = $<HTMLFormElement>('#homeClone'), cloneUrl = $<HTMLInputElement>('#homeCloneUrl');
+const joinForm = $<HTMLFormElement>('#homeJoinPop'), joinLink = $<HTMLInputElement>('#homeJoinLink');
+const opening = (e: Event) => (e as ToggleEvent).newState === 'open';
+// Shows an error in the box, or as a toast when the box was closed meanwhile.
+function popError(form: HTMLFormElement, msg: string): void {
+  if (msg && !form.matches(':popover-open')) { toastError(msg); return; }
+  $('.home-pop-err', form).textContent = msg;
+  $('.home-pop-field', form).classList.toggle('err', !!msg);
 }
-function closeCloneBar(): void {
-  if (cloning) return;
-  cloneForm.classList.add('hidden');
-  cloneUrl.value = '';
-  $('#cloneRepo').focus({ preventScroll: true });
+function popBusy(form: HTMLFormElement, word: string | null): void {
+  const go = $<HTMLButtonElement>('.home-pop-go', form), was = go.dataset.word ??= go.textContent ?? '';
+  form.classList.toggle('busy', !!word);
+  go.innerHTML = word ? `<span class="shimmer-text">${esc(word)}</span>` : esc(was);
+  $<HTMLInputElement>('input', form).readOnly = !!word;
 }
+for (const form of [cloneForm, joinForm]) {
+  $('input', form).addEventListener('input', () => popError(form, ''));
+  form.addEventListener('keydown', e => { if (e.key === 'Escape') e.stopPropagation(); }); // Esc closes the box only
+}
+async function showCloneInto(pick = false): Promise<void> {
+  const d = await api.fs.cloneInto(pick);
+  $('#homeCloneDir').textContent = d.name;
+  $('#homeCloneInto').title = d.path;
+}
+cloneForm.addEventListener('beforetoggle', e => { if (opening(e)) background(showCloneInto()); });
+$('#homeCloneInto').onclick = () => background(showCloneInto(true));
 async function cloneRepo(url: string): Promise<void> {
-  if (!(await confirmDiscard())) return;
-  cloning = true;
-  cloneForm.classList.remove('err');
-  cloneForm.classList.add('busy');
-  cloneUrl.readOnly = true;
-  cloneHint.textContent = 'Pick a folder, then Breeze clones into it…';
+  popError(cloneForm, '');
+  // The question about unsaved files would sit under the box, so the box steps aside for it.
+  if ([...buffers.values()].some(isDirty)) {
+    cloneForm.hidePopover();
+    if (!(await confirmDiscard())) return;
+    cloneForm.showPopover();
+  }
+  popBusy(cloneForm, 'Cloning');
   try {
     const r = await api.fs.clone(url);
-    if (!r) { cloneHint.textContent = CLONE_HINT; return; }
     await loadWorkspace(r);
     toast(`Cloned ${r.name}`);
-    cloning = false;
-    closeCloneBar();
+    cloneUrl.value = '';
+    cloneForm.hidePopover();
     leaveHome();
-  } catch (e) {
-    cloneForm.classList.add('err');
-    cloneHint.textContent = errMsg(e);
-    cloneUrl.focus();
-  } finally {
-    cloning = false;
-    cloneForm.classList.remove('busy');
-    cloneUrl.readOnly = false;
-  }
+  } catch (e) { popError(cloneForm, errMsg(e)); } finally { popBusy(cloneForm, null); }
 }
-$('#cloneRepo').onclick = openCloneBar;
 cloneForm.onsubmit = e => {
   e.preventDefault();
   const url = cloneUrl.value.trim();
-  if (!url || cloning) return;
-  background(cloneRepo(url));
+  if (url && !cloneForm.classList.contains('busy')) background(cloneRepo(url));
 };
-cloneUrl.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeCloneBar(); } });
-cloneUrl.addEventListener('input', () => {
-  if (!cloneForm.classList.contains('err')) return;
-  cloneForm.classList.remove('err');
-  cloneHint.textContent = CLONE_HINT;
-});
-cloneUrl.addEventListener('blur', () => { if (!cloneUrl.value.trim()) setTimeout(closeCloneBar, 0); });
-$('#pickFolder').onclick = () => background(chooseProject(false));
-$('#homeMore').onclick = () => openChipMenu($('#homeMore'), [
-  { label: 'Open file', icon: svgIcon('file', 14), key: 'Ctrl+K', run: () => background(chooseFile()) },
-  { label: 'New folder', icon: svgIcon('folderPlus', 14), key: 'Ctrl+Shift+N', run: () => background(chooseProject(true)) },
-]);
 // The host's files open in the editor, so that is where a guest waits to be let in.
-$('#homeJoin').onclick = () => background(collabJoin().then(() => { if (collab.mode === 'guest') enterIde(); }));
+async function joinFromHome(link: string, fail: (msg: string) => void): Promise<void> {
+  await collabJoin(link, fail);
+  if (collab.mode === 'guest') enterIde();
+}
+joinForm.addEventListener('beforetoggle', e => {
+  if (!opening(e)) return;
+  if (collab.mode) { e.preventDefault(); collabQuick(); if (collab.mode === 'guest') enterIde(); return; }
+  // An invite already copied, however long ago, is filled in unless its session has ended.
+  background(api.collab.copied().then(c => { if (c && c.state !== 'ended' && !joinLink.value) { joinLink.value = c.link; joinLink.select(); } }));
+});
+async function joinTyped(link: string): Promise<void> {
+  popError(joinForm, '');
+  popBusy(joinForm, 'Joining');
+  try {
+    await joinFromHome(link, msg => popError(joinForm, msg));
+    if (collab.mode === 'guest') { joinLink.value = ''; joinForm.hidePopover(); }
+  } finally { popBusy(joinForm, null); }
+}
+joinForm.onsubmit = e => {
+  e.preventDefault();
+  const link = joinLink.value.trim();
+  if (link && !joinForm.classList.contains('busy')) background(joinTyped(link));
+};
+$('#pickFolder').onclick = () => background(chooseProject(false));
+$('#pickFile').onclick = () => background(chooseFile());
+$('#createFolder').onclick = () => background(chooseProject(true));
 $('#createFile').onclick = () => background(newUntitledFile());
 // The shortcuts Home shows; the IDE's own handler ignores keys while Home is up.
 const HOME_KEYS: Record<string, () => Promise<void>> = {
@@ -1612,6 +1498,8 @@ function swapSettled(seq: number): void {
   afterSwapQueue = [];
   for (const fn of queue) { try { fn(); } catch (e) { console.error(e); } }
 }
+// What was clicked on Home to open the chats page, which grows out of it as a menu does out of its button (openFrom).
+let popFrom: DOMRect | null = null;
 function swapScreen(to: string): void {
   store.set(SCREEN_KEY, to);
   if (rootInfo && (to === '#ide' || to === '#board')) store.set(projectScreenKey(rootInfo.root), to);
@@ -1657,8 +1545,10 @@ function swapScreen(to: string): void {
     && ![...root.classList].some(c => c.endsWith('-morph') || c === 'scm-fade')) {
     next.classList.add('screen-prep');
     prev.classList.add('page-vt');
+    const pop = prev.id === 'onboard' && next.id === 'board' ? popFrom : null;
     root.classList.add('page-morph');
-    const done = () => { root.classList.remove('page-morph'); for (const el of screens) el.classList.remove('page-vt'); swapSettled(seq); };
+    root.classList.toggle('page-pop', !!pop);
+    const done = () => { root.classList.remove('page-morph', 'page-pop'); for (const el of screens) el.classList.remove('page-vt'); swapSettled(seq); };
     startMorph(() => {
       if (seq !== swapSeq) return; // switched again before it played
       prev.classList.remove('page-vt', 'screen-out', 'screen-soft');
@@ -1666,6 +1556,10 @@ function swapScreen(to: string): void {
       next.classList.remove('screen-prep');
       next.classList.add('page-vt');
       if (next.id === 'ide') terminalBack();
+      if (pop) {
+        const page = boardMain.getBoundingClientRect();
+        root.style.setProperty('--pop-at', `${pop.left + pop.width / 2 - page.left}px ${pop.top + pop.height / 2 - page.top}px`);
+      }
     }).finished.then(done, done);
     return;
   }

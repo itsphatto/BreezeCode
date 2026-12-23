@@ -50,7 +50,7 @@ function resetTeam(): void {
 function setAgent(k: AgentKey, status: AgentStatus, task: string, used?: number): void {
   Object.assign(agentsDef[k], { status, task });
   if (used != null) agentsDef[k].used = used;
-  renderAgents(); vibeTick(); queueDiscord();
+  renderAgents(); queueDiscord();
   // During a run's event, the chat it belongs to, which need not be the one on screen.
   const curTab = eventTab ?? surfaceTabs[surface.name]?.find(t => t.id === activeTabId[surface.name]);
   if (status === 'working' && curTab?.run?.phase === k) showThinking(thinkingLabel(k, curTab.run.agent), k, curTab, curTab.run.agent);
@@ -193,6 +193,7 @@ function tabNeedsYou(t: AgentTabState): boolean {
 }
 // Repaints the chat menu's dot as a chat starts or stops needing you.
 function refreshNeedsYou(tab: AgentTabState): void {
+  if (typeof homeChatsSoon === 'function') homeChatsSoon();
   if (isBoardSurface(tab.surfaceName)) { if (typeof paintBoardTabRow === 'function') paintBoardTabRow(tab); return; }
   if (surfaceTabs[tab.surfaceName]?.includes(tab)) paintChatMore(SURFACES[tab.surfaceName]);
 }
@@ -203,6 +204,7 @@ function hasAnyActiveRun(): boolean {
   return false;
 }
 function refreshTabBusy(tab: AgentTabState): void {
+  if (typeof homeChatsSoon === 'function') homeChatsSoon();
   const s = SURFACES[tab.surfaceName];
   if (tab.id === activeTabId[tab.surfaceName]) updateTabBusyState(s, tab);
   paintChatMore(s);
@@ -609,7 +611,9 @@ function pairLetters(a: string[], b: string[]): number[] {
 }
 // `width: false` keeps the box at its new width from the start (a heading in a centred row: easing its width slides
 // the row and rewraps the new words mid-morph); the old letters then start from where they stood on screen.
-function morphText(el: HTMLElement, text: string, layout?: () => void, { width = true } = {}): void {
+// `apart: true` for a line whose words slide past each other: the old letters leave together first, and the new ones come
+// in once the kept ones have made room, so none is drawn over another.
+function morphText(el: HTMLElement, text: string, layout?: () => void, { width = true, apart = false } = {}): void {
   stopTextMorph(el);
   if (el.textContent === text) return;
   // Out of sight it is a plain swap. Under the power saver a fade (one layer on the compositor) stands in for the
@@ -634,6 +638,10 @@ function morphText(el: HTMLElement, text: string, layout?: () => void, { width =
   // also slide with the box as it eases; from the left, only the letters' own moves carry them.
   el.style.width = plain.width;
   el.style.textAlign = 'left';
+  // One line stays one line: wider letters wrapped the last word while the box was still easing open, and it flew in
+  // from the line below.
+  const { whiteSpace: wrapWas } = el.style;
+  if (land.every(c => Math.abs(c.y - land[0].y) < 1)) el.style.whiteSpace = 'nowrap';
   // The new text as letters, a word to a nowrap span, so they can move on their own and lines still break at spaces.
   // Letters that stay side by side move in one piece: drawn one by one their spacing differs a hair from the plain text.
   const old = before.map(c => c.ch), from = pairLetters(old, land.map(c => c.ch)), kept = new Set(from);
@@ -660,7 +668,7 @@ function morphText(el: HTMLElement, text: string, layout?: () => void, { width =
   const anims: Animation[] = [], ghosts: HTMLElement[] = [], soft = 'blur(4px)';
   const move = { duration: MORPH_MS, easing: MORPH_MOVE };
   // Letters that leave roll up and out, new ones roll up in from below, left to right a beat apart (capped for long text).
-  const roll = (i: number) => Math.min(i, 24) * 12;
+  const roll = (i: number) => (apart ? 0 : Math.min(i, 24) * 12);
   // Each letter sits at its landing spot until the plain text takes over at the end. They travel by left/top, not a
   // transform: a letter moved by a transform keeps the picture Chrome drew of it where it started, so it came to rest
   // up to a pixel off and popped into place when its animation ended.
@@ -668,7 +676,7 @@ function morphText(el: HTMLElement, text: string, layout?: () => void, { width =
     const k = from[j], x = land[j].x - after[j].x, y = land[j].y - after[j].y;
     c.style.left = `${x}px`; c.style.top = `${y}px`;
     if (k >= 0) anims.push(c.animate([{ left: `${before[k].x - after[j].x}px`, top: `${before[k].y - after[j].y}px` }, { left: `${x}px`, top: `${y}px` }], move));
-    else anims.push(c.animate([{ opacity: 0, filter: soft, top: `calc(${y}px + .8em)` }, { opacity: 1, filter: 'blur(0)', top: `${y}px` }], { duration: MORPH_MS, delay: MORPH_MS * .15 + roll(j), easing: MORPH_EASE, fill: 'backwards' }));
+    else anims.push(c.animate([{ opacity: 0, filter: soft, top: `calc(${y}px + .8em)` }, { opacity: 1, filter: 'blur(0)', top: `${y}px` }], { duration: MORPH_MS, delay: MORPH_MS * (apart ? .55 : .15) + roll(j), easing: MORPH_EASE, fill: 'backwards' }));
   });
   // Letters that leave: a copy where each stood, blurring away.
   before.forEach((b, i) => {
@@ -683,7 +691,7 @@ function morphText(el: HTMLElement, text: string, layout?: () => void, { width =
     const p = r.getBoundingClientRect();
     g.style.left = `${2 * b.x - (p.left - o.left)}px`; g.style.top = `${2 * b.y - (p.top - o.top)}px`;
     ghosts.push(g);
-    anims.push(g.animate([{ opacity: 1, filter: 'blur(0)', transform: 'none' }, { opacity: 0, filter: soft, transform: 'translateY(-.8em)' }], { duration: MORPH_MS * .6, delay: roll(i), easing: MORPH_EASE, fill: 'both' }));
+    anims.push(g.animate([{ opacity: 1, filter: 'blur(0)', transform: 'none' }, { opacity: 0, filter: soft, transform: 'translateY(-.8em)' }], { duration: MORPH_MS * (apart ? .4 : .6), delay: roll(i), easing: MORPH_EASE, fill: 'both' }));
   });
   if (width && Math.abs(w1 - w0) > .5) anims.push(el.animate([{ width: `${w0}px` }, { width: `${w1}px` }], move));
   let done = false;
@@ -696,6 +704,7 @@ function morphText(el: HTMLElement, text: string, layout?: () => void, { width =
     el.style.height = heightWas;
     el.style.width = widthWas;
     el.style.textAlign = alignWas;
+    el.style.whiteSpace = wrapWas;
     el.textContent = text;
     if (textMorphs.get(el) === end) textMorphs.delete(el);
   };

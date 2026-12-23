@@ -23,8 +23,10 @@ function applyPendingScroll(b: EditorBuffer & { ta: CodeSurface }): void {
 // Changing from one folder to another while the IDE is showing morphs it: a file or folder at the same path in both glides
 // from its old row to its new one, and the rest of the window cross-fades (.folder-morph, breeze.css).
 async function loadWorkspace(info: RootInfo): Promise<void> {
-  if (rootInfo && $('#projectName').checkVisibility()) await morphFolder(() => swapWorkspace(info));
-  else await swapWorkspace(info);
+  try {
+    if (rootInfo && $('#projectName').checkVisibility()) await morphFolder(() => swapWorkspace(info));
+    else await swapWorkspace(info);
+  } finally { sessionLoading = false; }
 }
 async function morphFolder(swap: () => Promise<void>): Promise<void> {
   const root = document.documentElement;
@@ -56,6 +58,7 @@ async function swapWorkspace(info: RootInfo): Promise<void> {
   // Renamed or moved since it was last open: what was saved under the old path comes along before anything is read.
   for (const from of info.movedFrom ?? []) moveFolderStorage(from, info.root);
   rootInfo = info;
+  sessionLoading = true;
   gitLoaded = false;
   loadTreeOrder();
   loadMarks();
@@ -67,21 +70,27 @@ async function swapWorkspace(info: RootInfo): Promise<void> {
   const dirty = store.get<Record<string, string>>(hotExitKey(), {});
   expanded.clear();
   for (const d of s.expanded) expanded.add(d);
+  // The files are asked for along with the folders, not after them.
+  const files = Promise.all(s.tabs.map(loadBuffer));
+  files.catch(() => undefined); // awaited below, once the tree is up
+  const cwd = api.term.cwd(); // asked now: the main process is busy starting git by the time it is needed
+  cwd.catch(() => undefined);
   await Promise.all(['', ...s.expanded].map(loadDir));
   renderTree();
-  const loaded = await Promise.all(s.tabs.map(loadBuffer));
+  const loaded = await files;
   for (const b of loaded) {
     if (!b) continue;
     restoreBuffer(b, s, dirty);
     openTabs.push(b.path);
   }
   active = s.active && openTabs.includes(s.active) ? s.active : openTabs[0] ?? null;
+  sessionLoading = false;
   renderTabs(); renderEditor(); renderTree();
   restoreChat(SURFACES.ide);
   if (boardPageShowing() && boardFolder !== info.root) openBoard(); // its boxes are the last folder's
   void refreshLiveShare();
-  void holdStartup(refreshGit());
-  term.cwd = await api.term.cwd(); renderPs();
+  void refreshGit(); // the window doesn't wait for it: git takes a few hundred ms, and Source Control has its placeholder
+  term.cwd = await cwd; renderPs();
 }
 function resetWorkspace(): void {
   for (const b of buffers.values()) { b.ta?.remove(); b.big?.surface.remove(); }

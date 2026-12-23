@@ -78,17 +78,16 @@ function frontMatter(text: string): { name?: string; description?: string } {
 // are left out.
 async function skillsIn(dir: string, extra: SkillExtra): Promise<Skill[]> {
   const entries = await fsp.readdir(dir, { withFileTypes: true }).catch(() => [] as fs.Dirent[]);
-  const out: Skill[] = [];
-  for (const e of entries) {
+  const found = await Promise.all(entries.map(async (e): Promise<Skill | null> => {
     // A linked skill folder (how `npx skills` shares one between agents) counts too.
-    if (!(e.isDirectory() || e.isSymbolicLink()) || e.name.startsWith('.')) continue;
+    if (!(e.isDirectory() || e.isSymbolicLink()) || e.name.startsWith('.')) return null;
     const file = path.join(dir, e.name, 'SKILL.md');
     const text = await fsp.readFile(file, 'utf8').catch(() => null);
-    if (text == null) continue;
+    if (text == null) return null;
     const fm = frontMatter(text);
-    out.push({ ...extra, id: path.join(dir, e.name), file, folder: e.name, name: fm.name || e.name, description: fm.description || '' });
-  }
-  return out.sort((a, b) => a.name.localeCompare(b.name));
+    return { ...extra, id: path.join(dir, e.name), file, folder: e.name, name: fm.name || e.name, description: fm.description || '' };
+  }));
+  return found.filter(s => s !== null).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // Claude Code's installed plugins. installed_plugins.json is `{ version: 2, plugins: { "name@market": [install, …] } }`
@@ -97,21 +96,20 @@ async function claudePlugins(claudeHome: string): Promise<Plugin[]> {
   const read = async (f: string[]): Promise<any> => JSON.parse(await fsp.readFile(path.join(claudeHome, ...f), 'utf8'));
   const installed = await read(['plugins', 'installed_plugins.json']).catch(() => null);
   const enabled = (await read(['settings.json']).catch(() => null))?.enabledPlugins ?? {};
-  const out: Plugin[] = [];
-  for (const [id, raw] of Object.entries<any>(installed?.plugins ?? {})) {
+  const out = (await Promise.all(Object.entries<any>(installed?.plugins ?? {}).map(async ([id, raw]): Promise<Plugin | null> => {
     const inst = Array.isArray(raw) ? raw[0] : raw;
-    if (!inst?.installPath) continue;
+    if (!inst?.installPath) return null;
     const [name, marketplace = ''] = id.split('@');
     const manifest: PluginManifest = await fsp.readFile(path.join(inst.installPath, '.claude-plugin', 'plugin.json'), 'utf8').then(JSON.parse).catch(() => ({}));
-    out.push({
+    return {
       id, name, marketplace,
       version: inst.version || manifest.version || '',
       description: manifest.description || '',
       enabled: enabled[id] !== false,
       synced: false,
       skills: await skillsIn(path.join(inst.installPath, 'skills'), { agent: 'claude', scope: 'plugin', plugin: id, removable: false }),
-    });
-  }
+    };
+  }))).filter(p => p !== null);
   // Plugins synced from the Claude account: plugins/synced/<account>/<plugin>/ with a .claude-plugin/plugin.json,
   // and a <plugin>.meta.json beside it naming its marketplace. The account turns these on and off, not settings.json.
   const base = path.join(claudeHome, 'plugins', 'synced');
@@ -144,15 +142,16 @@ async function claudePlugins(claudeHome: string): Promise<Plugin[]> {
 // `npx skills`) is listed once, with every agent that has it in `agents`; its own folder (not a link) is the entry.
 async function userSkills(opts: Homes): Promise<UserSkill[]> {
   const byReal = new Map<string, UserSkill & { linked: boolean }>();
-  for (const src of skillSources(opts)) {
-    for (const k of await skillsIn(src.dir, { agent: src.agent, scope: src.scope, removable: true })) {
-      const real = await fsp.realpath(k.id).catch(() => k.id);
-      const linked = await fsp.lstat(k.id).then(st => st.isSymbolicLink(), () => false);
-      const had = byReal.get(real);
-      if (!had) { byReal.set(real, { ...k, real, linked, agents: [k.agent] }); continue; }
-      if (!had.agents.includes(k.agent)) had.agents.push(k.agent);
-      if (had.linked && !linked) byReal.set(real, { ...k, real, linked, agents: had.agents });
-    }
+  const found = await Promise.all(skillSources(opts).map(async src => Promise.all((await skillsIn(src.dir, { agent: src.agent, scope: src.scope, removable: true })).map(async k => ({
+    ...k,
+    real: await fsp.realpath(k.id).catch(() => k.id),
+    linked: await fsp.lstat(k.id).then(st => st.isSymbolicLink(), () => false),
+  })))));
+  for (const k of found.flat()) {
+    const had = byReal.get(k.real);
+    if (!had) { byReal.set(k.real, { ...k, agents: [k.agent] }); continue; }
+    if (!had.agents.includes(k.agent)) had.agents.push(k.agent);
+    if (had.linked && !k.linked) byReal.set(k.real, { ...k, agents: had.agents });
   }
   return [...byReal.values()].map(({ linked, ...k }) => k);
 }

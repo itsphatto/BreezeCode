@@ -200,16 +200,9 @@ card('Setup', 'Home and setup', 430, `The four steps of the first run: name, acc
 - Waiting for a browser sign-in shows the code, a copy button and Cancel.`, ['1.2', '1.3', '1.4', '1.5', '1.6', '7.4'],
 `<div class="cols" style="align-items:stretch"><div class="frame" style="padding:32px 24px;display:grid;gap:16px;align-content:center"><span class="wordmark"></span><h1 class="t-page">What should we call you?</h1>${input('Mina', 'Name')}${b('Continue', 'primary lg')}<div class="line" style="justify-content:center;gap:6px"><span class="dot on"></span><span class="dot"></span><span class="dot"></span></div></div><div class="frame" style="padding:24px;display:grid;gap:14px;align-content:center"><h1 class="t-page">Set up your tools</h1>${list([row('Claude Code', { pre: mark('claude'), sub: 'Version 3.1', tail: tag('Default', 'on as-btn') }), row('Codex', { pre: mark('codex'), sub: 'Not installed', tail: '<span class="btn sm">Install</span>' }), row('Git', { ic: 'gitBranch', sub: 'Version 2.51', tail: tag('Ready', 'ok as-btn') })])}${b('Continue', 'primary lg')}</div><div class="frame" style="padding:24px;display:grid;gap:14px;align-content:center"><h1 class="t-page">Sign in, or don't</h1>${b('Continue with GitHub', 'lg', 'github')}${b('Continue with Google', 'lg', 'google')}${check('I have read the Terms and Privacy Policy', 1)}${b('Continue as guest', 'primary lg')}</div></div>`, 980);
 
-card('AccountMenu', 'Home and setup', 270, `Your picture opens this: who you are, your other accounts, Usage and Settings.
+card('AccountMenu', 'Home and setup', 270, `Your picture opens this: who you are, Usage and Settings.
 
-- A tick marks the account in use. Click another to switch.
-- Removing an account is in its right-click menu and asks first. It replaces the five-second hold.`, ['2.5'], pop(`<div class="line" style="padding:6px 8px 10px;flex-wrap:nowrap"><span class="person lg">MK</span><div><b>Mina K.</b><div class="t-small">GitHub</div></div></div>` + list([row('Mina K.', { pre: '<span class="person">MK</span>', tail: i('check'), sel: 1 }), row('Work', { pre: '<span class="person">W</span>', sel: 0 }), row('Add account', { ic: 'plus' })]) + '<hr>' + list([row('Usage', { ic: 'chart' }), row('Settings', { ic: 'gear', end: 'Ctrl+,' }), row('Sign out', { ic: 'logout' })]), 260));
-
-card('TourBubble', 'Home and setup', 180, `A short tip that points at one button during the tour.
-
-- Title, one sentence, and two buttons: **Skip** ends the tour, **Show me** does the thing and moves on.
-- At most five stops on the first run. The rest wait in Menu, Help.
-- The button it points at gets a gray outline.`, ['1.7', '30.1'], `<div class="bubble"><b>Ask for a change here</b><p class="muted" style="margin:4px 0 12px">Describe it in your own words. The agent opens the files it needs.</p><div class="apart"><span class="t-small">1 of 5</span><span class="line" style="gap:6px">${b('Skip', 'quiet sm')}${b('Show me', 'primary sm')}</span></div></div>`);
+- One account at a time. Signing in with another replaces it.`, ['2.5'], pop(`<div class="line" style="padding:6px 8px 10px;flex-wrap:nowrap"><span class="person lg">MK</span><div><b>Mina K.</b><div class="t-small">GitHub</div></div></div>` + '<hr>' + list([row('Usage', { ic: 'chart' }), row('Settings', { ic: 'gear', end: 'Ctrl+,' }), row('Sign out', { ic: 'logout' })]), 260));
 
 /* ---------- Agent ---------- */
 card('PromptBox', 'Agent', 330, `Where you write to the agent. It looks the same on Home, in the chat and in each board box.

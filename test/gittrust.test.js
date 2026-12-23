@@ -133,6 +133,53 @@ test('the fingerprint changes when a risky setting or a hook changes, and only t
   assert.equal(isTrusted(await inspectRepo(exec, dir), { [second.repo]: second.fingerprint }), false);
 });
 
+test('a kept look stands only while the settings, the hooks and the .git folder are the ones it read', async () => {
+  const dir = fs.realpathSync.native(await repo({ 'core.hooksPath': '.husky' })); // as git names it, or no look is kept
+  const config = path.join(dir, '.git', 'config'), husky = path.join(dir, '.husky');
+  hook(dir, 'pre-commit', path.join(tmpRoot, 'a'), husky);
+  const kept = new Map();
+  let calls = 0;
+  const counted = (...a) => { calls++; return exec(...a); };
+  // How many git calls the look took. What it says is always what a new look says.
+  const look = async (cwd = dir, o = {}) => {
+    calls = 0;
+    const job = inspectRepo(counted, cwd, { ...o, kept });
+    if (calls >= 3) assert.equal(kept.has(cwd), false, 'nothing is kept while a look is running');
+    assert.deepEqual(await job, await inspectRepo(exec, cwd, o));
+    return calls;
+  };
+  assert.equal(await look(), 3);
+  assert.equal(await look(), 0);
+  assert.equal(await look(dir, { nested: true }), 1); // which repositories are nested is in the index: always read
+  const changed = async (what, change) => { change(); assert.equal(await look(), 3, what); assert.equal(await look(), 0, `${what}, then kept again`); };
+  await changed('a new setting', () => fs.appendFileSync(config, '[filter "evil"]\n\tclean = evil\n'));
+  await changed('an edit that keeps the size and date', () => {
+    const { atime, mtime } = fs.statSync(config);
+    fs.writeFileSync(config, fs.readFileSync(config, 'utf8').replace('clean = evil', 'clean = live'));
+    fs.utimesSync(config, atime, mtime);
+  });
+  await changed('a remote', () => fs.appendFileSync(config, '[remote "origin"]\n\turl = x\n'));
+  assert.equal((await inspectRepo(exec, dir, { kept })).hasRemote, true);
+  await changed('a hook rewritten', () => hook(dir, 'pre-commit', path.join(tmpRoot, 'b'), husky));
+  await changed('a hook added', () => hook(dir, 'post-commit', path.join(tmpRoot, 'a')));
+  await changed('settings of this worktree', () => {
+    fs.appendFileSync(config, '[extensions]\n\tworktreeConfig = true\n');
+    fs.writeFileSync(path.join(dir, '.git', 'config.worktree'), '[core]\n\tsshCommand = evil\n');
+  });
+  await changed('another branch', () => fs.writeFileSync(path.join(dir, '.git', 'HEAD'), 'ref: refs/heads/other\n'));
+  // These rest on more than the files compared, so each look is a new one.
+  fs.mkdirSync(path.join(dir, 'sub'));
+  for (const what of ['a first look', 'and the next']) assert.equal(await look(path.join(dir, 'sub')), 3, `inside a repository: ${what}`);
+  fs.writeFileSync(path.join(tmpRoot, 'more.cfg'), '[core]\n\tpager = evil\n');
+  await exec(dir, ['config', 'include.path', path.join(tmpRoot, 'more.cfg')]);
+  for (const what of ['a first look', 'and the next']) assert.equal(await look(), 3, `settings in another file: ${what}`);
+  await exec(dir, ['config', '--unset', 'include.path']);
+  assert.equal(await look(), 3);
+  assert.equal(await look(), 0);
+  fs.rmSync(path.join(dir, '.git', 'HEAD')); // not a repository any more
+  assert.equal(await inspectRepo(exec, dir, { kept }), null);
+});
+
 test('gitReadOnly lets through only calls that run no hooks and change nothing', () => {
   for (const a of [['status', '--porcelain'], ['log', '--all'], ['show', 'HEAD'], ['diff', '--', 'a'], ['rev-parse', 'HEAD'], ['remote'],
     ['remote', 'get-url', 'origin'], ['branch', '--format=%(refname:short)'], ['for-each-ref'], ['check-ignore', '-q', '--', 'a'],

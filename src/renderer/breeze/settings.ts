@@ -1,26 +1,24 @@
 /* ================= Settings ================= */
 // One pop-up for everything: the gear opens it (in the IDE and on Home) and turns while it is open.
-type SettingsTab = 'general' | 'appearance' | 'controls' | 'agents' | 'ssh' | 'wellbeing' | 'misc' | 'discord' | 'help' | 'dev';
+// Six sections in the side list; a section with more than one part splits into them by a sliding choice under its title.
+type SettingsTab = 'general' | 'look' | 'keys' | 'agents' | 'connections' | 'about';
 // The controller Discord puts beside a game's elapsed time (Lucide's gamepad-2), for the Discord tab's preview.
 // The same language art main.js hands Discord, so the preview shows what friends see.
 const DC_ICON_URL = 'https://raw.githubusercontent.com/leonardssh/vscord/main/assets/icons/';
 const DC_PAD = '<svg class="dc-pad" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59l-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258l-.017-.151A4 4 0 0 0 17.32 5z"/></svg>';
-const SETTINGS_TABS: [SettingsTab, string, string][] = [
-  ['general', 'General', 'gear'],
-  ['appearance', 'Appearance', 'palette'],
-  ['controls', 'Controls', 'keyboard'],
-  ['agents', 'Agents', 'terminal'],
-  ['ssh', 'SSH', 'globe'],
-  ['discord', 'Discord', 'discord'],
-  ['help', 'Help & About', 'info'],
-  ['wellbeing', 'Wellbeing', 'timer'],
-  ['misc', 'Miscellaneous', 'more'],
-  ['dev', 'Developer', 'code'],
+// Each section: its name, its icon ('' = the logo of the agent in use) and its parts. A part's id is its own everywhere.
+const SETTINGS_TABS: [SettingsTab, string, string, [string, string][]][] = [
+  ['general', 'General', 'gear', [['basics', 'Basics'], ['layout', 'Layout']]],
+  ['look', 'Look', 'palette', [['theme', 'Theme'], ['background', 'Background'], ['code', 'Code']]],
+  ['keys', 'Keys', 'keyboard', [['shortcuts', 'Shortcuts']]],
+  ['agents', 'Agents', '', [['agents', 'Agents'], ['instructions', 'Instructions'], ['suggestions', 'Suggestions'], ['access', 'Access']]],
+  ['connections', 'Connections', 'plug', [['ssh', 'SSH'], ['discord', 'Discord']]],
+  ['about', 'About', 'info', [['app', 'Breeze Code'], ['tools', 'Build tools'], ['languages', 'Languages'], ['dev', 'Developer']]],
 ];
-// Developer stays out of the list until its code is entered under Miscellaneous.
+// Developer stays out of About until its code is entered there.
 const DEV_CODE = 'developermode';
 const ONBOARDING_CODE = 'onboarding';
-const visibleSettingsTabs = () => SETTINGS_TABS.filter(([id]) => id !== 'dev' || appState.devMode);
+const settingsParts = (tab: SettingsTab): [string, string][] => (SETTINGS_TABS.find(t => t[0] === tab)?.[3] ?? []).filter(([id]) => id !== 'dev' || appState.devMode);
 // Developer mode shows on the app icon and the Discord logo.
 function applyDevMode(): void {
   background(api.win.devIcon(appState.devMode));
@@ -29,11 +27,9 @@ function applyDevMode(): void {
 // Agents the user has come first, then this order; anything else keeps its place after.
 const AGENT_ORDER = ['claude', 'codex', 'antigravity', 'gemini', 'opencode', 'copilot', 'local', 'openrouter', 'deepseek', 'dsh'];
 const agentRank = (a: DetectedAgent) => (a.found ? 0 : 100) + (AGENT_ORDER.indexOf(a.id) + 1 || AGENT_ORDER.length + 1);
-// Settings -> Agents -> API keys: each connected API agent with Remove; keys are added in the agent picker.
+// Settings -> Agents -> API keys: each connected API agent with Remove; the field to add one is under them.
 function apiKeyRowsHtml(agents: DetectedAgent[]): string {
-  const apis = agents.filter(a => a.api && a.found);
-  if (!apis.length) return '<p class="set-sub">No API keys yet. Paste one into Add an API key above.</p>';
-  return apis.map(a => settingRow(a.name, [a.keyUrl ? 'Key saved' : a.path ?? 'Local server', a.version].filter(Boolean).join(' · '),
+  return agents.filter(a => a.api && a.found).map(a => settingRow(esc(a.name), esc([a.keyUrl ? 'Key saved' : a.path ?? 'Local server', a.version].filter(Boolean).join(' · ')),
     `<button class="btn btn-sm" data-llm-remove="${escAttr(a.id)}">Remove</button>`)).join('');
 }
 // Settings -> Agents -> Instructions: text added to every agent run's prompt (teams.ts startAgentRun).
@@ -50,15 +46,18 @@ function withAgentInstructions(prompt: string): string {
 }
 // The local agent's web search runs on the user's own Brave Search API key, kept in main's secrets.
 let braveKeySaved = false; // read each time Settings opens
-let fullAccessOn = false; // kept by main, like the next one
+let fullAccessOn = true; // kept by main, like the next one
 let deviceControlOn = false; // kept by main, which checks it on every device tool call; read each time Settings opens
 const webSearchRowHtml = () => (braveKeySaved
-  ? settingRow('Web search', 'Brave Search key saved. Local agents can search the web.', '<button class="btn btn-sm" id="sBraveRemove">Remove</button>')
-  : settingRow('Web search', 'Add a Brave Search API key so local agents can search the web. <button class="link-btn" id="sBraveGet">Get a key</button>',
-    '<div class="set-code"><input class="input" id="sBraveKey" type="password" aria-label="Brave Search API key" placeholder="API key" autocomplete="off" spellcheck="false"><button class="btn btn-sm" id="sBraveSave" disabled>Save</button></div>'));
+  ? settingRow('Web search for local agents', 'Brave Search key saved', '<button class="btn btn-sm" id="sBraveRemove">Remove key</button>')
+  : settingRow('Web search for local agents', 'Needs a Brave Search key. <button class="link-btn" id="sBraveGet">Get a key</button>',
+    '<div class="set-code"><input class="input" id="sBraveKey" type="password" aria-label="Brave Search API key" placeholder="Brave Search key" autocomplete="off" spellcheck="false"><button class="btn btn-sm" id="sBraveSave" disabled>Save</button></div>'));
 let settingsTab: SettingsTab = 'general';
-let justSwitched = false;
+// The part each section shows; kept while Breeze runs, so a section comes back where you left it.
+const settingsPart: Record<SettingsTab, string> = { general: 'basics', look: 'theme', keys: 'shortcuts', agents: 'agents', connections: 'ssh', about: 'app' };
 const settingsRoot = () => document.querySelector<HTMLElement>('#modalRoot .scrim:not(.closing) .settings-modal');
+// Settings is open on this part.
+const settingsShows = (...parts: string[]) => !!settingsRoot() && !settingsQuery.trim() && parts.includes(settingsPart[settingsTab]);
 // The on/off switch (styles under "on/off switch" in breeze.css): a rounded track and a square knob that stretches as it slides.
 const switchHtml = (id: string, on: boolean, label: string) =>
   `<button class="switch ${on ? 'on' : ''}" id="${id}" role="switch" aria-checked="${on}" aria-label="${escAttr(label)}"><span class="sw-knob"></span></button>`;
@@ -161,7 +160,17 @@ function settleSwitch(el: HTMLElement, ms: number): void {
 const settingRow = (title: string, sub: string, control: string) =>
   `<div class="set-row"><div class="set-text"><div class="set-title">${title}</div>${sub ? `<div class="set-sub">${sub}</div>` : ''}</div><div class="set-ctl">${control}</div></div>`;
 const segHtml = (id: string, opts: [string, string][], cur: string) =>
-  `<div class="seg set-seg" id="${id}">${opts.map(([v, l]) => `<button data-v="${v}" class="${v === cur ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
+  `<div class="seg set-seg" id="${id}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" class="${v === cur ? 'on' : ''}" aria-pressed="${v === cur}">${esc(l)}</button>`).join('')}</div>`;
+const selectHtml = (id: string, opts: [string, string][], cur: string, aria: string) =>
+  `<select class="select" id="${id}" aria-label="${escAttr(aria)}">${opts.map(([v, l]) => `<option value="${escAttr(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+// Rows that only matter while a switch (or choice) is on: always in the page, so search finds them, but out of sight
+// until then. bindSettings opens and closes them.
+const settingsMore = (id: string, on: boolean, rows: string) => `<div class="set-more" data-more="${id}"${on ? '' : ' hidden'}>${rows}</div>`;
+// A switch with the shortcut that does the same.
+const keySwitchHtml = (act: string, id: string, on: boolean, label: string) =>
+  `${keyOf(act) ? `<kbd class="set-kbd">${esc(keyOf(act))}</kbd>` : ''}${switchHtml(id, on, label)}`;
+const sliderHtml = (id: string, min: number, max: number, v: number, unit: string, aria: string) =>
+  `<div class="set-volume"><input type="range" id="${id}" min="${min}" max="${max}" step="1" value="${v}" aria-label="${aria}"><span class="set-volume-val" id="${id}Val">${v}${unit}</span></div>`;
 // A font picker: every bundled font (all the code fonts), the generic system one, the current pick, and the
 // system fonts installed here.
 const fontSeen = new Map<string, boolean>();
@@ -172,20 +181,12 @@ const fontOffered = ([id, , stack]: FontChoice, i: number, cur: string) => {
   return fontSeen.get(first);
 };
 const fontSelectHtml = (id: string, list: FontChoice[], cur: string, aria: string) =>
-  `<select class="select" id="${id}" aria-label="${aria}">${list.filter((f, i) => fontOffered(f, i, cur))
-    .map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
-//change from "Active" to "Developer"
-const DEVELOPER_EMAILS = new Set(['lovephatto@gmail.com', 'itsphatto@icloud.com', 'yell0wcircle12345@gmail.com']);
+  selectHtml(id, list.filter((f, i) => fontOffered(f, i, cur)).map(([v, l]) => [v, l]), cur, aria);
 const TESTERS_EMAILS = new Set([''])
 
-// Settings → Appearance. Each card shows a small picture of the window in that theme.
-// The fourth field marks a description written as a (tongue-in-cheek) warning: it shows in red.
-const THEMES: [Theme, string, string, boolean?][] = [
-  ['dark', 'Default Dark', 'Soft charcoal.'],
-  ['contrast', 'High Contrast Dark', 'True black, sharper edges.'],
-  ['light', 'Light', '', true], // its line comes from LIGHT_JOKES
-];
-// Light's warning is a different joke each visit to Appearance (picking a theme keeps it):
+// Settings → Look → Theme. Each card shows a small picture of the window in that theme.
+const THEMES: [Theme, string][] = [['dark', 'Dark'], ['contrast', 'High contrast'], ['light', 'Light']];
+// Light carries a (tongue-in-cheek) warning in red, a different joke each visit to Theme (picking a theme keeps it):
 // 40 film and cartoon characters × 25 reactions = 1000.
 const LIGHT_WHO = ['Dracula', 'Darth Vader', 'Batman', 'Gollum', 'Gandalf', 'Shrek', 'Wednesday Addams', 'Edward Cullen',
   'Maleficent', 'Voldemort', 'Sauron', 'The Grinch', 'Squidward', 'Garfield', 'Scooby-Doo', 'Nemo', 'Buzz Lightyear', 'Elsa',
@@ -203,12 +204,10 @@ const LIGHT_WHAT = ['just squinted at this.', 'asked for sunglasses.', 'went bac
 const LIGHT_JOKES = LIGHT_WHO.flatMap(who => LIGHT_WHAT.map(what => `${who} ${what}`));
 
 let lightJoke = '';
-const themeCardHtml = ([id, name, sub, warn]: [Theme, string, string, boolean?]) =>
+const themeCardHtml = ([id, name]: [Theme, string]) =>
   `<button class="set-theme ${id === theme ? 'on' : ''}" data-theme-pick="${id}" aria-pressed="${id === theme}">
-    <span class="theme-swatch" data-swatch="${id}" aria-hidden="true"><span class="sw-bar"><i></i><i></i><i></i></span><span class="sw-side"><b></b><b></b><b></b></span><span class="sw-main"><b></b><b></b><b></b><b></b></span></span>
-    <span class="nm">${esc(name)}</span><span class="set-sub${warn ? ' set-warn' : ''}">${esc(id === 'light' ? (lightJoke ||= pickOther(LIGHT_JOKES, '')) : sub)}</span></button>`;
-// While a new theme paints in, the cards (and the note under them) show as shimmering placeholders for a beat,
-// then the real ones rise back in, drawn in the new colours.
+    <span class="theme-swatch" data-swatch="${id}" aria-hidden="true"><i></i><i></i><u></u><b></b></span>
+    <span class="nm">${esc(name)}</span><span class="set-dot" aria-hidden="true"></span>${id === 'light' ? `<span class="set-sub set-warn">${esc(lightJoke ||= pickOther(LIGHT_JOKES, ''))}</span>` : ''}</button>`;
 function setTheme(t: Theme): void {
   if (t === theme) return;
   theme = t;
@@ -266,57 +265,41 @@ function pickSynPreset(id: string): void {
   applySyntax();
 }
 applySyntax();
-const synChipHtml = (id: string, name: string, pressed: boolean) =>
-  `<button class="set-syn-chip" data-syn="${id}" aria-pressed="${pressed}"><span class="set-syn-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(name)}</span></button>`;
+const SYN_OWN: [string, string] = ['custom', 'Your own'];
+// A sample in the real font, size and colours, with the types and the minimap when they are on; then the pickers.
 function syntaxSettingsHtml(): string {
   const cur = synColors() ?? SYN_DEFAULTS[themeKey()];
-  const chips = [synChipHtml('default', 'Default', !synCustom && synPreset === 'default'), ...SYN_PRESETS.map(p => synChipHtml(p.id, p.name, !synCustom && synPreset === p.id))].join('');
   // Each colour is a button that opens the editor's own colour picker (colorpick.ts); its colour goes on from script.
-  const picks = SYN_SLOTS.map(([id, label], i) => `<button class="set-syn-pick" id="${id}" aria-label="${label} colour, ${cur[i]}" aria-haspopup="dialog"><i class="set-syn-sw"></i><span>${label}</span><code>${cur[i]}</code></button>`).join('');
-  return `<h5>Syntax colours</h5>
-      <div class="set-syn" role="group" aria-label="Syntax colour presets">${chips}</div>
-      <code class="set-syn-sample" aria-hidden="true"><span class="tk-com">// colours for your code</span>
-<span class="tk-kw">const</span> greeting = <span class="tk-str">"Hello, Breeze"</span>;
-<span class="tk-kw">return</span> greeting.<span class="tk-prop">length</span> + <span class="tk-num">42</span>;</code>
-      <div class="set-syn-custom"><div class="set-title">Custom colours</div><div class="set-sub">Keywords, strings and numbers. Picking one overrides the preset.</div>
-        <div class="set-syn-picks">${picks}<button class="btn btn-sm" id="sSynReset"${!synCustom && synPreset === 'default' ? ' disabled' : ''}>Reset</button></div></div>`;
-}
-// Paints the dots on the chips (colours go on from script) in the theme in use.
-function paintSynDots(pane: HTMLElement): void {
-  $$<HTMLElement>('[data-syn]', pane).forEach(chip => {
-    const c = chip.dataset.syn === 'default' ? SYN_DEFAULTS[themeKey()] : SYN_PRESETS.find(p => p.id === chip.dataset.syn)?.[themeKey()];
-    chip.querySelectorAll<HTMLElement>('i').forEach((dot, i) => c && dot.style.setProperty('--c', c[i]));
-  });
+  const picks = SYN_SLOTS.map(([id, label], i) => `<button class="btn btn-sm set-syn-pick" id="${id}" aria-label="${label} colour, ${cur[i]}" aria-haspopup="dialog"><i class="set-syn-sw"></i>${label}</button>`).join('');
+  const sets: [string, string][] = [['default', 'Default'], ...SYN_PRESETS.map(p => [p.id, p.name] as [string, string]), ...(synCustom ? [SYN_OWN] : [])];
+  return `<div class="set-syn-sample" aria-hidden="true"><code><span class="tk-com">// This is how your code looks</span>
+<span class="tk-kw">const</span> greeting${typeHintsOn ? '<span class="set-syn-type">: string</span>' : ''} = <span class="tk-str">"Hello, Breeze"</span>;
+<span class="tk-kw">return</span> greeting.<span class="tk-prop">length</span> + <span class="tk-num">42</span>;</code>${minimapOn ? '<span class="set-syn-map"><i></i><i></i><i></i></span>' : ''}</div>
+      ${settingRow('Code colours', '', selectHtml('sSyn', sets, synCustom ? 'custom' : synPreset, 'Code colours'))}
+      ${settingRow('Your own colours', 'Replaces the set above', `${picks}<button class="btn btn-sm btn-ghost" id="sSynReset"${!synCustom && synPreset === 'default' ? ' disabled' : ''}>Reset</button>`)}`;
 }
 // The colours the custom swatches last showed, so a redraw can morph from them to the new ones.
 let synShown: SynTriple | null = null;
 const SYN_SAMPLE_SLOT: Record<string, number> = { 'tk-kw': 0, 'tk-str': 1, 'tk-num': 2, 'tk-prop': 2 };
 function bindSyntaxSettings(pane: HTMLElement): void {
-  if (!pane.querySelector('.set-syn')) return;
-  paintSynDots(pane);
-  // A new preset: the selected chip's highlight glides over to it (like the theme cards), and the colours morph.
-  const pick = (id: string) => {
-    const from = pane.querySelector('[data-syn][aria-pressed="true"]')?.getBoundingClientRect();
-    pickSynPreset(id);
-    refreshSettings();
-    slideSelected(pane.querySelector<HTMLElement>(`[data-syn="${CSS.escape(id)}"]`), from);
-  };
-  $$<HTMLElement>('[data-syn]', pane).forEach(b => b.onclick = () => pick(b.dataset.syn ?? 'default'));
+  const sets = $<HTMLSelectElement>('#sSyn', pane);
+  if (!sets) return;
+  // A new set: the redraw morphs the colours over (showSlots). The dropdown reports a pick twice.
+  const pick = (id: string) => { pickSynPreset(id); refreshSettings(); };
+  sets.onchange = () => { if (sets.value !== (synCustom ? 'custom' : synPreset)) pick(sets.value); };
   const buttons = SYN_SLOTS.map(([id]) => $<HTMLButtonElement>(`#${id}`, pane));
   const current = (): SynTriple => synColors() ?? SYN_DEFAULTS[themeKey()];
-  // morph: each swatch eases from its old colour, its code blurs in, and the sample's tokens fade over. Off while
-  // the picker is dragged (that repaints every move).
+  // morph: each swatch eases from its old colour and the sample's tokens fade over. Off while the picker is dragged
+  // (that repaints every move).
   const showSlots = (morph: boolean) => {
     const was = synShown, now = current();
     const ease = { duration: 480, easing: SPRING };
     buttons.forEach((b, i) => {
-      const sw = $('.set-syn-sw', b), code = $('code', b);
+      const sw = $('.set-syn-sw', b);
       sw.style.setProperty('--c', now[i]);
-      code.textContent = now[i];
       b.setAttribute('aria-label', `${SYN_SLOTS[i][1]} colour, ${now[i]}`);
       if (!morph || !was || was[i] === now[i]) return;
       sw.animate([{ backgroundColor: was[i], transform: 'scale(.7)' }, { backgroundColor: now[i], transform: 'none' }], ease);
-      code.animate([{ opacity: 0, filter: 'blur(2px)', transform: 'translateY(2px)' }, { opacity: 1, filter: 'blur(0)', transform: 'none' }], ease);
     });
     if (morph && was) $$<HTMLElement>('.set-syn-sample span', pane).forEach(s => {
       const slot = SYN_SAMPLE_SLOT[s.className];
@@ -338,7 +321,10 @@ function bindSyntaxSettings(pane: HTMLElement): void {
       saveSyntax();
       applySyntax();
       showSlots(false);
-      $$('[data-syn]', pane).forEach(chip => chip.setAttribute('aria-pressed', 'false'));
+      if (sets.value !== 'custom') { // the added option makes the dropdown redraw its label (dropdowns.ts)
+        sets.add(new Option(SYN_OWN[1], SYN_OWN[0]));
+        sets.value = 'custom';
+      }
       $<HTMLButtonElement>('#sSynReset', pane).disabled = false;
       return true;
     },
@@ -347,13 +333,10 @@ function bindSyntaxSettings(pane: HTMLElement): void {
   $('#sSynReset', pane).onclick = () => pick('default');
 }
 
-/* ----- Backdrops: Glass and a Custom background sit behind the chosen theme, beside and under its cards. -----
+/* ----- Backdrops: Glass or your own picture behind the chosen theme (Settings → Look → Background). -----
    data-backdrop on <html> makes the theme's surfaces see-through (breeze.css). Glass lets the system blur the desktop
    behind the window (main.ts win:glass); a picture is drawn full-window behind the surfaces at --bd-o opacity. */
 type Backdrop = 'none' | 'glass' | 'image';
-const BACKDROPS: [Exclude<Backdrop, 'none'>, string, string][] = [
-  ['image', 'Custom background', 'Your own picture.'],
-];
 const BG_OPACITY_MIN = 10, BG_OPACITY_MAX = 100, BG_OPACITY_DEFAULT = 40;
 const savedBackdrop = store.get<string>('breeze.backdrop', 'none');
 const savedBgImage = store.get<unknown>('breeze.bgImage', null) as { url?: unknown; name?: unknown } | null;
@@ -398,7 +381,6 @@ function rollLabel(label: HTMLElement, text: string): void {
   label.textContent = text;
   rollText(label, from);
 }
-let swLook = ''; // the Custom background card's picture as last drawn, to cross-fade from
 // Glass's opacity knob (percent): the least share of each surface that stays solid. null: the theme's own (GLASS_RANGE).
 let glassFloor: number | null = store.get<number | null>('breeze.glassOpacity', null);
 if (glassFloor !== null) glassFloor = clamp(Math.round(Number(glassFloor)) || 34, 10, 90);
@@ -769,28 +751,30 @@ window.addEventListener('resize', () => {
   pictureResize = window.setTimeout(() => void tunePicture(), 250);
 });
 if (backdrop !== 'none') applyBackdrop();
-const backdropCardHtml = ([id, name, sub]: [Exclude<Backdrop, 'none'>, string, string]) =>
-  `<button class="set-theme ${id === backdrop ? 'on' : ''}" data-backdrop-pick="${id}" aria-pressed="${id === backdrop}">
-    <span class="theme-swatch" data-swatch="${id}" data-base="${theme}" aria-hidden="true"><span class="sw-bar"><i></i><i></i><i></i></span><span class="sw-side"><b></b><b></b><b></b></span><span class="sw-main"><b></b><b></b><b></b><b></b></span></span>
-    <span class="nm">${esc(name)}</span><span class="set-sub">${esc(sub)}</span></button>`;
-// The themes and Custom background side by side, with Glass and the picture's settings under them, all on one page.
-function themePickerHtml(): string {
-  const cards = THEMES.map(themeCardHtml).join('') + BACKDROPS.map(backdropCardHtml).join('');
-  // Glass is a switch under the themes, not a card. It and a picture are alternatives: turning one on turns the other off.
-  const glass = settingRow('Glass', 'See-through, frosted window. Windows 10, 11 and macOS.', switchHtml('sGlass', backdrop === 'glass', 'Glass'));
-  // The sliders go grey and still until Custom background or Glass is on (like Discord's options under its switch).
-  // Under Glass the opacity knob sets how solid the panels stay; Glass's blur is the system's own, so that one stays off.
-  const pictureOn = backdrop === 'image' && !!bgImage, glassOn = backdrop === 'glass';
-  const dim = (on: boolean, row: string) => `<div class="set-dim ${on ? '' : 'off'}"${on ? '' : ' inert'}>${row}</div>`;
-  const [oMin, oMax] = glassOn ? [10, Math.round(GLASS_RANGE[themeKey()][1] * 100)] : [BG_OPACITY_MIN, BG_OPACITY_MAX];
-  const oVal = glassOn ? glassOpacityNow() : bgOpacity, oOn = pictureOn || glassOn;
-  const options = `<div class="set-bd">${glass}
-      ${settingRow('Background picture', bgImage ? `${esc(bgImage.name)}${bgSize ? ` · ${bgSize}` : ''}` : 'Best at 1920 × 1080. Any picture fills the window.',
-        `<span class="set-btns"><button class="btn btn-sm" id="sBgPick">${bgImage ? 'Change' : 'Choose'}</button>${bgImage ? '<button class="btn btn-sm" id="sBgClear">Remove</button>' : ''}</span>`)}
-      ${dim(oOn, settingRow(glassOn ? 'Glass opacity' : 'Picture opacity', glassOn ? 'How solid the panels stay over the desktop.' : 'How strongly the picture shows through.', `<div class="set-volume set-font-size"><input type="range" id="sBgOpacity" min="${oMin}" max="${oMax}" step="1" value="${oVal}" aria-label="${glassOn ? 'Glass' : 'Picture'} opacity"${oOn ? '' : ' disabled'}><span class="set-volume-val" id="sBgOpacityVal">${oVal}%</span></div>`))}
-      ${dim(pictureOn, settingRow('Picture blur', glassOn ? 'Glass’s own blur is set by Windows or macOS.' : 'Softens the picture behind the panels.', `<div class="set-volume set-font-size"><input type="range" id="sBgBlur" min="0" max="${BG_BLUR_MAX}" step="1" value="${bgBlur}" aria-label="Picture blur"${pictureOn ? '' : ' disabled'}><span class="set-volume-val" id="sBgBlurVal">${bgBlur}px</span></div>`))}
-    </div>`;
-  return `<div class="set-themes">${cards}</div>${options}`;
+const BACKDROP_SUB: Record<Backdrop, string> = { none: 'The theme’s own colour', image: 'Your picture, behind every panel', glass: 'See-through and frosted, on Windows 10, 11 and macOS' };
+const glassMax = () => Math.round(GLASS_RANGE[themeKey()][1] * 100);
+// A small picture of the window over the background in use, then the choice and what goes with it.
+function backdropSettingsHtml(): string {
+  return `<div class="set-view" data-view="${backdrop}" aria-hidden="true"><span class="set-view-img"></span><span class="theme-swatch"><i></i><i></i><u></u><b></b></span></div>
+    ${settingRow('Background', BACKDROP_SUB[backdrop], segHtml('sBackdrop', [['none', 'Plain'], ['image', 'Picture'], ['glass', 'Glass']], backdrop))}
+    ${settingsMore('image', backdrop === 'image', `
+      ${settingRow('Picture', bgImage ? `${esc(bgImage.name)}${bgSize ? `, ${bgSize}` : ''}` : '', '<button class="btn btn-sm" id="sBgPick">Change</button><button class="btn btn-sm" id="sBgClear">Remove</button>')}
+      ${settingRow('Strength', '', sliderHtml('sBgOpacity', BG_OPACITY_MIN, BG_OPACITY_MAX, bgOpacity, '%', 'Picture strength'))}
+      ${settingRow('Blur', '', sliderHtml('sBgBlur', 0, BG_BLUR_MAX, bgBlur, 'px', 'Picture blur'))}`)}
+    ${settingsMore('glass', backdrop === 'glass', settingRow('Panel strength', 'Higher hides more of your desktop', sliderHtml('sGlassOpacity', 10, glassMax(), glassOpacityNow(), '%', 'Panel strength')))}`;
+}
+// The small picture follows the sliders as they move. Glass has no picture of the desktop to show, so breeze.css
+// stands Breeze's own sky in for it.
+function paintBackdropView(pane: HTMLElement, strength = bgOpacity, blur = bgBlur, panels = glassOpacityNow()): void {
+  const view = $('.set-view', pane);
+  if (!view) return;
+  const set = (k: string, v: string) => view.style.setProperty(k, v);
+  if (backdrop === 'image' && bgImage) {
+    set('--v-img', `url("${bgImage.url.replace(/"/g, '%22')}")`);
+    set('--v-o', String(strength / 100));
+    set('--v-blur', `${blur / 3}px`); // about a third of the window's size
+  }
+  set('--v-a', `${backdrop === 'glass' ? panels : backdrop === 'image' ? 100 - strength / 2 : 100}%`);
 }
 // The picture's size, read once it loads (shown under its name).
 function measureBg(): void {
@@ -818,15 +802,15 @@ function bindBackdropSettings(pane: HTMLElement): void {
     measureBg();
     return true;
   };
-  $$<HTMLElement>('[data-backdrop-pick]', pane).forEach(b => b.onclick = () => {
-    if (backdrop === 'image') { setBackdrop('none'); refreshSettings(); return; }
-    // The first time, Custom background asks for the picture straight away.
-    if (!bgImage) { background(choosePicture().then(ok => { if (ok) refreshSettings(); })); return; }
-    setBackdrop('image');
+  if (!$('#sBackdrop', pane)) return;
+  $$('#sBackdrop button', pane).forEach(b => b.onclick = () => {
+    const pick = b.dataset.v as Backdrop;
+    if (pick === backdrop) return;
+    // The first time, Picture asks for the picture straight away.
+    if (pick === 'image' && !bgImage) { background(choosePicture().then(ok => { if (ok) refreshSettings(); })); return; }
+    setBackdrop(pick);
     refreshSettings();
   });
-  const glassSwitch = $('#sGlass', pane);
-  if (glassSwitch) glassSwitch.onclick = () => { setBackdrop(backdrop === 'glass' ? 'none' : 'glass'); refreshSettings(); };
   $('#sBgPick', pane)?.addEventListener('click', () => background(choosePicture().then(ok => { if (ok) refreshSettings(); })));
   $('#sBgClear', pane)?.addEventListener('click', () => {
     bgImage = null; bgSize = '';
@@ -835,9 +819,9 @@ function bindBackdropSettings(pane: HTMLElement): void {
     refreshSettings();
   });
   // The picture's opacity and blur follow their knobs live (no redraw of the pane, which would drop the drag).
-  // `deferred`: dragging moves the knob and the number only, and the setting is applied when the mouse lets go (the
-  // opacity re-tints the whole window, too heavy to redo on every step of a drag).
-  const bdSlider = (id: string, min: number, max: number, unit: string, get: () => number, set: (v: number) => void, deferred = false) => {
+  // `paint`: dragging moves only the knob, the number and the small picture, and the setting is applied when the mouse
+  // lets go (the opacity re-tints the whole window, too heavy to redo on every step of a drag).
+  const bdSlider = (id: string, min: number, max: number, unit: string, get: () => number, set: (v: number) => void, paint?: (v: number) => void) => {
     const slider = $<HTMLInputElement>(`#${id}`, pane);
     if (!slider) return;
     const label = $(`#${id}Val`, pane);
@@ -849,6 +833,7 @@ function bindBackdropSettings(pane: HTMLElement): void {
       rollLabel(label, `${get()}${unit}`);
       bdShown.set(id, get());
       applyBackdropLook();
+      paintBackdropView(pane);
     };
     // Redrawn with another value (Glass turned on or off): the knob glides there instead of jumping.
     const was = bdShown.get(id), to = get();
@@ -860,11 +845,12 @@ function bindBackdropSettings(pane: HTMLElement): void {
       rollLabel(label, `${to}${unit}`);
       glideKnob(slider, clamp(was, min, max), to, min, max);
     }
-    if (deferred) {
+    if (paint) {
       slider.oninput = () => {
         const v = clamp(Math.round(+slider.value), min, max);
         setKnob(slider, v, min, max);
         rollLabel(label, `${v}${unit}`);
+        paint(v);
       };
       slider.onchange = () => show(+slider.value, false); // the mouse (or key) let go: the knob is already there
     } else slider.oninput = () => show(+slider.value);
@@ -872,42 +858,25 @@ function bindBackdropSettings(pane: HTMLElement): void {
   };
   if (backdrop === 'glass') {
     // Tuning starts over from the new least (a share tuned earlier would otherwise hold above it).
-    bdSlider('sBgOpacity', 10, Math.round(GLASS_RANGE[themeKey()][1] * 100), '%', glassOpacityNow, v => {
+    bdSlider('sGlassOpacity', 10, glassMax(), '%', glassOpacityNow, v => {
       if (v === glassOpacityNow()) return; // the first paint of the knob, or no change: tuning carries on
       glassFloor = v; store.set('breeze.glassOpacity', v);
       glassA = 0;
       startGlassTune();
-    }, true);
-  } else bdSlider('sBgOpacity', BG_OPACITY_MIN, BG_OPACITY_MAX, '%', () => bgOpacity, v => { bgOpacity = v; store.set('breeze.bgOpacity', v); }, true);
+    }, v => paintBackdropView(pane, bgOpacity, bgBlur, v));
+  } else bdSlider('sBgOpacity', BG_OPACITY_MIN, BG_OPACITY_MAX, '%', () => bgOpacity, v => { bgOpacity = v; store.set('breeze.bgOpacity', v); }, v => paintBackdropView(pane, v));
   bdSlider('sBgBlur', 0, BG_BLUR_MAX, 'px', () => bgBlur, v => { bgBlur = v; store.set('breeze.bgBlur', v); });
-  // The pictures on the Custom background card and the panel's swatch show the chosen picture.
-  const sw = pane.querySelector<HTMLElement>('[data-swatch="image"]');
-  if (sw) {
-    if (bgImage) sw.style.setProperty('--sw-img', `url("${bgImage.url.replace(/"/g, '%22')}")`); else sw.style.removeProperty('--sw-img');
-    // A picture added, changed or removed cross-fades on the card (and Remove fades in beside Change).
-    const look = getComputedStyle(sw).backgroundImage;
-    if (swLook && swLook !== look && !motionOff()) {
-      sw.animate([{ backgroundImage: swLook }, { backgroundImage: look }], { duration: 450, easing: 'ease' });
-      if (!swLook.includes('url(')) $('#sBgClear', pane)?.animate([{ opacity: 0, transform: 'scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 390, easing: SPRING });
-    }
-    swLook = look;
-  }
+  paintBackdropView(pane);
 }
 
-// The account card sits at the top of General.
+// Who you are, the first row of General: your name and how you signed in, or a Sign in button.
 function accountHtml(): string {
-  const others = accounts.accounts.map(a => `<div class="set-row"><div class="set-text"><div class="set-title">${esc(a.name)}</div><div class="set-sub">${esc(a.email ?? a.provider)}</div></div>
-      <div class="set-ctl set-acct-ctl">${accountKey(a) === accounts.active ? `<span class="pill ok set-active">${DEVELOPER_EMAILS.has(a.email?.toLowerCase() ?? '') ? 'Developer' : 'Active'}</span>` : `<button class="btn btn-sm" data-switch-acct="${escAttr(accountKey(a))}">Switch</button>`}</div></div>`).join('');
-  // Signed in: name with its provider beside it, and the email used to sign in under it. Signed out: a Sign in button.
-  const who = user
-    ? `<div class="set-title set-user-name"><span class="set-user-display">${esc(user.name)}</span><span class="set-user-provider">${esc(user.provider)}</span></div><div class="set-sub">${esc(user.email ?? user.login ?? '')}</div>`
-    : '<div class="set-title">Not signed in</div><div class="set-sub">Sign in to sync your name and picture.</div>';
-  return `<div class="set-user">${avatarHtml(user, user?.name ?? 'Not signed in')}<div class="set-user-text">${who}</div>
-      <div class="set-user-actions">${user ? '<button class="btn btn-sm btn-danger" id="sSignOut">Sign out</button>' : '<button class="btn btn-sm" id="sAddAcct">Sign in</button>'}</div></div>
-    ${others ? `<h5>Accounts</h5>${others}` : ''}`;
+  return `<div class="set-row set-who">${avatarHtml(user, user?.name ?? 'Not signed in')}<div class="set-text"><div class="set-title">${user ? esc(user.name) : 'Not signed in'}</div>
+      <div class="set-sub">${user ? esc([user.email ?? user.login, user.provider].filter(Boolean).join(' · ')) : 'Sign in to sync your name and picture'}</div></div>
+      <div class="set-ctl">${user ? '<button class="btn btn-sm btn-danger" id="sSignOut">Sign out</button>' : '<button class="btn btn-sm" id="sSignIn">Sign in</button>'}</div></div>`;
 }
 
-// Settings → Agents → Usage. The last numbers fetched are kept, so a redraw shows them while fresh ones load.
+// What each agent used, as last fetched (the prompt boxes' meters and Home show it).
 let agentUsage: AgentUsage | null = null;
 // When a window resets, written the way Claude's own usage page does: "11:00 PM" today, "Thu 8:00 PM" this week,
 // a date after that.
@@ -918,201 +887,79 @@ const resetText = (sec: number) => {
   if (at.getTime() - now.getTime() < 6 * 86_400_000) return `${at.toLocaleDateString([], { weekday: 'short' })} ${time}`;
   return at.toLocaleDateString([], { month: 'short', day: 'numeric' });
 };
-// Agents that report no usage at all: a greyed row with no token count, so they don't just go missing.
-const NO_USAGE = new Set(['antigravity', 'opencode', 'copilot']);
-function usageHtml(agents: DetectedAgent[]): string {
-  if (!agentUsage) return '<p class="set-sub shimmer-text">Loading usage</p>';
-  const u = agentUsage;
-  return agents.map(a => {
-    if (NO_USAGE.has(a.id)) return `<div class="usage-agent usage-off"><div class="usage-head">${brandMark('usage-mark', a.id, a.name[0])}<span class="set-title">${esc(a.name)}</span></div><div class="set-sub" data-k="${a.id}:none">${esc(a.name)} doesn't report usage</div></div>`;
-    const wins = u.limits[a.id] ?? [];
-    // Only Claude and Codex report their plan, when asked (notes says why it couldn't be); Codex signed in with an
-    // API key only once it has run since the last reset.
-    const none = a.api ? (a.billedBy ? `Billed by ${a.billedBy}` : 'No limit · runs on this computer')
-      : u.notes[a.id] ?? (a.id in u.limits ? 'Plan limits show up after its next run' : `${a.name} doesn't share its limits`);
-    // data-k names each part that can change, so a refresh updates it in place (see patchUsage).
-    const plan = wins.length ? wins.map(w => {
-      const left = Math.round(100 - w.used), k = `${a.id}:${w.label}`;
-      return `<div class="usage-win"><span class="usage-lbl">${esc(w.label)}</span><span class="usage-bar ${left <= 10 ? 'low' : ''}" data-k="${escAttr(k)}:bar" data-left="${left}"><i></i></span><span class="usage-left"><span data-k="${escAttr(k)}:left" data-n="${left}">${left}</span>% left${w.resetsAt ? ` · <span data-k="${escAttr(k)}:reset">resets ${resetText(w.resetsAt)}</span>` : ''}</span></div>`;
-    }).join('') : `<div class="set-sub" data-k="${a.id}:none">${esc(none)}</div>`;
-    const tokens = u.usage[a.id] ?? 0;
-    const count = `<span class="usage-tokens" title="${tokens.toLocaleString()} tokens"><span data-k="${a.id}:tokens" data-n="${tokens}" data-fmt="tokens">${tokenCount.format(tokens)}</span> tokens this month</span>`;
-    return `<div class="usage-agent"><div class="usage-head">${brandMark('usage-mark', a.id, a.name[0])}<span class="set-title">${esc(a.name)}</span>${count}</div>${plan}</div>`;
-  }).join('');
-}
 // "959.5M": Claude's count includes the cached context it re-reads every turn, so it runs into the millions.
 const tokenCount = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
-// Bar widths are set from script: the page's CSP blocks inline style attributes.
-const fillUsageBars = (root: ParentNode) => $$('.usage-bar', root).forEach(b => setUsageBar(b, b.dataset.left));
-// The width, and the fill's colour from green to red by what's left (breeze.css).
-function setUsageBar(b: HTMLElement, left = '0'): void {
-  b.style.setProperty('--left', `${left}%`);
-  b.style.setProperty('--usage-left', left);
-}
-// A changed number counts from its old value to the new one, easing in and out.
-function countTo(el: HTMLElement, from: number, to: number): void {
-  const show = (n: number) => { el.textContent = el.dataset.fmt === 'tokens' ? tokenCount.format(n) : String(n); };
-  const t0 = performance.now(), ms = 700;
-  const step = (now: number) => {
-    const t = Math.min(1, (now - t0) / ms), e = t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
-    show(Math.round(from + (to - from) * e));
-    if (t < 1 && el.isConnected && el.dataset.n === String(to)) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}
-// Numbers that land while the page is already open come in like the rest of it: each agent rises in turn, its bars
-// fill from empty and its numbers count up from zero.
-function usageArrive(el: HTMLElement): void {
-  $$('.usage-agent', el).forEach((a, i) => {
-    a.style.setProperty('--i', String(i));
-    a.classList.add('usage-in');
-    // Dropped once it's in, so later refreshes slide the bars without the entrance delay.
-    a.addEventListener('animationend', () => a.classList.remove('usage-in'), { once: true });
-  });
-  void el.offsetWidth; // lay the bars out empty first, so setting their width below slides them
-  $$<HTMLElement>('[data-n]', el).forEach(n => countTo(n, 0, Number(n.dataset.n)));
-  fillUsageBars(el);
-}
-// Same agents and windows as on screen: numbers count, bars slide (their width transitions) and other text rolls in.
-// Anything else (an agent or a window came or went) is redrawn.
-function patchUsage(el: HTMLElement, html: string): void {
-  const fresh = document.createElement('div');
-  fresh.innerHTML = html;
-  const keys = (r: ParentNode) => $$('[data-k]', r).map(x => x.dataset.k).join('|');
-  if (!el.childElementCount || keys(fresh) !== keys(el)) {
-    const arriving = !el.querySelector('.usage-agent'); // it was showing "Loading usage"
-    el.innerHTML = html;
-    if (arriving) usageArrive(el); else fillUsageBars(el);
-    return;
-  }
-  for (const n of $$('[data-k]', fresh)) {
-    const o = el.querySelector<HTMLElement>(`[data-k="${CSS.escape(n.dataset.k ?? '')}"]`);
-    if (!o) continue;
-    if (n.dataset.n !== undefined) {
-      if (n.dataset.n !== o.dataset.n) { const from = Number(o.dataset.n); o.dataset.n = n.dataset.n; countTo(o, from, Number(n.dataset.n)); }
-      if (o.parentElement && n.parentElement?.title) o.parentElement.title = n.parentElement.title;
-    } else if (o.classList.contains('usage-bar')) {
-      o.className = n.className;
-      o.dataset.left = n.dataset.left;
-      setUsageBar(o, n.dataset.left);
-    } else if (o.textContent !== n.textContent) {
-      o.textContent = n.textContent;
-      o.animate([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: SPRING });
-    }
-  }
-}
-// Fetches fresh numbers (agents used outside Breeze count too) and updates only if something changed.
-let usageShown = '';
-let usageTick = 0;
-// Antigravity, OpenCode and Copilot report neither limits nor tokens: they show as a greyed row that says so (NO_USAGE).
-const usageAgents = () => (appState.detect?.agents ?? []).filter(a => a.found).sort((a, b) => agentRank(a) - agentRank(b));
-function updateUsage(el: HTMLElement): void {
-  background(api.agent.usage().then(u => {
-    agentUsage = u;
-    if (typeof refreshComposers === 'function') refreshComposers();
-    const html = usageHtml(usageAgents());
-    if (!el.isConnected || (html === usageShown && el.childElementCount)) return;
-    usageShown = html;
-    patchUsage(el, html);
-  }));
-}
-window.addEventListener('focus', () => {
-  const el = settingsRoot()?.querySelector<HTMLElement>('#sUsage');
-  if (el) updateUsage(el);
-});
 
-function settingsBody(tab: SettingsTab): string {
-  switch (tab) {
-    case 'general': return `<h4>General</h4>
-      ${accountHtml()}
-      <h5>Preferences</h5>
-      ${settingRow('Sound', 'Clicks, typing ticks and agent chimes.', `<div class="set-volume"><button class="set-volume-ico" id="sVolumeIco" title="Mute" aria-label="Mute">${svgIcon(volumeIcon(sfx.volume), 14)}</button><input type="range" id="sVolume" min="0" max="100" step="1" value="${sfx.volume}" aria-label="Sound volume"><span class="set-volume-val" id="sVolumeVal">${sfx.volume}%</span></div>`)}
-      ${settingRow('Performance', powerNote(), segHtml('sPower', [['auto', 'Auto'], ['on', 'Always on'], ['off', 'Off']], powerInfo.mode))}
-      <h5>Editor</h5>
-      ${settingRow('Auto save', 'Off, a second after you stop typing, or when you switch tabs or windows.', segHtml('sAutoSave', [['off', 'Off'], ['delay', 'After delay'], ['focus', 'On focus change']], autoSave))}
-      ${settingRow('Format on save', `${keyOf('file.save') || 'Save'} tidies the file first, where its language server can. Auto save leaves it as typed.`, switchHtml('sFormatSave', formatOnSave, 'Format on save'))}
-      <h5>Layout</h5>
-      ${settingRow('Side bar', esc(keyOf('view.toggleSide')), switchHtml('sSide', layout.sideOpen, 'Side bar'))}
-      ${settingRow('Agents panel', esc(keyOf('view.toggleAgents')), switchHtml('sAgents', layout.agentsOpen, 'Agents panel'))}
-      ${settingRow('Terminal', esc(keyOf('term.toggle')), switchHtml('sTerm', layout.termOpen, 'Terminal'))}
-      ${settingRow('Preview', '', switchHtml('sPreview', layout.previewOpen, 'Preview'))}
-      ${settingRow('Reset layout', 'Put every panel back where it started.', '<button class="btn btn-sm" id="sResetLayout">Reset</button>')}
-      <h5>Explorer</h5>
-      ${settingRow('Compiled JS files', 'Show a .js compiled from the .ts beside it in the file tree.', switchHtml('sGenerated', showGenerated, 'Compiled JS files'))}
-      ${settingRow('File path on hover', 'Show a file\'s full path when you hover it in the file tree.', switchHtml('sPathTips', showPathTips, 'File path on hover'))}`;
-    case 'appearance': return `<h4>Appearance</h4>
-      <h5>Theme</h5>
-      ${themePickerHtml()}
-      <p class="set-sub"></p>
-      ${syntaxSettingsHtml()}
-      <h5>Text</h5>
-      ${settingRow('Code font', 'The editor, the terminal and the debugger.', fontSelectHtml('sCodeFont', CODE_FONTS, codeFont, 'Code font'))}
-      ${settingRow('Interface font', 'Menus, panels, chat and settings.', fontSelectHtml('sUiFont', UI_FONTS, uiFont, 'Interface font'))}
-      ${settingRow('Font size', 'Code in the editor and the debugger.', `<div class="set-volume set-font-size"><input type="range" id="sCodeSize" min="${CODE_SIZE_MIN}" max="${CODE_SIZE_MAX}" step="1" value="${codeSize}" aria-label="Code font size"><span class="set-volume-val" id="sCodeSizeVal">${codeSize}px</span></div>`)}
-      <h5>Editor</h5>
-      ${settingRow('Minimap', 'A zoomed-out view of the file beside the scrollbar. Click or drag it to scroll.', switchHtml('sMinimap', minimapOn, 'Minimap'))}
-      ${settingRow('Inline types', 'Types your code leaves out, shown at the end of their line where the language server knows them.', switchHtml('sTypeHints', typeHintsOn, 'Inline types'))}`;
-    case 'controls': return `<h4>Controls</h4>
-      <h5>Keybinds</h5>
-      <p class="set-sub">Click a shortcut, then press the new keys. Backspace removes it, Escape cancels.</p>
-      <div class="kb-tools"><input class="input" id="kbSearch" aria-label="Search keybinds" placeholder="Search commands or keys" spellcheck="false" autocomplete="off"><button class="btn btn-sm" id="kbResetAll">Reset all</button></div>
-      <div class="kb-list" id="kbList">${keyBindListHtml('')}</div>`;
+// One part's rows, by its id (SETTINGS_TABS).
+function settingsBody(part: string): string {
+  switch (part) {
+    case 'basics': return `${accountHtml()}
+      ${settingRow('Auto save', '', selectHtml('sAutoSave', [['off', 'Off'], ['delay', 'After a delay'], ['focus', 'When you leave the file']], autoSave, 'Auto save'))}
+      ${settingRow('Format on save', `${esc(keyOf('file.save') || 'Save')} tidies the file first. Auto save leaves it as typed`, switchHtml('sFormatSave', formatOnSave, 'Format on save'))}
+      ${settingRow('Power saver', powerNote(), selectHtml('sPower', [['auto', 'Automatic'], ['on', 'Always on'], ['off', 'Off']], powerInfo.mode, 'Power saver'))}
+      <h5>Sound</h5>
+      ${settingRow('Volume', 'Clicks, typing and agent chimes', `<button class="icon-btn set-volume-ico" id="sVolumeIco" title="Mute" aria-label="Mute">${svgIcon(volumeIcon(sfx.volume), 16)}</button>${sliderHtml('sVolume', 0, 100, sfx.volume, '%', 'Sound volume')}`)}
+      ${settingRow('Super Error Alert', 'Red window corners and a siren for 3 seconds when your program fails', switchHtml('sErrAlert', appState.superErrorAlert, 'Super Error Alert'))}
+      <h5>Breaks</h5>
+      ${wellbeingSettingsHtml()}`;
+    case 'layout': return `${settingRow('Side bar', '', keySwitchHtml('view.toggleSide', 'sSide', layout.sideOpen, 'Side bar'))}
+      ${settingRow('Agents panel', '', keySwitchHtml('view.toggleAgents', 'sAgents', layout.agentsOpen, 'Agents panel'))}
+      ${settingRow('Terminal', '', keySwitchHtml('term.toggle', 'sTerm', layout.termOpen, 'Terminal'))}
+      ${settingRow('Preview', '', keySwitchHtml('view.togglePreview', 'sPreview', layout.previewOpen, 'Preview'))}
+      ${settingRow('Reset layout', 'Puts every panel back where it started', '<button class="btn btn-sm" id="sResetLayout">Reset</button>')}
+      <h5>File list</h5>
+      ${settingRow('Show file path on hover', '', switchHtml('sPathTips', showPathTips, 'Show file path on hover'))}
+      ${settingRow('Show compiled JavaScript files', 'A .js made from the .ts beside it', switchHtml('sGenerated', showGenerated, 'Show compiled JavaScript files'))}`;
+    case 'theme': return `<div class="set-themes">${THEMES.map(themeCardHtml).join('')}</div>
+      ${settingRow('Interface font', 'Menus, chat and settings', fontSelectHtml('sUiFont', UI_FONTS, uiFont, 'Interface font'))}`;
+    case 'background': return backdropSettingsHtml();
+    case 'code': return `${syntaxSettingsHtml()}
+      ${settingRow('Code font', 'Also in the terminal and the debugger', fontSelectHtml('sCodeFont', CODE_FONTS, codeFont, 'Code font'))}
+      ${settingRow('Text size', '', sliderHtml('sCodeSize', CODE_SIZE_MIN, CODE_SIZE_MAX, codeSize, 'px', 'Code text size'))}
+      ${settingRow('Minimap', 'The whole file, small, beside the scroll bar', switchHtml('sMinimap', minimapOn, 'Minimap'))}
+      ${settingRow('Inline types', 'Shows types your code leaves out', switchHtml('sTypeHints', typeHintsOn, 'Inline types'))}`;
+    case 'shortcuts': return `<p class="set-sub">Click a shortcut, then press the new keys. Backspace removes it, Escape cancels.</p>
+      <div class="kb-list" id="kbList">${keyBindListHtml(kbQuery)}</div>`;
     case 'agents': {
-      const agents =[...appState.detect?.agents ?? []].sort((a, b) => agentRank(a) - agentRank(b));
-      // One row per agent, like the model menu: its logo, its name, the model it runs, and a check on the default.
+      const agents = [...appState.detect?.agents ?? []].sort((a, b) => agentRank(a) - agentRank(b));
+      // One row per agent: its logo, its name, the model it runs, and which one is the default.
       const list = agents.length
         ? agents.map(a => {
-          const face = `${modelMark(a, a.id)}<span class="nm">${esc(a.name)}</span>`;
-          const model = a.version && a.version !== 'default' ? versionLabel(a.version) : '';
+          const model = a.version && a.version !== 'default' ? versionLabel(a.version) : 'Installed';
+          const face = `${agentMark(a)}<span class="set-text"><span class="nm">${esc(a.name)}</span><span class="set-sub">${esc(a.found ? model : a.off ? 'Turned off' : 'Not installed')}</span></span>`;
           const on = a.id === appState.agent;
           return a.found
-            ? `<button class="set-agent" data-agent-pick="${a.id}" aria-pressed="${on}" title="${escAttr(a.name)}">${face}<span class="set-agent-model">${esc(model)}</span><span class="set-agent-check">${on ? svgIcon('check', 14) : ''}</span></button>`
+            ? `<button class="set-agent${on ? ' on' : ''}" data-agent-pick="${a.id}" aria-pressed="${on}">${face}${on ? '<span class="pill">Default</span>' : ''}</button>`
             : a.off
-            ? `<div class="set-agent missing" title="${escAttr(a.name)} is turned off">${face}<span class="set-agent-model">Turned off</span><button class="btn btn-sm btn-primary set-agent-install" data-llm-reconnect="${a.id}" aria-label="Reconnect ${escAttr(a.name)}">Reconnect</button></div>`
+            ? `<div class="set-agent missing">${face}<button class="btn btn-sm" data-llm-reconnect="${a.id}" aria-label="Reconnect ${escAttr(a.name)}">Reconnect</button></div>`
             // Not installed: the row stays, dimmed, with an Install button that runs the install command in a terminal.
-            : `<div class="set-agent missing" title="${escAttr(a.name)} is not installed">${face}<button class="btn btn-sm btn-primary set-agent-install" data-agent-install="${a.id}">Install</button></div>`;
+            : `<div class="set-agent missing">${face}<button class="btn btn-sm" data-agent-install="${a.id}" aria-label="Install ${escAttr(a.name)}">Install</button></div>`;
         }).join('')
         : '<p class="set-sub">No agents found yet. Install one and it shows up here.</p>';
-      return `<h4>Agents</h4>
-        <div class="set-agents">${list}</div>
-        ${settingRow('Add an API key', 'Gemini, OpenRouter, DeepSeek or a local LLM. Leave it empty to find Ollama or LM Studio.',
-          '<div class="set-code"><input class="input" id="sLlmKey" type="password" aria-label="API key" placeholder="API key" autocomplete="off" spellcheck="false"><button class="btn btn-sm" id="sLlmConnect">Add</button></div>')}
-        ${settingRow('Full access', 'In Build mode, agents can change any file on this computer and run any command without asking. Off, each agent keeps its own limits, though Claude Code and Copilot can still run commands.', switchHtml('sFullAccess', fullAccessOn, 'Full access'))}
-        <h5>Instructions</h5>
-        <p class="set-sub">Sent to every agent with each message: Claude, Codex and the rest, in chats, teams and the Agent Board.</p>
-        <div class="set-instructions-wrap"><textarea class="input set-instructions" id="sAgentInstructions" aria-label="Instructions for all agents" placeholder="e.g. Answer in English. Use TypeScript. Never commit without asking." spellcheck="false" rows="5" maxlength="${AGENT_INSTRUCTIONS_MAX}">${esc(agentInstructions)}</textarea></div>
-        ${aiCompleteSettingsHtml()}
-        <h5>Claude Code</h5>
-        ${settingRow('Remote Control', 'Your Claude Code chats also show in the Claude app and on claude.ai, and you can reply from there. Needs a Claude subscription sign-in.', switchHtml('sClaudeRemote', appState.claudeRemote, 'Remote Control'))}
-        ${settingRow('Device Control', 'Claude can take screenshots of your screen and use your mouse and keyboard. It asks you first in each reply.', switchHtml('sDeviceControl', deviceControlOn, 'Device Control'))}
+      return `<div class="set-agents">${list}</div>
         <h5>API keys</h5>
         ${apiKeyRowsHtml(agents)}
-        ${webSearchRowHtml()}
-        <h5>Agent Board</h5>
-        ${settingRow('Code', 'Each box shows the file its agent is editing, at the box\'s left.', switchHtml('sBoardCode', boardCodeOn, 'Show code in board boxes'))}
-        ${settingRow('Auto-relay', 'A request one agent makes of another is sent on its own. Off, each waits for Send.', switchHtml('sAutoRelay', relayQueue.auto, 'Auto-relay'))}
-        ${agents.some(a => a.found) ? `<h5>Usage</h5><div class="usage-list" id="sUsage">${usageHtml(usageAgents())}</div>` : ''}`;
+        <div class="set-row" data-find="Add an API key"><input class="input" id="sLlmKey" type="password" aria-label="API key for Gemini, OpenRouter or DeepSeek" placeholder="Paste a Gemini, OpenRouter or DeepSeek key, or leave empty to find a local model" autocomplete="off" spellcheck="false"><button class="btn" id="sLlmConnect">Add</button></div>
+        ${settingRow('Usage', 'What each agent used, and what is left of its plan', '<button class="btn btn-sm" id="sUsageOpen">Open</button>')}`;
     }
+    case 'instructions': return `<div class="set-field" data-find="Instructions for every agent"><p class="set-sub">Sent to every agent with each message</p>
+      <div class="set-instructions-wrap"><textarea class="input set-instructions" id="sAgentInstructions" aria-label="Instructions for all agents" placeholder="e.g. Answer in English. Use TypeScript. Never commit without asking." spellcheck="false" maxlength="${AGENT_INSTRUCTIONS_MAX}">${esc(agentInstructions)}</textarea></div>
+      <p class="set-sub set-count"><span>Works in chats, teams and the Agent Board</span><span id="sInstrCount"></span></p></div>`;
+    case 'suggestions': return aiCompleteSettingsHtml();
+    case 'access': return `${settingRow('Full access', fullAccessNote(), switchHtml('sFullAccess', fullAccessOn, 'Full access'))}
+      ${settingRow('Device Control', 'Lets Claude see your screen and use your mouse and keyboard. It asks first in each reply', switchHtml('sDeviceControl', deviceControlOn, 'Device Control'))}
+      ${settingRow('Remote Control', 'See and answer Claude Code chats in the Claude app. Needs a Claude subscription', switchHtml('sClaudeRemote', appState.claudeRemote, 'Remote Control'))}
+      ${webSearchRowHtml()}
+      <h5>Agent Board</h5>
+      ${settingRow('Send requests between agents', 'Off, each request waits for you', switchHtml('sAutoRelay', relayQueue.auto, 'Send requests between agents'))}
+      ${settingRow('Show code beside each chat', 'The file its agent is editing', switchHtml('sBoardCode', boardCodeOn, 'Show code beside each chat'))}`;
     case 'ssh': return sshSettingsHtml();
-    case 'wellbeing': return wellbeingSettingsHtml();
-    case 'misc': return `<h4>Miscellaneous</h4>
-      <h5>Vibe Code Mode</h5>
-      ${settingRow('Vibe Code Mode', 'Play your feed while agents work.', switchHtml('sVibe', appState.vibeArmed, 'Vibe Code Mode'))}
-      <h5>Feed</h5>
-      <div class="social-grid ${appState.vibeArmed ? '' : 'off'}" id="sFeeds"${appState.vibeArmed ? '' : ' inert'}></div>
-      <h5>Super Error Alert</h5>
-      ${settingRow('Super Error Alert', 'When a file you run or compile fails, the window’s corners flash red and a siren sounds for 3 seconds.', switchHtml('sErrAlert', appState.superErrorAlert, 'Super Error Alert'))}
-      <h5>Code</h5>
-      ${settingRow('Enter code', appState.devMode ? 'Developer is unlocked.' : '', '<div class="set-code"><input class="input" id="sCode" aria-label="Code" placeholder="Code" autocomplete="off" spellcheck="false"><button class="btn btn-sm" id="sCodeGo" disabled>Enter</button></div>')}`;
     case 'discord': {
       const a = discordActivity();
       const status = { on: 'Connected', off: 'Off', error: 'Not connected' }[discordState.state];
-      // With presence off, everything under the switch goes grey and can't be used, like the feeds under Vibe Code Mode.
-      const off = appState.discord ? '' : 'off';
-      return `<h4>Discord</h4>
-        ${settingRow('Rich presence', `Status: ${status}${discordState.why ? ` · ${esc(discordState.why)}` : ''}`, switchHtml('sDiscord', appState.discord, 'Discord presence'))}
-        <div class="set-dim ${off}"${off ? ' inert' : ''}>
-        ${settingRow('Show project and file names', 'Names can include client or employer names.', switchHtml('sDiscordDetails', appState.discordDetails, 'Show project and file names'))}
+      return `${settingRow('Show activity on Discord', `${status}${discordState.why ? `. ${esc(discordState.why)}` : ''}`, switchHtml('sDiscord', appState.discord, 'Show activity on Discord'))}
+        ${settingsMore('discord', appState.discord, `
+        ${settingRow('Show project and file names', 'Names can include client or employer names', switchHtml('sDiscordDetails', appState.discordDetails, 'Show project and file names'))}
         <h5>Friends will see</h5>
         <div class="discord-preview" role="img" aria-label="${escAttr(`Playing Breeze Code: ${a.details ?? ''}, ${a.state ?? ''}`)}">
           <div class="dc-head"><span>Playing</span>${svgIcon('more', 16)}</div>
@@ -1124,42 +971,45 @@ function settingsBody(tab: SettingsTab): string {
               <span class="dc-time">${DC_PAD}<span data-dc-since="${a.start ?? Date.now()}"></span></span></div>
           </div>
         </div>
-        <p class="set-sub">The Discord app must be running on this computer.</p></div>`;
+        <p class="set-sub">The Discord app must be running on this computer.</p>`)}`;
     }
-    case 'help': {
-      const engine = /Electron\/[\d.]+|Chrome\/[\d.]+/.exec(navigator.userAgent)?.[0] ?? '';
-      // Git, Node.js and the compilers, each with the setup card's installer when it's missing (bindToolButtons).
+    case 'app': return `${settingRow(`Version ${esc(appVersion)}`, esc(/Electron\/[\d.]+|Chrome\/[\d.]+/.exec(navigator.userAgent)?.[0]?.replace('/', ' ') ?? ''), '<button class="btn btn-sm" id="sNews">What’s new</button>')}
+      ${settingRow('Keyboard shortcuts', '', '<button class="btn btn-sm" id="sKeys">Open</button>')}
+      ${settingRow('Setup', 'Pick an agent and install what is missing', '<button class="btn btn-sm" data-set-cmd="help.setup">Run again</button>')}
+      ${settingRow('Memory use', '', '<button class="btn btn-sm" data-set-cmd="help.memory">Show</button>')}
+      ${settingRow('Enter a code', appState.devMode ? 'Developer is unlocked' : '', '<div class="set-code"><input class="input" id="sCode" aria-label="Code" placeholder="Code" autocomplete="off" spellcheck="false"><button class="btn btn-sm" id="sCodeGo" disabled>Enter</button></div>')}`;
+    // Build tools (Git, Node.js, the compilers) and language servers, each with the setup card's installer when it's
+    // missing (bindToolButtons).
+    case 'tools':
+    case 'languages': {
       const toolRow = (t: DetectedTool) => {
-        if (t.found) return settingRow(esc(t.name), esc(versionLabel(t.version) || 'Installed'), '<span class="pill ok">Ready</span>');
+        if (t.found) return settingRow(esc(t.name), esc(versionLabel(t.version)), '<span class="pill ok">Ready</span>');
         const { attrs, does } = toolInstall(t);
         return settingRow(esc(t.name), attrs ? 'Not installed' : esc(does),
           attrs ? `<button class="btn btn-sm" ${attrs} title="${escAttr(does)}" aria-label="${escAttr(`Install ${t.name}. ${does}`)}">${attrs.startsWith('data-get') ? 'Download' : 'Install'}</button>` : '');
       };
-      const tools = (appState.detect?.tools ?? []).map(toolRow).join('') || '<p class="set-sub shimmer-text">Checking this computer</p>';
-      // Language servers: autocomplete, go to definition and problems for each language. Optional, one row each.
-      const servers = (appState.detect?.servers ?? []).map(toolRow).join('');
-      return `<h4>Help & About</h4>
-      ${settingRow('Keyboard shortcuts', '', '<button class="btn btn-sm" data-set-cmd="help.keys">Show</button>')}
-      <h5>Tools</h5>
-      <div class="set-tools">${tools}</div>
-      ${servers ? `<h5>Language servers</h5><p class="set-sub">Autocomplete, go to definition and problems for each language.</p><div class="set-tools">${servers}</div>` : ''}
-      ${settingRow('About Breeze Code', `${engine ? `${esc(engine)} · ` : ''}v${esc(appVersion)}`, '')}`;
+      const list = (part === 'tools' ? appState.detect?.tools : appState.detect?.servers) ?? [];
+      const rows = list.map(toolRow).join('') || '<p class="set-sub shimmer-text">Checking this computer</p>';
+      return part === 'tools' ? rows : `<p class="set-sub">Adds suggestions, go to definition and problems for a language.</p>${rows}`;
     }
-    case 'dev': return `<h4>Developer</h4>
-      ${settingRow('Run setup again', 'Check your build tools and install what is missing.', '<button class="btn btn-sm" data-set-cmd="help.setup">Start</button>')}
-      ${settingRow('Developer tools', esc(keyOf('win.devtools')), '<button class="btn btn-sm" data-set-cmd="win.devtools">Toggle</button>')}
-      ${settingRow('Reload window', esc(keyOf('win.reload')), '<button class="btn btn-sm" data-set-cmd="win.reload">Reload</button>')}
-      ${settingRow('Classic switches', 'Use the flat on/off switch instead of the liquid one.', switchHtml('sClassicSwitch', classicSwitch, 'Classic switches'))}
-      ${settingRow('Turn off Developer', 'Hide this section again.', '<button class="btn btn-sm" id="sDevOff">Turn off</button>')}`;
+    case 'dev': return `${settingRow('Developer tools', '', `<kbd class="set-kbd">${esc(keyOf('win.devtools'))}</kbd><button class="btn btn-sm" data-set-cmd="win.devtools">Toggle</button>`)}
+      ${settingRow('Reload window', '', `<kbd class="set-kbd">${esc(keyOf('win.reload'))}</kbd><button class="btn btn-sm" data-set-cmd="win.reload">Reload</button>`)}
+      ${settingRow('Classic switches', 'Flat, in place of liquid glass', switchHtml('sClassicSwitch', classicSwitch, 'Classic switches'))}
+      ${settingRow('Hide Developer', '', '<button class="btn btn-sm" id="sDevOff">Hide</button>')}`;
+    default: return '';
   }
 }
+const fullAccessNote = () => (fullAccessOn
+  ? 'In Build mode, agents can change any file on this computer and run any command without asking'
+  : 'Each agent keeps its own limits, though Claude Code and Copilot can still run commands');
 
-/* ----- Controls: key binds ----- */
+/* ----- Keys: shortcuts ----- */
+let kbQuery = ''; // what the field above the list looks for
 // The rebindable commands by menu, filtered by name or key; each key is a button that records a new one.
 function keyBindListHtml(query: string): string {
   const q = query.trim().toLowerCase();
   const rows = keyBindRows().filter(r => !q || r.label.toLowerCase().includes(q) || keyOf(r.act).toLowerCase().includes(q) || r.menu.toLowerCase().includes(q));
-  if (!rows.length) return '<p class="set-sub">No matching commands.</p>';
+  if (!rows.length) return '<p class="set-sub">No shortcut matches. Try a command, or keys like Ctrl+B.</p>';
   let menu = '';
   return rows.map(r => {
     const head = r.menu !== menu ? `<div class="kb-group">${esc((menu = r.menu))}</div>` : '';
@@ -1200,6 +1050,14 @@ function recordKeyBind(el: HTMLElement, redraw: () => void): void {
 }
 // Window, capture phase: runs before the app's own shortcuts and before Escape closes Settings.
 window.addEventListener('keydown', e => {
+  const field = e.target as HTMLInputElement;
+  // Escape empties a filled search field first, and only then closes Settings.
+  if (!recording && e.key === 'Escape' && field.value && field.matches('.settings-modal .set-search input')) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    field.value = '';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  }
   if (!recording) return;
   e.preventDefault();
   e.stopImmediatePropagation();
@@ -1221,34 +1079,29 @@ document.addEventListener('pointerdown', e => {
   if (recording && !(e.target as HTMLElement).closest?.('[data-kb]')) stopRecording();
 }, true);
 
-// The side tab, top to bottom: who you are, a search box, then the sections in groups.
-const SETTINGS_GROUPS: [string, SettingsTab[]][] = [
-  ['', ['general', 'appearance', 'controls', 'agents']],
-  ['Remote', ['ssh']],
-  ['Apps', ['discord', 'wellbeing', 'misc']],
-  ['Support', ['help', 'dev']],
-];
 let settingsQuery = '';
 /* ----- Smart search: what's typed finds settings anywhere (a row's title and description, its section and part, a
    shortcut's command and keys), forgiving one typo per word and knowing a few other words for things. While there is a
    query the pane lists the results instead of a section; picking one opens its section on that row. ----- */
 interface SettingsHit {
-  tab: SettingsTab; part: number; partName: string; title: string; sub: string; key: string;
-  sel: string; n: number; // the row in its section: the nth match of sel
+  tab: SettingsTab; part: string; where: string; title: string; sub: string; key: string;
+  sel: string; n: number; // the row in its part: the nth match of sel
   score: number;
 }
 // What a row is found by, besides its own words.
 const SETTINGS_SYNONYMS: Record<string, string> = {
-  dark: 'theme', light: 'theme', colour: 'theme syntax', color: 'theme syntax colours', colors: 'theme syntax colours',
-  wallpaper: 'background picture', image: 'background picture', photo: 'background picture', transparent: 'glass opacity',
-  transparency: 'glass opacity', acrylic: 'glass', frosted: 'glass', mica: 'glass', blur: 'glass picture',
-  volume: 'sound', mute: 'sound', audio: 'sound', sfx: 'sound', noise: 'sound',
-  shortcut: 'keybinds', shortcuts: 'keybinds', hotkey: 'keybinds', hotkeys: 'keybinds', keyboard: 'keybinds', keys: 'keybinds',
-  zoom: 'font size', bigger: 'font size', smaller: 'font size', text: 'font size',
+  dark: 'theme', light: 'theme', colour: 'theme colours', color: 'theme colours', colors: 'theme colours', syntax: 'code colours',
+  wallpaper: 'background picture', image: 'background picture', photo: 'background picture', transparent: 'glass background panel',
+  transparency: 'glass background panel', opacity: 'strength', glass: 'background panel', acrylic: 'background panel', frosted: 'background panel', mica: 'background panel',
+  mute: 'volume', audio: 'sound', sfx: 'sound', noise: 'sound',
+  shortcut: 'keyboard shortcuts', hotkey: 'keyboard shortcuts', hotkeys: 'keyboard shortcuts', keybind: 'keyboard shortcuts', keybinds: 'keyboard shortcuts',
+  zoom: 'text size', bigger: 'text size', smaller: 'text size', fontsize: 'text size',
   typeface: 'font', fonts: 'font', monospace: 'code font', ligatures: 'code font', ui: 'interface font',
-  ai: 'agents', model: 'agents', models: 'agents', llm: 'agents',
-  autosave: 'auto save', login: 'sign account', logout: 'sign out', profile: 'account', presence: 'discord rich',
-  version: 'about', compiler: 'tools', compilers: 'tools', lsp: 'language servers', sidebar: 'side bar', highlight: 'syntax',
+  ai: 'agents suggestions', model: 'agents', models: 'agents', llm: 'agents', copilot: 'suggestions', autocomplete: 'suggestions',
+  autosave: 'auto save', login: 'signed', logout: 'signed', account: 'signed', profile: 'signed', presence: 'discord',
+  performance: 'power saver', battery: 'power saver', timer: 'break', wellbeing: 'break', siren: 'alert',
+  brave: 'web search', internet: 'web search', relay: 'requests', board: 'agent requests',
+  compiler: 'tools', compilers: 'tools', lsp: 'languages', sidebar: 'side bar', highlight: 'code colours', explorer: 'file',
 };
 const searchWords = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 // One typo apart: a letter wrong, missing or extra, or two side by side swapped.
@@ -1262,7 +1115,7 @@ function oneTypo(a: string, b: string): boolean {
 }
 // How well one typed word fits a field's words: whole word, start of a word, inside one, or a typo off. strict (a
 // row's section and part, shared by every row there): whole words and starts only, so it can't flood the results.
-function wordFit(q: string, hay: string[], strict = false): number {
+function wordFit(q: string, hay: string[], strict = false, typos = true): number {
   let best = 0;
   for (const w of hay) {
     if (w === q) return 3;
@@ -1270,30 +1123,28 @@ function wordFit(q: string, hay: string[], strict = false): number {
     else if (strict) continue;
     else if (q.length >= 3 && w.includes(q)) best = Math.max(best, 1.5);
     // A typo in a whole word, or (once five letters are typed) in the start of a longer one: "font" isn't "cont…".
-    else if (q.length >= 4 && w.length >= q.length && (oneTypo(q, w) || (q.length >= 5 && oneTypo(q, w.slice(0, q.length))))) best = Math.max(best, 1);
+    else if (typos && q.length >= 4 && w.length >= q.length - 1 && (oneTypo(q, w) || (q.length >= 5 && oneTypo(q, w.slice(0, q.length))))) best = Math.max(best, 1);
   }
   return best;
 }
-// Every row of every section, read from its markup (a template doesn't load the images in it). A row belongs to the
-// part (h5) above it (-1: before the first heading).
+// Every row of every part, read from its markup (a template doesn't load the images in it). `where`: its part and the
+// heading above it. A row whose own words don't name it says so in data-find.
+const SETTINGS_ROWS = ['.set-row', '.set-theme', '.set-agent', '.kb-row', '.set-field'];
 function settingsRows(): Omit<SettingsHit, 'score'>[] {
   const out: Omit<SettingsHit, 'score'>[] = [];
-  for (const [tab] of visibleSettingsTabs()) {
+  for (const [tab] of SETTINGS_TABS) for (const [part, name] of settingsParts(tab)) {
     const t = document.createElement('template');
-    t.innerHTML = settingsBody(tab);
-    let part = -1, partName = '', group = '';
+    t.innerHTML = settingsBody(part);
+    let head = '';
     const seen = new Map<string, number>();
-    t.content.querySelectorAll<HTMLElement>('h5, .set-row, .set-theme, .set-agent, .kb-group, .kb-row').forEach(el => {
+    t.content.querySelectorAll<HTMLElement>(['h5', '.kb-group', ...SETTINGS_ROWS].join()).forEach(el => {
       const text = (s: string) => el.querySelector(s)?.textContent?.trim() ?? '';
-      if (el.matches('.kb-group')) { group = el.textContent?.trim() ?? ''; return; }
-      const sel = el.matches('h5') ? 'h5' : el.matches('.set-row') ? '.set-row' : el.matches('.kb-row') ? '.kb-row' : el.matches('.set-agent') ? '.set-agent' : '.set-theme';
+      const sel = SETTINGS_ROWS.find(s => el.matches(s));
+      if (!sel) { head = el.textContent?.trim() ?? ''; return; }
       const n = seen.get(sel) ?? 0;
       seen.set(sel, n + 1);
-      if (sel === 'h5') { part++; partName = el.textContent?.trim() ?? ''; }
-      const title = sel === 'h5' ? partName : sel === '.set-row' ? text('.set-title') : sel === '.kb-row' ? text('.kb-label') : text('.nm');
-      if (!title) return;
-      const sub = sel === '.kb-row' ? group : sel === '.set-row' || sel === '.set-theme' ? text('.set-sub') : '';
-      out.push({ tab, part, partName: sel === 'h5' ? '' : partName, title, sub, key: sel === '.kb-row' ? text('.kb-key') : '', sel, n });
+      const title = el.dataset.find ?? text('.set-title, .kb-label, .nm');
+      if (title) out.push({ tab, part, where: head || (settingsParts(tab).length > 1 ? name : ''), title, sub: sel === '.set-theme' ? 'Theme' : text('.set-sub'), key: text('.kb-key'), sel, n });
     });
   }
   return out;
@@ -1301,18 +1152,19 @@ function settingsRows(): Omit<SettingsHit, 'score'>[] {
 // The rows that fit every typed word, best first: a title counts most, then the keys, the description, and where it is.
 // Words that say how, not what ("dark mode", "turn on sound"): skipped when something else was typed too.
 const SEARCH_FILLER = new Set(['mode', 'setting', 'settings', 'option', 'options', 'change', 'enable', 'disable', 'turn', 'on', 'off', 'the', 'a', 'an', 'to', 'how', 'my', 'set']);
-function searchSettings(query: string): SettingsHit[] {
+// Near misses count only when nothing fits as typed, so "dark" doesn't bring up "Mark".
+function searchSettings(query: string, typos = false): SettingsHit[] {
   const typed = searchWords(query), whole = query.trim().toLowerCase();
   const qs = typed.some(w => !SEARCH_FILLER.has(w)) ? typed.filter(w => !SEARCH_FILLER.has(w)) : typed;
   if (!qs.length) return [];
-  const labels = new Map(SETTINGS_TABS.map(([id, label]) => [id, label]));
+  const labels = new Map(SETTINGS_TABS.map(([id, label, , parts]) => [id, new Map(parts.map(([p, name]) => [p, `${label} ${name}`]))]));
   const hits: SettingsHit[] = [];
   for (const r of settingsRows()) {
     const title = searchWords(r.title), sub = searchWords(r.sub), key = searchWords(r.key);
-    const where = searchWords(`${labels.get(r.tab) ?? ''} ${r.partName}`);
+    const where = searchWords(`${labels.get(r.tab)?.get(r.part) ?? ''} ${r.where}`);
     let score = 0;
     for (const q of qs) {
-      let fit = Math.max(wordFit(q, title) * 4, wordFit(q, key) * 2, wordFit(q, sub) * 1.5, wordFit(q, where, true));
+      let fit = Math.max(wordFit(q, title, false, typos) * 4, wordFit(q, key, false, typos) * 2, wordFit(q, sub, false, typos) * 1.5, wordFit(q, where, true));
       const alt = SETTINGS_SYNONYMS[q];
       if (alt) for (const a of searchWords(alt)) fit = Math.max(fit, wordFit(a, title, true) * 2.4, wordFit(a, where, true) * 1.2);
       if (!fit) { score = 0; break; }
@@ -1320,9 +1172,11 @@ function searchSettings(query: string): SettingsHit[] {
     }
     if (!score) continue;
     const t = r.title.toLowerCase();
+    if (r.key.toLowerCase() === whole) score += 20; // the very keys that were typed
     if (t.startsWith(whole)) score += 8; else if (t.includes(whole)) score += 4;
     hits.push({ ...r, score });
   }
+  if (!hits.length && !typos) return searchSettings(query, true);
   return hits.sort((a, b) => b.score - a.score).slice(0, 40);
 }
 // Text with the typed words lit up.
@@ -1336,135 +1190,176 @@ let settingsHits: SettingsHit[] = [];
 // The pane while searching: the results, each with where it lives, or a note that nothing fits.
 function renderSettingsSearch(m: HTMLElement): void {
   const pane = $('.set-pane', m);
-  const fresh = pane.dataset.tab !== 'search';
+  const fresh = pane.dataset.at !== 'search';
   settingsHits = searchSettings(settingsQuery);
-  const tabs = new Map(SETTINGS_TABS.map(([id, label, icon]) => [id, { label, icon }]));
+  const labels = new Map(SETTINGS_TABS.map(([id, label]) => [id, label]));
   const q = settingsQuery.trim();
-  const rows = settingsHits.map((h, i) => {
-    const t = tabs.get(h.tab)!;
-    const ico = t.icon === 'discord' ? '<span class="set-nav-img" aria-hidden="true"></span>' : svgIcon(t.icon, 16);
-    const path = [t.label, h.partName].filter(Boolean).map(esc).join(' › ');
-    return `<button class="set-hit" type="button" data-hit="${i}"><span class="set-hit-ico">${ico}</span>
-      <span class="set-hit-txt"><span class="set-hit-path">${path}</span><b>${markHits(h.title, q)}</b>${h.sub ? `<small>${markHits(h.sub, q)}</small>` : ''}</span>
-      ${h.key ? `<span class="set-hit-key">${esc(h.key)}</span>` : ''}</button>`;
-  }).join('');
-  pane.innerHTML = `<h4>Search</h4>
-    <p class="set-sub set-hit-count">${settingsHits.length ? `${settingsHits.length} result${settingsHits.length === 1 ? '' : 's'} for “${esc(q)}”` : `Nothing matches “${esc(q)}”. Try another word.`}</p>
+  const rows = settingsHits.map((h, i) => `<button class="set-hit" type="button" data-hit="${i}">
+      <span class="set-text"><span class="set-title">${markHits(h.title, q)}</span><span class="set-sub">${[labels.get(h.tab) ?? '', h.where].filter(Boolean).map(esc).join(' › ')}</span></span>
+      ${h.key ? `<kbd class="set-kbd">${esc(h.key)}</kbd>` : ''}</button>`).join('');
+  pane.innerHTML = `<p class="set-sub" role="status">${settingsHits.length ? `${settingsHits.length} result${settingsHits.length === 1 ? '' : 's'} for “${esc(q)}”` : `Nothing matches “${esc(q)}”. Try another word.`}</p>
     <div class="set-results">${rows}</div>`;
-  pane.dataset.tab = 'search';
-  if (fresh) { $('.set-main', m).scrollTop = 0; staggerIn(pane.querySelectorAll('.set-hit'), 1); }
-  $('.set-dash', m)?.classList.add('hidden');
+  pane.dataset.at = 'search';
+  if (fresh) { pane.scrollTop = 0; staggerIn(pane.querySelectorAll('.set-hit'), 1); }
   renderSettingsNav(m);
 }
-function settingsNavHeadHtml(): string {
-  return `<div class="set-profile"></div>
-    <label class="set-search">${svgIcon('search', 15)}<input id="setSearch" type="search" placeholder="Search" aria-label="Search settings" autocomplete="off" spellcheck="false"></label>
-    <div class="set-nav-list"></div>`;
+// An agent's own logo. modelMark gives Codex OpenAI's knot, which is its models' maker, not the agent.
+const agentMark = (a: DetectedAgent): string => (a.id === 'codex' ? brandMark('menu-ico', a.id, 'C') : modelMark(a, a.id));
+// One logo melts into another: both blur in one box whose filter (#melt, breeze.html) pulls the blur back to a hard
+// edge, so the shapes run together and part again. The filter changes nothing at either end, so neither end jumps.
+function meltLogo(was: HTMLElement, now: HTMLElement): void {
+  if (motionOff() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const matrix = $('#melt feColorMatrix'), box = document.createElement('span'), t0 = performance.now();
+  box.className = 'logo-melt';
+  now.replaceWith(box);
+  box.append(was, now);
+  const draw = (at: number) => {
+    if (!box.isConnected) return; // the list was redrawn meanwhile
+    const x = clamp((at - t0) / 420, 0, 1), p = x < .5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2;
+    if (x === 1) { now.removeAttribute('style'); box.replaceWith(now); return; }
+    const hard = 1 + 7 * Math.sin(Math.PI * p);
+    matrix.setAttribute('values', `1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${hard} ${.4 * (1 - hard)}`);
+    Object.assign(was.style, { opacity: String(Math.min(1, 2 - 2 * p)), filter: `blur(${2 * p}px)` });
+    Object.assign(now.style, { opacity: String(Math.min(1, 2 * p)), filter: `blur(${2 - 2 * p}px)` });
+    requestAnimationFrame(draw);
+  };
+  draw(t0);
 }
-const settingsProfileHtml = () =>
-  `${avatarHtml(user, '')}<div class="set-profile-txt"><b>${esc(displayName() ?? 'Not signed in')}</b>
-    ${user
-      // The email the account signed in with (or its login when the provider gave none); it still opens General.
-      ? `<button class="set-profile-edit set-profile-mail" type="button" data-go-tab="general" title="${escAttr(user.email ?? user.login ?? user.provider)}">${esc(user.email ?? user.login ?? user.provider)}</button>`
-      : `<button class="set-profile-edit" type="button" data-go-tab="general">Sign in${svgIcon('pencil', 12)}</button>`}</div>`;
-// Redraws the side tab where it changed: who you are, and the sections (Developer comes and goes, search narrows them).
+// The side list, and the title over the pane with its parts (or the shortcut search). Each is redrawn only when it is
+// another one, so the field keeps what was typed and the choice can slide.
 function renderSettingsNav(m: HTMLElement): void {
-  const prof = $('.set-profile', m), list = $('.set-nav-list', m);
-  if (prof) { const html = settingsProfileHtml(); if (prof.innerHTML !== html) prof.innerHTML = html; }
-  if (list) { const html = settingsNavListHtml(); if (list.innerHTML !== html) list.innerHTML = html; }
+  const searching = !!settingsQuery.trim();
+  const agent = selectedAgent() ?? appState.detect?.agents.find(a => a.found);
+  const nav = SETTINGS_TABS.map(([id, label, icon]) => {
+    const on = id === settingsTab && !searching;
+    return `<button class="set-item${on ? ' on' : ''}" type="button" data-set-tab="${id}" aria-label="${label}"${on ? ' aria-current="page"' : ''}>${icon || !agent ? svgIcon(icon || 'terminal', 18) : agentMark(agent)}<span>${label}</span></button>`;
+  }).join('');
+  const list = $('.set-nav-list', m), head = $('.set-head', m);
+  if (list.dataset.html !== nav) {
+    const logo = () => $$<HTMLElement>('[data-set-tab="agents"] :is(.model-mark, .menu-ico)', list).at(-1); // mid-melt: the newer one
+    const was = logo();
+    list.dataset.html = nav;
+    list.innerHTML = nav;
+    const now = logo();
+    if (was && now && was.className !== now.className) meltLogo(was, now);
+  }
+  const parts = searching ? [] : settingsParts(settingsTab);
+  const at = [searching ? 'search' : settingsTab, ...parts.map(p => p[0])].join();
+  if (head.dataset.at !== at) {
+    head.dataset.at = at;
+    head.innerHTML = `<h4>${searching ? 'Search' : SETTINGS_TABS.find(t => t[0] === settingsTab)![1]}</h4>
+      ${parts.length > 1 ? segHtml('setParts', parts, settingsPart[settingsTab]) : ''}
+      ${!searching && settingsTab === 'keys' ? `<div class="kb-tools"><label class="set-search">${svgIcon('search', 16)}<input id="kbSearch" aria-label="Search shortcuts" placeholder="Search shortcuts" value="${escAttr(kbQuery)}" spellcheck="false" autocomplete="off"></label><button class="btn btn-ghost" id="kbResetAll">Reset all</button></div>` : ''}`;
+  }
+  $$('#setParts button', head).forEach(b => {
+    const on = b.dataset.v === settingsPart[settingsTab];
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
 }
-function settingsNavListHtml(): string {
-  const q = settingsQuery.trim().toLowerCase();
-  const labels = new Map(visibleSettingsTabs().map(([id, label, icon]) => [id, { label, icon }]));
-  const hits = q ? settingsHits : [];
-  const groups = SETTINGS_GROUPS.map(([head, ids]) => {
-    const items = ids.filter(id => labels.has(id)).map(id => {
-      const { label, icon } = labels.get(id)!;
-      // Searching: a section shows when its name or anything in it matches; picking it goes to its best hit's part.
-      let at = -1;
-      if (q) {
-        const best = hits.find(h => h.tab === id);
-        if (!best && !label.toLowerCase().includes(q)) return '';
-        at = best?.part ?? -1;
-      }
-      // Discord's logo is drawn by CSS (a mask over the text colour), so it follows the theme.
-      const iconHtml = icon === 'discord' ? '<span class="set-nav-img" aria-hidden="true"></span>' : svgIcon(icon, 17);
-      const on = id === settingsTab && !q;
-      return `<button class="set-item${on ? ' on' : ''}" data-set-tab="${id}"${at > 0 ? ` data-at="${at}"` : ''}${on ? ' aria-current="page"' : ''}>${iconHtml}<span>${esc(label)}</span></button>`;
-    }).join('');
-    return items ? `<div class="set-group">${head ? `<h6>${esc(head)}</h6>` : ''}${items}</div>` : '';
-  }).filter(Boolean);
-  return groups.length ? groups.join('<hr class="set-sep">') : '<p class="set-nav-empty">No settings match.</p>';
-}
-// A new section picked: its highlight flows from the old row (`from`, measured before the side tab was redrawn) to
-// the new one. The edge facing the new row runs ahead and the other catches up, so the box stretches between the two
-// like a drop and settles; the new row keeps its plain look until it lands.
-function flowNavPill(nav: HTMLElement, from: DOMRect | undefined): void {
-  const flying = nav.querySelector<HTMLElement>('.set-pill');
-  if (flying) from = flying.getBoundingClientRect(); // picked again on the way: it carries on from where it is
-  flying?.remove();
-  const el = nav.querySelector<HTMLElement>('.set-item.on');
-  if (!el || !from || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const to = el.getBoundingClientRect(), box = nav.getBoundingClientRect();
-  if (Math.abs(to.top - from.top) < 1) return;
-  const k = box.width / nav.offsetWidth || 1; // on-screen pixels per CSS pixel, should the dialog be scaled
-  const top = (r: DOMRect) => (r.top - box.top) / k + nav.scrollTop;
-  const bottom = (r: DOMRect) => nav.clientHeight - top(r) - r.height / k;
+// A new pick in the side list or in a sliding choice: its highlight flows from the old one (`from`, measured before the
+// redraw) to the new one. The edge facing the new one runs ahead and the other catches up, so the box stretches between
+// the two like a drop and settles; the new one keeps its plain look until it lands.
+const settingsPicked = (box: Element | null) => box?.querySelector('.set-pill') ?? box?.querySelector('.on') ?? null; // on its way: from where it is
+function flowPill(box: HTMLElement | null, from: DOMRect | undefined): void {
+  const el = box?.querySelector<HTMLElement>('.on');
+  box?.querySelector('.set-pill')?.remove();
+  if (!box || !el || !from || motionOff() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const to = el.getBoundingClientRect(), at = box.getBoundingClientRect();
+  const down = Math.abs(to.top - from.top) >= 1;
+  if (!down && Math.abs(to.left - from.left) < 1) return;
+  const k = at.width / box.offsetWidth || 1; // on-screen pixels per CSS pixel, should the dialog be scaled
+  const start = (r: DOMRect) => (down ? r.top - at.top : r.left - at.left) / k;
+  const end = (r: DOMRect) => (down ? at.bottom - r.bottom : at.right - r.right) / k;
+  const [a, b] = down ? ['top', 'bottom'] : ['left', 'right'], [c, d] = down ? ['left', 'right'] : ['top', 'bottom'];
   const pill = document.createElement('div');
   pill.className = 'set-pill';
-  Object.assign(pill.style, { left: `${(to.left - box.left) / k}px`, width: `${to.width / k}px`, top: `${top(to)}px`, bottom: `${bottom(to)}px` });
-  nav.append(pill);
+  const cross = down ? [(to.left - at.left) / k, (at.right - to.right) / k] : [(to.top - at.top) / k, (at.bottom - to.bottom) / k];
+  Object.assign(pill.style, { [a]: `${start(to)}px`, [b]: `${end(to)}px`, [c]: `${cross[0]}px`, [d]: `${cross[1]}px`, background: getComputedStyle(el).backgroundColor });
+  box.append(pill);
   // Both edges spring: the trailing one starts late and overshoots a touch, so the drop wobbles as it settles.
-  const ms = 420, lead = SPRING, trail = 'cubic-bezier(.6, 0, .25, 1.12)', down = to.top > from.top;
-  pill.animate({ top: [`${top(from)}px`, `${top(to)}px`] }, { duration: ms, easing: down ? trail : lead });
-  pill.animate({ bottom: [`${bottom(from)}px`, `${bottom(to)}px`] }, { duration: ms, easing: down ? lead : trail }).onfinish = () => pill.remove();
+  // SPRING passes its mark by 4.6% of the way; where that would push the drop out of its track, it eases in instead.
+  const ms = 420, trail = 'cubic-bezier(.6, 0, .25, 1.12)', ahead = down ? to.top > from.top : to.left > from.left;
+  const lead = !down && (ahead ? end(from) - end(to) : start(from) - start(to)) * .046 > (ahead ? end(to) : start(to)) ? 'cubic-bezier(.22, 1, .36, 1)' : SPRING;
+  pill.animate({ [a]: [`${start(from)}px`, `${start(to)}px`] }, { duration: ms, easing: ahead ? trail : lead });
+  pill.animate({ [b]: [`${end(from)}px`, `${end(to)}px`] }, { duration: ms, easing: ahead ? lead : trail }).onfinish = () => pill.remove();
   el.animate([{ background: 'transparent' }, { background: 'transparent' }], { duration: ms });
 }
-// Scrolls the pane to one of its parts (an h5), as a search result asks.
-function showSettingsPart(m: HTMLElement, i: number): void {
-  const h = $$('.set-pane h5', m)[i];
-  const main = $('.set-main', m);
-  if (!h || !main) return;
-  const top = h.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - 16;
-  main.scrollTo({ top, behavior: smoothScroll() });
+// Another section or part. The old page slides away and the new one follows it in: a section up or down, as if the list
+// were one long page; a part sideways, the way its choice moved.
+function goSettings(m: HTMLElement, tab: SettingsTab, part = settingsPart[tab]): void {
+  const newTab = tab !== settingsTab || !!settingsQuery;
+  if (!newTab && part === settingsPart[tab]) return;
+  const nav = $('.set-nav-list', m), pane = $('.set-pane', m);
+  const navFrom = settingsPicked(nav)?.getBoundingClientRect(), segFrom = settingsPicked($('#setParts', m))?.getBoundingClientRect();
+  const order = newTab ? SETTINGS_TABS.map(t => t[0] as string) : settingsParts(tab).map(p => p[0]);
+  const dir = settingsQuery ? 0 : Math.sign(newTab ? order.indexOf(tab) - order.indexOf(settingsTab) : order.indexOf(part) - order.indexOf(settingsPart[tab]));
+  settingsTab = tab;
+  settingsPart[tab] = part;
+  if (settingsQuery) { settingsQuery = ''; $<HTMLInputElement>('#setSearch', m).value = ''; }
+  const page = newTab ? $('.set-page', m) : pane;
+  const slide = dir !== 0 && !motionOff() && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let ghost: HTMLElement | null = null;
+  if (slide) {
+    $$('.set-ghost', m).forEach(g => g.remove()); // picked again on the way
+    ghost = page.cloneNode(true) as HTMLElement;
+    ghost.classList.add('set-ghost');
+    ghost.inert = true;
+    ghost.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+    Object.assign(ghost.style, { top: `${page.offsetTop}px`, left: `${page.offsetLeft}px`, width: `${page.offsetWidth}px`, height: `${page.offsetHeight}px` });
+    page.after(ghost); // after the live page, so lookups still find that one first
+    const old = newTab ? $('.set-pane', ghost) : ghost;
+    old.scrollTop = pane.scrollTop;
+  }
+  pane.scrollTop = 0;
+  bindSettings(m, slide);
+  if (ghost) {
+    const move = (d: number) => (newTab ? `translateY(${d}px)` : `translateX(${d}px)`), d = (newTab ? 56 : 36) * dir;
+    ghost.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: move(-d), filter: 'blur(2px)' }],
+      { duration: newTab ? 220 : 160, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' }).onfinish = () => ghost?.remove();
+    for (const el of [page, pane]) el.getAnimations().forEach(a => { if (a.id === 'set-slide') a.cancel(); });
+    page.animate([{ opacity: 0, transform: move(d), filter: 'blur(2px)' }, { opacity: 1, transform: 'none', filter: 'none' }],
+      { id: 'set-slide', duration: 460, delay: 60, easing: SPRING, fill: 'backwards' });
+  }
+  if (newTab) flowPill(nav, navFrom); else flowPill($('#setParts', m), segFrom);
+}
+// Rows that came or went with their switch open and close by height; closing plays on the rows, then hides them.
+function moveSettingsMore(el: HTMLElement, open: boolean): void {
+  if (motionOff() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  el.hidden = false;
+  const h = `${el.offsetHeight}px`, shut = { height: '0px', opacity: 0, overflow: 'clip' }, full = { height: h, opacity: 1, overflow: 'clip' };
+  el.inert = !open;
+  el.animate(open ? [shut, full] : [full, shut], { duration: open ? 420 : 240, easing: open ? SPRING : 'cubic-bezier(.4, 0, .2, 1)' })
+    .onfinish = () => { if (!open) el.hidden = true; };
 }
 
-// slide: a section picked in the side tab, which slides the whole pane in (switchTab), so its rows don't stagger in too.
+// slide: a section or part just picked, which slides in whole (goSettings), so its rows don't stagger in too.
 function bindSettings(m: HTMLElement, slide = false): void {
-  if (settingsTab === 'dev' && !appState.devMode) settingsTab = 'general';
+  if (settingsPart.about === 'dev' && !appState.devMode) settingsPart.about = 'app';
   // Searching: the results stand in for the section, through redraws that come in meanwhile too.
   if (settingsQuery.trim()) { renderSettingsSearch(m); return; }
-  const pane = $('.set-pane', m);
+  const pane = $('.set-pane', m), at = `${settingsTab}/${settingsPart[settingsTab]}`, same = pane.dataset.at === at;
   // Switches are rebuilt with the pane, so remember where each knob was (mid-drag or mid-slide too) and slide on from there.
   const prevSwitch = new Map<string, string>();
   pane.querySelectorAll<HTMLElement>('.switch').forEach(s => prevSwitch.set(s.id, getComputedStyle(s).getPropertyValue('--complete')));
   // Held switches and how long their bubble stays up: 0.1s after a drag is let go, a tap's whole slide otherwise.
   const prevHeld = new Map([...pane.querySelectorAll<HTMLElement>('.switch[data-active]')].map(s => [s.id, s.dataset.dropped ? SETTLE_DROP : SETTLE_TAP]));
-  if (pane.dataset.tab !== settingsTab) lightJoke = ''; // a fresh joke for each visit
-  // A part greyed out by its switch (Discord presence, Vibe Code Mode's feeds) fades there and back. The pane is
-  // rebuilt below, so the new copy takes over from exactly how the old one looked, even mid-fade: turning presence on
-  // redraws the pane again when Discord answers, and a fade that restarted from the on/off state was cut short there.
-  // Coming back eases in more slowly than greying out.
-  const DIMMABLE = '.set-dim, .social-grid';
-  const was = pane.dataset.tab === settingsTab ? $$<HTMLElement>(DIMMABLE, pane).map(el => ({ opacity: getComputedStyle(el).opacity, filter: getComputedStyle(el).filter })) : [];
+  if (!same) lightJoke = ''; // a fresh joke for each visit
+  // Where the sliding choices and the rows behind a switch stood, to move on from.
+  const wasSeg = new Map(same ? $$<HTMLElement>('.set-seg', pane).map(s => [s.id, settingsPicked(s)?.getBoundingClientRect()]) : []);
+  const agentRects = () => ({ row: settingsPicked($('.set-agents', pane))?.getBoundingClientRect(), tag: pane.querySelector('.set-agent .pill')?.getBoundingClientRect() });
+  const wasAgent = same ? agentRects() : null;
+  const wasMore = new Map(same ? $$<HTMLElement>('.set-more', pane).map(el => [el.dataset.more, !el.hidden && !el.inert]) : []);
   // Each row's title and description, by its control's id (else its title), so text a redraw changes blurs in, like
-  // the opacity knob's row turning from Picture to Glass.
+  // what Full access means when it is turned off.
   const rowKey = (r: HTMLElement) => r.querySelector('.set-ctl [id]')?.id || (r.querySelector('.set-title')?.textContent ?? '');
   const rowText = () => new Map($$<HTMLElement>('.set-row', pane).map(r => [rowKey(r), [r.querySelector<HTMLElement>('.set-title'), r.querySelector<HTMLElement>('.set-sub')]]));
-  const wasText = pane.dataset.tab === settingsTab ? new Map(Array.from(rowText(), ([k, els]) => [k, els.map(el => el?.textContent ?? '')])) : null;
-  // The usage bars keep their place through a redraw of the same section (another agent picked): rebuilt, they filled again.
-  const keptUsage = pane.dataset.tab === settingsTab ? pane.querySelector('#sUsage') : null;
-  // How far the rows' entrance has got, if a redraw of the same section lands mid-way (accounts answer ~70ms after
-  // Settings opens): the new rows carry on from there instead of all popping in at once.
-  const entering = pane.dataset.tab === settingsTab
+  const wasText = same ? new Map(Array.from(rowText(), ([k, els]) => [k, els.map(el => el?.textContent ?? '')])) : null;
+  // How far the rows' entrance has got, if a redraw of the same part lands mid-way: the new rows carry on from there instead of all popping in at once.
+  const entering = same
     ? $$<HTMLElement>('.stagger-item', pane).at(-1)?.getAnimations().find(a => (a as CSSAnimation).animationName === 'staggerRowIn')?.currentTime
     : null;
-  pane.innerHTML = settingsBody(settingsTab);
-  if (keptUsage) {
-    // Put back into the page, its entrance (staggerIn's class) would play again: it is already in.
-    for (const el of [keptUsage, ...keptUsage.querySelectorAll('.stagger-item, .usage-in')]) el.classList.remove('stagger-item', 'usage-in');
-    pane.querySelector('#sUsage')?.replaceWith(keptUsage);
-  }
+  pane.innerHTML = settingsBody(settingsPart[settingsTab]);
   if (wasText) {
     for (const [k, els] of rowText()) {
       els.forEach((el, i) => {
@@ -1474,37 +1369,26 @@ function bindSettings(m: HTMLElement, slide = false): void {
       });
     }
   }
-  $$<HTMLElement>(DIMMABLE, pane).forEach((el, i) => {
-    const from = was[i];
-    if (!el || !from) return;
-    const to = { opacity: getComputedStyle(el).opacity, filter: getComputedStyle(el).filter };
-    if (to.opacity === from.opacity && to.filter === from.filter) return;
-    const off = el.classList.contains('off');
-    el.animate([from, to], { duration: off ? 300 : 450, easing: off ? 'ease' : 'cubic-bezier(.4, 0, .2, 1)' });
+  $$<HTMLElement>('.set-seg', pane).forEach(s => flowPill(s, wasSeg.get(s.id)));
+  // Another default agent: the highlight flows to its row and the Default tag rides along.
+  const tag = pane.querySelector<HTMLElement>('.set-agent .pill');
+  if (tag && wasAgent?.tag) {
+    flowPill($('.set-agents', pane), wasAgent.row);
+    const dy = wasAgent.tag.top - tag.getBoundingClientRect().top;
+    if (Math.abs(dy) >= 1 && !motionOff()) tag.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 420, easing: SPRING });
+  }
+  $$<HTMLElement>('.set-more', pane).forEach(el => {
+    const open = !el.hidden;
+    if ((wasMore.get(el.dataset.more) ?? open) !== open) moveSettingsMore(el, open);
   });
-  // Light's joke stays on one line: one that would wrap is swapped for another that fits.
-  const joke = pane.querySelector<HTMLElement>('[data-theme-pick="light"] .set-sub');
-  for (let i = 0; joke && joke.scrollWidth > joke.clientWidth && i < 40; i++) joke.textContent = lightJoke = pickOther(LIGHT_JOKES, lightJoke);
   // A new section's rows come in one after another; redraws of the same section (a switch flipped) just appear.
-  if (pane.dataset.tab !== settingsTab || entering != null) {
-    pane.dataset.tab = settingsTab;
+  if (!same || entering != null) {
+    pane.dataset.at = at;
     if (!slide) {
       staggerIn(pane.children);
-      staggerIn(pane.querySelectorAll('.set-agents > *, .set-tools > *, .set-themes > *, .set-bd > *, .set-syn > *, .set-syn-picks > *'), 2);
+      staggerIn(pane.querySelectorAll('.set-agents > *, .set-themes > *'), 2);
     }
-    pane.querySelector('.set-themes')?.classList.add('grow'); // the theme pictures' code lines grow in
     if (entering != null) for (const el of pane.querySelectorAll('.stagger-item')) for (const a of el.getAnimations()) if ((a as CSSAnimation).animationName === 'staggerRowIn') a.currentTime = entering;
-  }
-  // Just switched accounts: the account card turns over to the new one and Active pops onto its row.
-  if (justSwitched) {
-    justSwitched = false;
-    $('.set-user', pane)?.animate(
-      [{ opacity: 0, transform: 'translateY(8px) scale(.98)', filter: 'blur(3px)' }, { opacity: 1, transform: 'none', filter: 'none' }],
-      { duration: 570, easing: SPRING });
-    $('.set-active', pane)?.animate(
-      [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1)' }],
-      { duration: 630, delay: 120, easing: SPRING_BOUNCE, fill: 'backwards' });
-    $$('[data-switch-acct]', pane).forEach(b => b.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 450, delay: 120, easing: SPRING, fill: 'backwards' }));
   }
   // A rebuilt switch starts where the old knob was (mid-drag or mid-slide too) and slides on with its own CSS
   // transition, so it moves exactly as fast as a switch that was never rebuilt.
@@ -1531,16 +1415,20 @@ function bindSettings(m: HTMLElement, slide = false): void {
   const layoutSwitch = (id: string, act: string) => on(id, () => { run(act); refreshSettings(); });
   const seg = (id: string, fn: (v: string) => void) => $$(`#${id} button`, pane).forEach(b => b.onclick = () => fn(b.dataset.v ?? ''));
 
-  if (settingsTab === 'ssh') bindSshSettings(pane);
+  // The dropdown reports a pick twice, so only a new value counts.
+  const pickFrom = (id: string, cur: () => string, fn: (v: string) => void) => { const el = $<HTMLSelectElement>(`#${id}`, pane); if (el) el.onchange = () => { if (el.value !== cur()) fn(el.value); }; };
+
+  $$('#setParts button', m).forEach(b => b.onclick = () => goSettings(m, settingsTab, b.dataset.v));
+  if (settingsPart[settingsTab] === 'ssh') bindSshSettings(pane);
   // General
-  seg('sPower', v => { if (v !== powerInfo.mode) setPowerMode(v as PowerMode); });
-  seg('sAutoSave', v => { const m = AUTO_SAVE_MODES.find(x => x === v); if (m && m !== autoSave) { setAutoSave(m); refreshSettings(); } });
+  pickFrom('sPower', () => powerInfo.mode, v => setPowerMode(v as PowerMode));
+  pickFrom('sAutoSave', () => autoSave, v => { const mode = AUTO_SAVE_MODES.find(x => x === v); if (mode) setAutoSave(mode); });
   layoutSwitch('sSide', 'view.toggleSide');
   layoutSwitch('sAgents', 'view.toggleAgents');
   layoutSwitch('sTerm', 'term.toggle');
   layoutSwitch('sPreview', 'view.togglePreview');
   layoutSwitch('sResetLayout', 'view.resetLayout');
-  // Appearance
+  // Look
   on('sFormatSave', () => { formatOnSave = !formatOnSave; store.set('breeze.formatOnSave', formatOnSave); refreshSettings(); });
   on('sTypeHints', () => { setTypeHints(!typeHintsOn); refreshSettings(); });
   on('sMinimap', () => { setMinimap(!minimapOn); refreshSettings(); });
@@ -1551,8 +1439,9 @@ function bindSettings(m: HTMLElement, slide = false): void {
     if (pick === theme) return;
     const from = pane.querySelector('[data-theme-pick].on')?.getBoundingClientRect();
     setTheme(pick);
-    refreshSettings();
-    slideSelected(pane.querySelector<HTMLElement>(`[data-theme-pick="${CSS.escape(theme)}"]`), from);
+    // Marked in place, not redrawn: the old card's dot springs out as the new one's springs in.
+    $$('[data-theme-pick]', pane).forEach(c => { c.classList.toggle('on', c === b); c.setAttribute('aria-pressed', String(c === b)); });
+    slideSelected(b, from);
   });
   bindBackdropSettings(pane);
   bindSyntaxSettings(pane);
@@ -1578,8 +1467,8 @@ function bindSettings(m: HTMLElement, slide = false): void {
       if (codeSize !== was) sfx.play('slide');
     }, { passive: false });
   }
-  // Controls
-  const kbList = $('#kbList', pane), kbSearch = $<HTMLInputElement>('#kbSearch', pane);
+  // Keys
+  const kbList = $('#kbList', pane), kbSearch = $<HTMLInputElement>('#kbSearch', m);
   if (kbList && kbSearch) {
     // Keys whose text changed in the redraw (a new bind, a reset, a key moved off another command) fade in.
     const redraw = () => {
@@ -1590,8 +1479,8 @@ function bindSettings(m: HTMLElement, slide = false): void {
         if (was != null && was !== b.textContent) { const now = b.textContent ?? ''; b.textContent = was; setKeyText(b, now); }
       });
     };
-    kbSearch.oninput = redraw;
-    $('#kbResetAll', pane).onclick = () => { resetKeyBinds(); redraw(); toast('Every shortcut is back to its default'); };
+    kbSearch.oninput = () => { kbQuery = kbSearch.value; redraw(); };
+    $('#kbResetAll', m).onclick = () => { resetKeyBinds(); redraw(); toast('Every shortcut is back to its default'); };
     kbList.onclick = e => {
       const t = e.target as HTMLElement;
       const reset = t.closest<HTMLElement>('[data-kb-reset]');
@@ -1610,7 +1499,6 @@ function bindSettings(m: HTMLElement, slide = false): void {
     saveApp(); renderAgentBar(); updateScmGenBtn();
     refreshSettings();
   });
-  if ($('#sEffort', pane)) seg('sEffort', v => { setEffort(v as EffortLevel); renderAgentBar(); refreshSettings(); });
   $$('[data-agent-install]', pane).forEach(b => b.onclick = async () => {
     const ag = appState.detect?.agents.find(a => a.id === b.dataset.agentInstall);
     if (!ag) return;
@@ -1665,7 +1553,9 @@ function bindSettings(m: HTMLElement, slide = false): void {
   }
   const instrEl = $<HTMLTextAreaElement>('#sAgentInstructions', pane);
   if (instrEl) {
-    instrEl.oninput = () => setAgentInstructions(instrEl.value);
+    const count = () => { $('#sInstrCount', pane).textContent = `${instrEl.value.length.toLocaleString()} of ${AGENT_INSTRUCTIONS_MAX.toLocaleString()}`; };
+    instrEl.oninput = () => { setAgentInstructions(instrEl.value); count(); };
+    count();
     rotatePlaceholder(instrEl, instrEl.placeholder, [instrEl.placeholder]); // one example: it only blurs away and back
   }
   $$<HTMLButtonElement>('[data-llm-remove]', pane).forEach(b => b.onclick = () => {
@@ -1694,7 +1584,7 @@ function bindSettings(m: HTMLElement, slide = false): void {
   const flip = (el: HTMLElement, v: boolean) => { el.classList.toggle('on', v); el.setAttribute('aria-checked', String(v)); };
   on('sBoardCode', el => { setBoardCode(!boardCodeOn); flip(el, boardCodeOn); });
   on('sAutoRelay', el => { setAutoRelay(!relayQueue.auto); flip(el, relayQueue.auto); });
-  // AI code suggestions (aicomplete.ts): off greys out the agent and model pickers under it.
+  // AI code suggestions (aicomplete.ts): off hides the agent and model pickers under it.
   on('sAiComplete', () => { setAiComplete({ on: !aiPrefs.on }); refreshSettings(); });
   bindAiCompleteSettings(pane);
   // Off: chats waiting between turns close their Claude Code process now; the next message starts one without it.
@@ -1704,43 +1594,34 @@ function bindSettings(m: HTMLElement, slide = false): void {
     flip(el, appState.claudeRemote);
     background(api.agent.remoteControl(appState.claudeRemote));
   });
-  on('sFullAccess', el => {
+  on('sFullAccess', () => {
     fullAccessOn = !fullAccessOn;
-    flip(el, fullAccessOn);
     background(api.agent.fullAccess(fullAccessOn));
+    refreshSettings(); // the row says what it means now
   });
   on('sDeviceControl', el => {
     deviceControlOn = !deviceControlOn;
     flip(el, deviceControlOn);
     background(api.agent.deviceControl(deviceControlOn));
   });
-  const usageEl = pane.querySelector<HTMLElement>('#sUsage');
-  // A kept list (a redraw of this section) is left exactly as it is, timer and all: no fetch, so
-  // nothing in it moves because of the redraw.
-  if (usageEl && !keptUsage) {
-    fillUsageBars(usageEl);
-    usageShown = usageHtml(usageAgents());
-    updateUsage(usageEl);
-    // Kept current while it's on screen; the timer ends once this pane is redrawn or closed.
-    clearInterval(usageTick);
-    const tick = usageTick = window.setInterval(() => { if (usageEl.isConnected) updateUsage(usageEl); else clearInterval(tick); }, DASH_REFRESH_MS);
-  }
-  // Home's agent page sits under the Agents pane, outside it, so the pane's redraws leave it be.
-  const dashSlot = m.querySelector<HTMLElement>('.set-dash');
-  if (dashSlot) {
-    dashSlot.classList.toggle('hidden', settingsTab !== 'agents');
-    if (settingsTab === 'agents') mountAgentDash(dashSlot);
-  }
-  if (settingsTab === 'agents' || settingsTab === 'help') autoRescan();
-  if (settingsTab === 'help') bindToolButtons(pane);
-  // Wellbeing
+  // What each agent used is a page of its own, on Home.
+  on('sUsageOpen', () => {
+    closeModal();
+    if ($('#onboard').classList.contains('hidden')) goHome();
+    showHomeView('agent');
+  });
+  if (settingsShows('agents', 'suggestions', 'tools', 'languages')) autoRescan();
+  if (settingsShows('tools', 'languages')) bindToolButtons(pane);
+  // Breaks
   on('sWbToggle', () => { if (wb.on) wbStop(); else wbStart(); refreshSettings(); });
   seg('sWbMode', v => { wbSetRepeat(v === 'repeat'); refreshSettings(); });
-  const wbMin = $<HTMLSelectElement>('#sWbMin', pane), wbSec = $<HTMLSelectElement>('#sWbSec', pane);
-  if (wbMin && wbSec) wbMin.onchange = wbSec.onchange = () => { wbSetSeconds(Number(wbMin.value) * 60 + Number(wbSec.value)); refreshSettings(); };
-  // Vibe
-  // Turns on without a feed (it plays nothing until one is connected): the feeds are locked while it's off.
-  on('sVibe', () => setVibeArmed(!appState.vibeArmed));
+  const wbMin = $<HTMLInputElement>('#sWbMin', pane), wbSec = $<HTMLInputElement>('#sWbSec', pane);
+  // Written back in place, not redrawn: Tab from the minutes must still land in the seconds.
+  if (wbMin && wbSec) wbMin.onchange = wbSec.onchange = () => {
+    wbSetSeconds((Number(wbMin.value) || 0) * 60 + (Number(wbSec.value) || 0));
+    wbMin.value = String(Math.floor(wb.seconds / 60));
+    wbSec.value = String(wb.seconds % 60);
+  };
   // Super Error Alert: flipped in place; turning it on plays the alert once so you know what you signed up for.
   on('sErrAlert', el => {
     appState.superErrorAlert = !appState.superErrorAlert;
@@ -1749,8 +1630,6 @@ function bindSettings(m: HTMLElement, slide = false): void {
     el.setAttribute('aria-checked', String(appState.superErrorAlert));
     if (appState.superErrorAlert) superErrorAlert();
   });
-  const feeds = $('#sFeeds', pane);
-  if (feeds) void renderFeedChoices(feeds);
   // Code: the right one unlocks Developer and jumps to it.
   const codeIn = $<HTMLInputElement>('#sCode', pane);
   const tryCode = () => {
@@ -1761,8 +1640,7 @@ function bindSettings(m: HTMLElement, slide = false): void {
     if (v !== DEV_CODE) { toast('That code didn’t work'); codeIn.select(); return; }
     appState.devMode = true; saveApp(); applyDevMode();
     toast('Developer unlocked');
-    settingsTab = 'dev';
-    refreshSettings();
+    goSettings(m, 'about', 'dev');
   };
   on('sCodeGo', tryCode);
   if (codeIn) {
@@ -1770,7 +1648,7 @@ function bindSettings(m: HTMLElement, slide = false): void {
     codeIn.oninput = () => { $<HTMLButtonElement>('#sCodeGo', pane).disabled = !codeIn.value.trim(); };
   }
   on('sClassicSwitch', () => { setClassicSwitch(!classicSwitch); refreshSettings(); });
-  on('sDevOff', () => { appState.devMode = false; saveApp(); applyDevMode(); settingsTab = 'misc'; refreshSettings(); });
+  on('sDevOff', () => { appState.devMode = false; saveApp(); applyDevMode(); goSettings(m, 'about', 'app'); });
   // Discord
   on('sDiscord', el => {
     if (appState.discord) { discordOff(); return; }
@@ -1859,13 +1737,14 @@ function bindSettings(m: HTMLElement, slide = false): void {
     }, { passive: false });
   }
   // Account
-  $$('[data-switch-acct]', pane).forEach(b => b.onclick = () => {
-    const a = accounts.accounts.find(x => accountKey(x) === b.dataset.switchAcct);
-    if (a) background(switchAccount(a).then(() => { justSwitched = true; refreshSettings(); }));
-  });
-  on('sAddAcct', () => addAccount());
+  on('sSignIn', () => openSignIn());
   on('sSignOut', () => background(signOut().then(refreshSettings)));
-  // Help and Developer
+  // About
+  on('sNews', el => {
+    (el as HTMLButtonElement).disabled = true;
+    background(openReleaseNotes().finally(() => { (el as HTMLButtonElement).disabled = false; }));
+  });
+  on('sKeys', () => goSettings(m, 'keys'));
   // A command that opens a modal opens it on top of Settings; setup and reload close Settings first.
   $$('[data-set-cmd]', pane).forEach(b => b.onclick = () => {
     const c = b.dataset.setCmd ?? '';
@@ -1878,81 +1757,37 @@ function refreshSettings(): void {
   const m = settingsRoot();
   if (m) bindSettings(m);
 }
-// Settings → General → Performance: what the power saver does, and whether it is on right now and why.
+// Settings → General → Power saver: what it does, and whether it is on right now and why.
 function powerNote(): string {
-  const now = powerInfo.reason === 'battery' ? 'On now: running on battery.'
-    : powerInfo.reason === 'lowend' ? 'On now: this machine is light on cores or memory.'
-    : powerInfo.reason === 'forced' ? 'On now.'
-    : 'Off now.';
-  return `Power saver drops looping motion and idle work. Auto turns it on while on battery or on a slower machine. ${now}`;
+  const now = powerInfo.reason === 'battery' ? 'On now, this computer is on battery'
+    : powerInfo.reason === 'lowend' ? 'On now, this computer is light on cores or memory'
+    : powerInfo.reason === 'forced' ? 'On now'
+    : powerInfo.mode === 'auto' ? 'Off now. Turns on by itself on battery or a slower computer' : 'Off now';
+  return `Rests looping motion and idle work. ${now}`;
 }
 // Unplugging (or plugging in) with Settings open updates the row.
 document.addEventListener('powerchange', refreshSettings);
 
-function openSettings(gear: HTMLElement, tab?: SettingsTab): void {
+function openSettings(gear: HTMLElement, tab?: SettingsTab, part?: string): void {
   if (settingsRoot()) { closeModal(); return; }
   background(api.web.searchKey().then(v => { if (v !== braveKeySaved) { braveKeySaved = v; refreshSettings(); } }));
   background(api.agent.fullAccess().then(v => { if (v !== fullAccessOn) { fullAccessOn = v; refreshSettings(); } }));
   background(api.agent.deviceControl().then(v => { if (v !== deviceControlOn) { deviceControlOn = v; refreshSettings(); } }));
   closeMenu();
   if (tab) settingsTab = tab;
+  if (part) settingsPart[settingsTab] = part;
+  settingsQuery = kbQuery = '';
   const gears = [$('#settingsBtn'), $('#homeSettings')];
   gears.forEach(g => { g.classList.add('open'); g.setAttribute('aria-expanded', 'true'); });
   openModal(`<div class="settings-modal" aria-label="Settings">
-      <nav class="set-nav" aria-label="Settings sections">${settingsNavHeadHtml()}</nav>
-      <div class="set-main"><button class="set-close tab-close" data-close title="Close (Esc)" aria-label="Close"><svg class="tab-close-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button><div class="set-pane"></div><div class="set-dash hidden"></div></div>
+      <nav class="set-nav" aria-label="Settings sections"><label class="set-search">${svgIcon('search', 16)}<input id="setSearch" type="search" placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false"></label><div class="set-nav-list"></div></nav>
+      <div class="set-main"><button class="set-close tab-close" data-close title="Close (Esc)" aria-label="Close"><svg class="tab-close-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button><div class="set-page"><div class="set-head"></div><div class="set-pane"></div></div></div>
     </div>`, m => {
     m.classList.add('settings-shell');
     const root = $('.settings-modal', m);
-    settingsQuery = '';
-    // at: a search result's part to scroll to (its h5's index).
-    const switchTab = (tab: SettingsTab, at = 0) => {
-      const changed = settingsTab !== tab;
-      const nav = $('.set-nav', root), from = changed ? nav.querySelector('.set-item.on')?.getBoundingClientRect() : undefined;
-      settingsTab = tab;
-      const pane = $('.set-pane', root);
-      if (changed && pane) {
-        pane.style.animation = 'none';
-        forceReflow(pane);
-        pane.style.animation = '';
-      }
-      if (changed || settingsQuery) {
-        const main = $('.set-main', root);
-        // A section picked from another: the old page slides away and the new one follows it in, up when the new
-        // section is lower in the side tab and down when it's higher, as if the sections were one long page.
-        const items = [...nav.querySelectorAll<HTMLElement>('.set-item')].map(b => b.dataset.setTab);
-        const dir = Math.sign(items.indexOf(tab) - items.indexOf(nav.querySelector<HTMLElement>('.set-item.on')?.dataset.setTab));
-        const slide = changed && !settingsQuery && dir !== 0 && !!pane && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-        let ghost: HTMLElement | null = null;
-        if (slide) {
-          main.querySelectorAll('.set-ghost').forEach(g => g.remove()); // picked again on the way
-          ghost = pane.cloneNode(true) as HTMLElement;
-          ghost.classList.add('set-ghost');
-          ghost.inert = true;
-          ghost.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
-          const top = pane.offsetTop - main.scrollTop;
-          Object.assign(ghost.style, { top: `${top}px`, left: `${pane.offsetLeft}px`, width: `${pane.offsetWidth}px`, height: `${main.clientHeight - top}px` });
-        }
-        if (settingsQuery) { settingsQuery = ''; $<HTMLInputElement>('#setSearch', root).value = ''; }
-        main.scrollTop = 0;
-        bindSettings(root, slide);
-        if (ghost) {
-          main.append(ghost); // after the pane, so lookups of .set-pane still find the live one first
-          const d = 56 * dir;
-          ghost.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${-d}px)`, filter: 'blur(2px)' }],
-            { duration: 220, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' }).onfinish = () => ghost?.remove();
-          pane.getAnimations().forEach(a => { if (a.id === 'set-slide') a.cancel(); });
-          pane.animate([{ opacity: 0, transform: `translateY(${d}px)`, filter: 'blur(2px)' }, { opacity: 1, transform: 'none', filter: 'none' }],
-            { id: 'set-slide', duration: 460, delay: 60, easing: SPRING, fill: 'backwards' });
-        }
-      }
-      flowNavPill(nav, from);
-      if (at) showSettingsPart(root, at); // the new pane is in the page already, so its headings can be measured
-    };
-    // Delegated, so the Developer button works when it is added after the code is entered.
     $('.set-nav', root).addEventListener('click', e => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-set-tab], [data-go-tab]');
-      if (b) switchTab((b.dataset.setTab ?? b.dataset.goTab) as SettingsTab, Number(b.dataset.at ?? 0));
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-set-tab]');
+      if (b) goSettings(root, b.dataset.setTab as SettingsTab);
     });
     // Each section's icon plays its motion once each time the pointer comes on, and finishes it if the pointer leaves
     // early (breeze.css): .hop stays on until nothing on the icon is still moving.
@@ -1965,14 +1800,14 @@ function openSettings(gear: HTMLElement, tab?: SettingsTab): void {
       if (b && !b.getAnimations({ subtree: true }).some(a => a.playState === 'running')) b.classList.remove('hop');
     };
     for (const ev of ['animationend', 'transitionend', 'transitioncancel']) $('.set-nav', root).addEventListener(ev, landed);
-    // A search result opens its section on its row, which is brought into view and glows for a moment. A shortcut
-    // opens Controls already filtered to it.
+    // A search result opens its part on its row, which is brought into view and lights up for a moment. A shortcut opens
+    // Keys already filtered to it; a row hidden behind a switch that is off shows that switch instead.
     const openHit = (h: SettingsHit) => {
-      switchTab(h.tab);
+      if (h.sel === '.kb-row') kbQuery = h.title;
+      goSettings(root, h.tab, h.part);
       const pane = $('.set-pane', root);
-      const kb = $<HTMLInputElement>('#kbSearch', pane);
-      if (h.sel === '.kb-row' && kb) { kb.value = h.title; kb.dispatchEvent(new Event('input')); }
-      const el = h.sel === '.kb-row' ? pane.querySelector<HTMLElement>('.kb-row') : $$<HTMLElement>(h.sel, pane)[h.n];
+      const row = h.sel === '.kb-row' ? pane.querySelector<HTMLElement>('.kb-row') : $$<HTMLElement>(h.sel, pane)[h.n];
+      const el = row?.closest('.set-more[hidden]')?.previousElementSibling as HTMLElement | null | undefined ?? row;
       if (!el) return;
       el.scrollIntoView({ block: 'center', behavior: smoothScroll() });
       el.classList.remove('set-found');
@@ -1994,7 +1829,7 @@ function openSettings(gear: HTMLElement, tab?: SettingsTab): void {
     });
     // Typing searches every section and lists what fits in place of the section; Enter opens the best result.
     const search = $<HTMLInputElement>('#setSearch', root);
-    search.addEventListener('input', () => { settingsQuery = search.value; bindSettings(root); });
+    search.addEventListener('input', () => { settingsQuery = search.value; kbQuery = ''; bindSettings(root); });
     search.addEventListener('keydown', e => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -2003,18 +1838,11 @@ function openSettings(gear: HTMLElement, tab?: SettingsTab): void {
       } else if (e.key === 'ArrowDown') {
         const first = root.querySelector<HTMLElement>('.set-hit');
         if (first) { e.preventDefault(); first.focus(); }
-      } else if (e.key === 'Escape' && search.value) {
-        e.preventDefault();
-        e.stopPropagation();
-        search.value = '';
-        settingsQuery = '';
-        bindSettings(root);
       }
     });
-    background(refreshAccounts().then(refreshSettings));
     bindSettings(root);
     gear.blur();
-  }, () => { gears.forEach(g => { g.classList.remove('open'); g.setAttribute('aria-expanded', 'false'); }); mountAgentDash(null); });
+  }, () => { gears.forEach(g => { g.classList.remove('open'); g.setAttribute('aria-expanded', 'false'); }); });
 }
 commands['settings.open'] = () => openSettings($('#settingsBtn'));
 $('#settingsBtn').onclick = e => openSettings(e.currentTarget as HTMLElement);

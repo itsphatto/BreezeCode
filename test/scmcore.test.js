@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const { stripTypeScriptTypes } = require('node:module');
 const ctx = vm.createContext({});
 vm.runInContext(stripTypeScriptTypes(fs.readFileSync(require.resolve('../src/renderer/breeze/scmcore.ts'), 'utf8')), ctx);
-const { parsePatch, prStatus, prListState, prHasConflict, scmSyncFrame } = vm.runInContext('({ parsePatch, prStatus, prListState, prHasConflict, scmSyncFrame })', ctx);
+const { parsePatch, prStatus, prListState, prHasConflict, scmSyncFrame, fairDiff } = vm.runInContext('({ parsePatch, prStatus, prListState, prHasConflict, scmSyncFrame, fairDiff })', ctx);
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
 test('parsePatch numbers lines from the hunk header', () => {
@@ -64,4 +64,17 @@ test('scmSyncFrame takes up no room when shut and matches the resting box when o
 test('scmSyncFrame scales the box with the width, so a morph can restart from part-way', () => {
   const half = plain(scmSyncFrame(85, 170, 6, 10));
   assert.deepEqual([half.marginLeft, half.paddingLeft, half.opacity], ['-3px', '5px', .5]);
+});
+
+test('fairDiff keeps short files whole and shares the rest, so a long first file hides none', () => {
+  const file = (name, lines) => `diff --git a/${name} b/${name}\n${Array.from({ length: lines }, (_, i) => `+line ${i}`).join('\n')}\n`;
+  const small = file('z.ts', 3), diff = file('a.lock', 2000) + file('m.ts', 1000) + small;
+  assert.equal(fairDiff(diff, 1e6), diff);
+  const cut = fairDiff(diff, 4000);
+  assert.ok(cut.length < 4200);
+  assert.ok(cut.endsWith(small));
+  assert.match(cut, /a\/m\.ts/);
+  const notes = [...cut.matchAll(/…\((\d+) more lines/g)].map(m => Number(m[1]));
+  assert.equal(notes.length, 2);
+  assert.equal(notes.reduce((a, b) => a + b, 0) + cut.split('\n').filter(l => l.startsWith('+')).length, 3003); // every line is shown or counted
 });

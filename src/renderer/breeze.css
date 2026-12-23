@@ -68,7 +68,7 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-/* The other code fonts (Settings → Appearance → Code font), bundled as Latin variable fonts. Fira Code has no italic. */
+/* The other code fonts (Settings → Look → Code), bundled as Latin variable fonts. Fira Code has no italic. */
 @font-face {
   font-family: 'JetBrains Mono';
   font-style: normal;
@@ -189,12 +189,11 @@
   --font-display: Unbounded, var(--font-ui);
   --font-code: "Google Sans Code", "Google Sans", Consolas, monospace;
   --r: 10px;
-  /* Frosted glass shared by every popup: menus, dialogs, toasts, the find bar and Vibe Mode. */
+  /* Frosted glass shared by every popup: menus, dialogs, toasts and the find bar. */
   --glass: rgba(42, 42, 44, .6);
   --glass-strong: rgba(35, 35, 37, .74);
   --glass-line: rgba(255, 255, 255, .1);
   --glass-blur: blur(22px) saturate(160%);
-  --settings-blur: blur(28px) saturate(160%);
   /* Ink is the colour of hover washes and hairlines, as an "r, g, b" triple for rgba(var(--ink), alpha):
      white over the dark themes, black over the light one. */
   --ink: 255, 255, 255;
@@ -218,7 +217,7 @@
   --spring-bounce: linear(0, .037, .13, .259, .404, .552, .691, .814, .917, .998, 1.057, 1.096, 1.118, 1.126, 1.123, 1.112, 1.097, 1.079, 1.06, 1.042, 1.026, 1.013, 1.002, .994, .989, .985, .984, .984, .985, .987, .99, .992, .994, .996, .998, 1, 1.001, 1.001, 1.002, 1.002, 1);
 }
 
-/* ---------- appearance (Settings → Appearance; theme.ts sets data-theme on <html>) ---------- */
+/* ---------- appearance (Settings → Look; theme.ts sets data-theme on <html>) ---------- */
 /* High Contrast Dark: the original true-black palette. */
 :root[data-theme="contrast"] {
   --bg: #000;
@@ -261,7 +260,6 @@
   --glass: rgba(255, 255, 255, .97);
   --glass-strong: rgba(250, 250, 250, .98);
   --glass-blur: none;
-  --settings-blur: none;
   --glass-line: rgba(0, 0, 0, .1);
   /* No paper grain: the brown noise tinted every surface beige, so the page is exactly --bg (#ffffff) and the bars and
      side panels exactly --bg-1 (#fafafa). The rules under "Paper grain" below still read this and now paint nothing. */
@@ -276,7 +274,7 @@
   --code-text: #26231e;
 }
 
-/* ---------- backdrops (Settings → Appearance → Glass, Custom background; settings.ts sets data-backdrop on <html>) ----------
+/* ---------- backdrops (Settings → Look → Background; settings.ts sets data-backdrop on <html>) ----------
    Every surface reads --bg … --bg-3, so making those see-through lets the desktop (Glass) or the picture (--bd-img,
    drawn on html::before) show behind the whole window. --bd-a is how much of each surface stays solid. */
 :root[data-backdrop] { --bd-a: 64%; }
@@ -327,7 +325,6 @@
 :root[data-backdrop]:not([data-theme="light"]) :is(.color-picker),
 :root[data-backdrop]:not([data-theme="light"]) :is(.modal),
 :root[data-backdrop]:not([data-theme="light"]) :is(.ext-pop),
-:root[data-backdrop]:not([data-theme="light"]) :is(.vibe-panel),
 :root[data-backdrop]:not([data-theme="light"]) :is(.breeze-tooltip) {
   --glass: rgba(42, 42, 44, .9);
   --glass-strong: rgba(42, 42, 44, .9);
@@ -343,7 +340,6 @@
 :root[data-theme="contrast"][data-backdrop] :is(.color-picker),
 :root[data-theme="contrast"][data-backdrop] :is(.modal),
 :root[data-theme="contrast"][data-backdrop] :is(.ext-pop),
-:root[data-theme="contrast"][data-backdrop] :is(.vibe-panel),
 :root[data-theme="contrast"][data-backdrop] :is(.breeze-tooltip) {
   --glass: rgba(28, 28, 34, .9);
   --glass-strong: rgba(28, 28, 34, .9);
@@ -358,88 +354,19 @@
 :root[data-theme="light"][data-backdrop] :is(.suggest),
 :root[data-theme="light"][data-backdrop] :is(.color-picker),
 :root[data-theme="light"][data-backdrop] :is(.modal),
-:root[data-theme="light"][data-backdrop] :is(.ext-pop),
-:root[data-theme="light"][data-backdrop] :is(.vibe-panel) {
+:root[data-theme="light"][data-backdrop] :is(.ext-pop) {
   --glass: rgba(255, 255, 255, .97);
   --glass-strong: rgba(255, 255, 255, .97);
 }
 /* These two draw their own colour (a see-through --bg-1, a fixed dark grey): under a backdrop they take the sheet. */
-/* Its blur sits on a layer behind the content, like Settings' (see .modal.settings-shell), so its list's scroll-edge
-   layers see the page behind it. */
-/* The layer draws the panel's colour, edge and shadow too, so the panel only moves as it opens and closes while the
-   layer and the contents fade (a fade on the panel cut the glass off from the page until it ended, so the blur came in
-   late). The list keeps the rounded corners the panel's clip gave it. */
-:root[data-backdrop] .ext-pop {
-  position: relative;
-  isolation: isolate;
-  overflow: visible;
-  background: none;
-  border-color: transparent;
-  box-shadow: none;
-  animation-name: extGrowMove;
-}
-
 :root[data-backdrop] .ext-pop::before {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  z-index: -1;
-  border: 1px solid var(--line);
-  border-radius: inherit;
+  corner-shape: round;
   background: var(--glass-strong);
-  box-shadow: var(--edge-shadow);
   backdrop-filter: var(--glass-blur);
-  pointer-events: none;
 }
 
-:root[data-backdrop] .ext-pop::before,
-:root[data-backdrop] .ext-pop > * {
-  animation: extGrowShow .5s var(--spring);
-}
-
-:root[data-backdrop] .ext-pop > .ext-body {
-  border-radius: 0 0 15px 15px;
-}
-
-:root[data-backdrop] .ext-scrim.closing .ext-pop {
-  will-change: transform;
-  animation: extShrinkMove .32s cubic-bezier(.4, 0, 1, 1) both;
-}
-
-:root[data-backdrop] .ext-scrim.closing .ext-pop::before,
-:root[data-backdrop] .ext-scrim.closing .ext-pop > * {
-  animation: extShrinkFade .32s cubic-bezier(.4, 0, 1, 1) both;
-}
-
-/* extGrow and extShrink, each split into its movement and its fade. */
-@keyframes extGrowMove {
-  from {
-    transform: scale(.1);
-  }
-}
-
-@keyframes extGrowShow {
-  from {
-    opacity: 0;
-  }
-  35% {
-    opacity: 1;
-  }
-}
-
-@keyframes extShrinkMove {
-  to {
-    transform: scale(.1);
-  }
-}
-
-@keyframes extShrinkFade {
-  50% {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
+:root[data-backdrop] .ext-in {
+  corner-shape: round;
 }
 :root[data-backdrop]:not([data-theme="light"]) .breeze-tooltip {
   background: var(--glass-strong);
@@ -475,7 +402,7 @@ body.bd-fade::before {
   z-index: -1;
   background: var(--bd-img) center / cover no-repeat;
   opacity: var(--bd-o, .4);
-  filter: blur(var(--bd-blur, 0px)); /* Settings → Appearance → Picture blur */
+  filter: blur(var(--bd-blur, 0px)); /* Settings → Look → Background → Blur */
   pointer-events: none;
 }
 
@@ -580,9 +507,9 @@ button {
 
 /* A menu's arrow keys count as keyboard use, which lit the ring on whatever opened the menu (a chat row, a chip) while
    the menu's own highlight already shows where the keys are.
-   body.menu-up / body.modal-up (power.ts) say a menu or a dialog is open. They were body:has(#menuRoot > .menu) and
-   body:has(#modalRoot > .scrim): with <body> as a :has() anchor, every element added or removed anywhere (each typed
-   character redraws the code lines) had Chromium restyle the whole page, about 3,000 elements a keystroke. */
+   body.menu-up (power.ts) says a menu is open. It was body:has(#menuRoot > .menu): with <body> as a :has() anchor,
+   every element added or removed anywhere (each typed character redraws the code lines) had Chromium restyle the whole
+   page, about 3,000 elements a keystroke. */
 body.menu-up :focus-visible:not(#menuRoot *) {
   outline: none;
 }
@@ -752,29 +679,16 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   content: url(../../assets/icons/githubcopilot.png);
 }
 
+/* Codex's coloured mark is for light backgrounds; the dark themes show it plain white. Setup's agents page, on the sky,
+   keeps its colours. */
+:root:not([data-theme="light"]) .tint-codex .brand-img:not(.ob-setup *) {
+  content: url(../../assets/icons/codex_mono.svg);
+  filter: invert(1);
+}
+
 /* OpenRouter's lime mark is for dark backgrounds; the light theme shows its dark mark. */
 :root[data-theme="light"] .tint-openrouter .brand-img {
   content: url(../../assets/icons/openrouter_mark_dark.svg);
-}
-
-.tint-youtube {
-  --tint: #ff3b30;
-}
-
-.tint-tiktok {
-  --tint: #25f4ee;
-}
-
-.tint-instagram {
-  --tint: #e1306c;
-}
-
-.tint-facebook {
-  --tint: #1877f2;
-}
-
-.tint-x {
-  --tint: #e4e4e7;
 }
 
 .tint-default {
@@ -892,9 +806,8 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   color: var(--on-blue);
 }
 
-/* One accent colour: blue is kept for each screen's main action (Send, Commit). A row of Install buttons and the
-   diff's Stage / Unstage are plain buttons, so they don't compete with it. */
-.set-pane .set-agent-install.btn-primary,
+/* One accent colour: blue is kept for each screen's main action (Send, Commit). The diff's Stage / Unstage is a plain
+   button, so it doesn't compete with it. */
 #diffStage.btn-primary {
   background: var(--bg-3);
   border-color: var(--line);
@@ -1068,10 +981,11 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   color: var(--text-2);
 }
 
+/* Only the moving line, with no ring behind it. */
 .spinner {
   width: 28px;
   height: 28px;
-  border: 3px solid var(--line);
+  border: 3px solid transparent;
   border-top-color: var(--blue);
   border-radius: 50%;
   animation: spin .8s linear infinite;
@@ -1266,10 +1180,9 @@ textarea:focus-visible {
 }
 
 /* Link hover: a blue line draws in from the left, the same move as the website's footer links. Get Ollama's, and
-   every link that underlines on hover (View on GitHub, Settings' email, the debugger's). */
+   every link that underlines on hover (View on GitHub, the debugger's). */
 :is(.agent-opt .get:not(:has(.get-label))),
 :is(.home-link .get-label:not(._pad)),
-:is(.set-profile-edit:not(._pad):not(._pad)),
 :is(.dbg-link:not(._pad):not(._pad)),
 :is(.agent-opt .get .get-label) {
   padding-bottom: 2px;
@@ -1279,7 +1192,6 @@ textarea:focus-visible {
 
 :is(.agent-opt .get:not(:has(.get-label)):hover),
 :is(.home-link:hover .get-label:not(._pad)),
-:is(.set-profile-edit:hover:not(._pad):not(._pad)),
 :is(.dbg-link:hover:not(._pad):not(._pad)),
 :is(.agent-opt .get:hover .get-label) {
   background-size: 100% 2px;
@@ -1363,8 +1275,7 @@ textarea:focus-visible {
 }
 
 .titlebar button,
-.titlebar .menubar,
-.titlebar .avatars {
+.titlebar .menubar {
   -webkit-app-region: no-drag;
 }
 
@@ -1374,7 +1285,7 @@ textarea:focus-visible {
 }
 
 :root.mac .home-bar {
-  padding-right: 10px; /* no page-drawn window buttons to leave room for */
+  padding-right: 17px; /* no page-drawn window buttons to leave room for */
 }
 
 /* Room for the page's own window buttons, top right (three 46px buttons). */
@@ -1522,7 +1433,7 @@ textarea:focus-visible {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #4da6ff;
+  color: #7aa5ff; /* the palette's blue for words on dark: #005eff reads only 3.3:1 there */
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
@@ -1531,34 +1442,24 @@ textarea:focus-visible {
 }
 
 :root[data-theme="light"] .whatsnew-link {
-  color: #0057b8;
+  color: #005eff;
 }
 
 .whatsnew-link:hover {
   background: var(--blue-soft);
 }
 
+/* Beside Settings: its words sit 8px from the gear's button. */
+:is(.home-bar, .board-bar) .whatsnew-link {
+  margin-right: -10px;
+}
+
+.titlebar:is(.home-bar, .board-bar) .whatsnew-link:hover {
+  background: none;
+}
+
 .whatsnew-link[hidden] {
   display: none;
-}
-
-/* The titlebar's account picture: 1px larger than the shared 24px avatar. */
-/* Your own picture in the title bars, with no ring round it. */
-.titlebar #avatars .avatar {
-  width: 21px;
-  height: 21px;
-  border: 0;
-}
-
-#homeProfile .avatar {
-  width: 19.5px;
-  height: 19.5px;
-  font-size: 9.5px;
-  border: 0;
-}
-
-.avatars {
-  display: flex;
 }
 
 .avatar {
@@ -1685,6 +1586,7 @@ textarea:focus-visible {
 }
 
 .menu-scroll {
+  position: relative; /* for .row-ghosts */
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1780,6 +1682,14 @@ textarea:focus-visible {
 
 .menu .menu-item:hover:not(:disabled) {
   background: none;
+}
+
+/* Rows a search took out of a list, each shrinking away where it stood (morphRows, ui.ts). */
+.row-ghosts {
+  position: absolute;
+  right: 0;
+  left: 0;
+  overflow: clip;
 }
 
 /* A little space between rows, so two lit rows never run together. */
@@ -2241,7 +2151,12 @@ body.resizing-h iframe {
   content: none;
 }
 
-/* The gear turns while its menu is open and turns back when it closes. */
+/* The gear turns while its menu is open and turns back when it closes. On a layer of its own at all times: moved onto
+   one only for the turn, it hopped a pixel as it landed. */
+:is(#settingsBtn, .bar-gear) svg {
+  will-change: transform;
+}
+
 :is(#settingsBtn, #homeSettings) svg {
   transition: transform .5s var(--spring-bounce);
 }
@@ -2469,11 +2384,7 @@ body.resizing-h iframe {
 .skill-marks {
   display: flex;
   flex: none;
-}
-
-.skill-marks .skill-mark + .skill-mark {
-  margin-left: -5px;
-  box-shadow: 0 0 0 1.5px var(--bg-1);
+  gap: 5px;
 }
 
 .skill-mark,
@@ -2563,11 +2474,6 @@ body.resizing-h iframe {
 
 .menu-item:disabled .model-mark {
   opacity: .45;
-}
-
-/* Antigravity's mark is a bare shape where the others are full tiles: a white tile keeps it apart in the overlap. */
-.skill-mark.tint-antigravity.has-img {
-  background: #fff !important;
 }
 
 /* A drop-down group: open by default; an empty one is dimmed and stays shut. */
@@ -2956,6 +2862,59 @@ pre.skill-view-body {
   width: 36%;
 }
 
+/* In a list's own rows (skelList): the rows give the size, the bars stand for the words and marks in them. */
+.skel-list {
+  gap: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
+.skel-list .skel-row {
+  display: inline-block;
+  flex: none;
+  max-width: 100%;
+  height: .65em;
+  margin: 0;
+  /* Ink, not --bg-3: that is nearly the glass's own shade in the Tools window. */
+  background-image: linear-gradient(90deg, rgba(var(--ink), .09) 30%, rgba(var(--ink), .2) 50%, rgba(var(--ink), .09) 70%);
+}
+
+.skel-list :is(b, .nm) .w0 {
+  width: 9em;
+}
+
+.skel-list :is(b, .nm) .w1 {
+  width: 13em;
+}
+
+.skel-list :is(b, .nm) .w2 {
+  width: 7em;
+}
+
+.skel-list :is(b, .nm) .w3 {
+  width: 11em;
+}
+
+.skel-list .mark {
+  width: 16px;
+  height: 16px;
+}
+
+.skel-list .home-logo {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+}
+
+.skel-list .tag {
+  width: 56px;
+}
+
+.skel-list .sw {
+  width: 32px;
+  height: 18px;
+}
+
 @keyframes skelShimmer {
   from {
     background-position: 100% 0;
@@ -3061,7 +3020,6 @@ button svg,
 .btn svg,
 .tab svg,
 .tree-item .ico svg,
-.set-nav .set-item svg,
 .menu-item svg,
 .agent-card svg,
 .quick-card svg,
@@ -3079,7 +3037,6 @@ button:hover svg,
 .btn:hover svg,
 .tab:hover svg,
 .tree-item:hover .ico svg,
-.set-nav .set-item:hover svg,
 .menu-item:hover svg,
 .agent-card:hover svg,
 .quick-card:hover svg,
@@ -3097,7 +3054,6 @@ button:active svg,
 .btn:active svg,
 .tab:active svg,
 .tree-item:active .ico svg,
-.set-nav .set-item:active svg,
 .menu-item:active svg,
 .agent-card:active svg,
 .quick-card:active svg,
@@ -4536,7 +4492,7 @@ body.preview-full #winControls {
   font-style: italic;
 }
 
-/* The three colours Settings → Appearance can change: --syn-kw (keywords, tags, attributes), --syn-str (strings) and
+/* The three colours Settings → Look can change: --syn-kw (keywords, tags, attributes), --syn-str (strings) and
    --syn-num (numbers, properties). Set from script on :root; with none set these are the theme's own colours. */
 .tk-kw {
   color: var(--syn-kw, #c586c0);
@@ -4891,9 +4847,8 @@ body.preview-full #winControls {
   flex: 1 1 auto;
 }
 
-/* One × for every tab strip (editor, agent and terminal tabs) and Home's recent rows; each strip sets its size. */
+/* One × for every tab strip (editor, agent and terminal tabs); each strip sets its size. */
 .term-tab-close,
-.home-recent .recent-forget,
 .tab-close {
   flex: 0 0 auto;
   display: inline-grid;
@@ -4912,8 +4867,7 @@ body.preview-full #winControls {
               color .12s ease;
 }
 
-.term-tab-close,
-.home-recent .recent-forget {
+.term-tab-close {
   transition: opacity .15s cubic-bezier(.16, 1, .3, 1),
               transform .225s var(--spring),
               background .12s ease,
@@ -4922,8 +4876,7 @@ body.preview-full #winControls {
               margin .33s var(--spring);
 }
 
-.term-tab-close .tab-close-icon,
-.home-recent .recent-forget .tab-close-icon {
+.term-tab-close .tab-close-icon {
   display: block;
   pointer-events: none;
 }
@@ -6906,7 +6859,8 @@ textarea:not(:placeholder-shown) + .ph-rot {
 }
 
 .cmp-row :is(.cmp-plus):hover,
-.cmp-row :is(.cmp-mic):hover {
+.cmp-row :is(.cmp-mic):hover,
+.cmp-row .cmp-mic.open {
   background: rgba(var(--ink), .07);
   color: var(--text);
 }
@@ -6915,32 +6869,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
   display: none;
 }
 
-/* The arrow beside the mic: pick which microphone to talk into. */
-.cmp-row .cmp-mic-pick {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 16px;
-  height: 28px;
-  margin-left: -4px;
-  padding: 0;
-  border: none;
-  background: none;
-  border-radius: 6px;
-  color: var(--text-3);
-}
-
-.cmp-row .cmp-mic-pick[hidden] {
-  display: none;
-}
-
-.cmp-row .cmp-mic-pick:hover,
-.cmp-row .cmp-mic-pick.open {
-  background: rgba(var(--ink), .07);
-  color: var(--text);
-}
-
-/* Voice typing: red with a breathing ring while it listens, a spinner while Whisper writes it out. */
+/* Voice typing: red with a breathing ring while it listens, a spinner while it is written out. */
 .cmp-row .cmp-mic.recording {
   color: var(--err-text);
   background: color-mix(in srgb, var(--err) 14%, transparent);
@@ -6977,6 +6906,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
 
 .cmp-mic .spinner {
   display: none;
+  border-top-color: var(--text); /* blue was lost on the sky */
 }
 
 .cmp-mic.busy .spinner {
@@ -7200,9 +7130,8 @@ textarea:not(:placeholder-shown) + .ph-rot {
 }
 
 /* Usage fills shade by how much of the plan is left (--usage-left, 0–100, set from script): green while there's
-   plenty, through amber at half, to red as it runs out. Shared by the composer meter, its menu and Settings → Agents. */
-.cmp-ctx-bar i,
-.usage-bar i {
+   plenty, through amber at half, to red as it runs out. Shared by the composer meter and its menu. */
+.cmp-ctx-bar i {
   --usage-hi: clamp(0%, calc((var(--usage-left, 100) - 50) * 2%), 100%);
   --usage-lo: clamp(0%, calc(var(--usage-left, 100) * 2%), 100%);
   background: color-mix(in oklab, color-mix(in oklab, var(--ok) var(--usage-hi), var(--warn)) var(--usage-lo), var(--err));
@@ -7701,10 +7630,6 @@ textarea:not(:placeholder-shown) + .ph-rot {
   animation: fade .35s cubic-bezier(.16, 1, .3, 1);
 }
 
-.scrim:has(> .settings-shell)::before {
-  backdrop-filter: blur(3px);
-}
-
 /* A dialog over Settings: Settings stays in place behind it, eased back a little, dimmed and still sharp. */
 .scrim.over::before {
   background: rgba(0, 0, 0, .42);
@@ -7770,15 +7695,21 @@ textarea:not(:placeholder-shown) + .ph-rot {
   animation-duration: .28s;
 }
 
-/* Settings itself only moves; its glass layer and its content fade and clip, each on its own (see
+/* Settings, and Tools (.ext-pop) with it, only moves; its glass layer and its content fade and clip, each on its own (see
    .modal.settings-shell::before). Same lengths and curves as above. will-change is transform alone: opacity there
    cuts the glass off from the page just the same. */
 .modal.settings-shell {
   animation-name: modalGrowMove;
 }
 
+.ext-pop {
+  animation: modalGrowMove .32s var(--spring);
+}
+
 .modal.settings-shell::before,
-.modal.settings-shell > .settings-modal {
+.modal.settings-shell > .settings-modal,
+.ext-pop::before,
+.ext-pop > .ext-in {
   animation: modalGrowShow .32s var(--spring);
 }
 
@@ -7786,27 +7717,39 @@ textarea:not(:placeholder-shown) + .ph-rot {
   animation-name: growOutMove;
 }
 
+.ext-pop.grow-from {
+  animation: growOutMove .42s var(--spring);
+}
+
 .modal.settings-shell.grow-from::before,
-.modal.settings-shell.grow-from > .settings-modal {
+.modal.settings-shell.grow-from > .settings-modal,
+.ext-pop.grow-from::before,
+.ext-pop.grow-from > .ext-in {
   animation: growOutShow .42s var(--spring);
 }
 
-.scrim.closing .modal.settings-shell {
+.scrim.closing .modal.settings-shell,
+.ext-scrim.closing .ext-pop {
   will-change: transform;
   animation: settingsRollMove .32s cubic-bezier(.32, .72, 0, 1) both;
 }
 
 .scrim.closing .modal.settings-shell::before,
-.scrim.closing .modal.settings-shell > .settings-modal {
+.scrim.closing .modal.settings-shell > .settings-modal,
+.ext-scrim.closing .ext-pop::before,
+.ext-scrim.closing .ext-pop > .ext-in {
   animation: settingsRollClip .32s cubic-bezier(.32, .72, 0, 1) both, settingsFade .22s ease both;
 }
 
-.scrim.closing .modal.settings-shell.grow-from {
+.scrim.closing .modal.settings-shell.grow-from,
+.ext-scrim.closing .ext-pop.grow-from {
   animation: growBackMove .22s cubic-bezier(.32, .72, 0, 1) both;
 }
 
 .scrim.closing .modal.settings-shell.grow-from::before,
-.scrim.closing .modal.settings-shell.grow-from > .settings-modal {
+.scrim.closing .modal.settings-shell.grow-from > .settings-modal,
+.ext-scrim.closing .ext-pop.grow-from::before,
+.ext-scrim.closing .ext-pop.grow-from > .ext-in {
   animation: growBackFade .22s cubic-bezier(.32, .72, 0, 1) both;
 }
 
@@ -7932,7 +7875,8 @@ textarea:not(:placeholder-shown) + .ph-rot {
 
 /* Settings' rows leave as a dropdown's do (.menu.stagger.closing > *): one after another, last first. The extra
    classes outrank the grow-from rule above, which drops every part at once. */
-.scrim.closing .modal .settings-modal .stagger-item {
+.scrim.closing .modal .settings-modal .stagger-item,
+.ext-scrim.closing .stagger-item {
   animation: staggerRowOut .14s var(--spring) forwards;
   animation-delay: calc(max(0, 6 - var(--i, 0)) * 10ms);
 }
@@ -8007,268 +7951,6 @@ textarea:not(:placeholder-shown) + .ph-rot {
 .name-input {
   width: 100%;
   margin: 12px 0 14px;
-}
-
-/* ---------- vibe mode ---------- */
-/* The whole IDE fades and blurs away while the feed plays. */
-body.vibing .ide {
-  filter: blur(18px) saturate(.7);
-  opacity: .4;
-  transform: scale(.97);
-  pointer-events: none;
-  user-select: none;
-}
-
-.vibe-stage {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  animation: fade .5s ease;
-  /* Leaves room for the top bar and the status/ready row, so the panel never runs off screen under the feed. */
-  --vf-h: min(78vh, calc(100vh - 190px), calc((100vw - 56px) * 16 / 9));
-  --vf-w: calc(var(--vf-h) * 9 / 16);
-}
-
-.vibe-panel {
-  display: grid;
-  grid-template-columns: var(--vf-w);
-  /* The status line and the ready card share the last row at a fixed height: swapping them never moves the frame,
-     so the live feed laid over it stays put and can't cover the card. */
-  grid-template-rows: auto auto 46px;
-  gap: 10px;
-  padding: 12px;
-  box-sizing: content-box;
-  background: var(--glass);
-  border: 1px solid var(--glass-line);
-  border-radius: 22px;
-  box-shadow: 0 30px 90px rgba(0, 0, 0, .6);
-  backdrop-filter: var(--glass-blur);
-  animation: modalIn .5s var(--spring);
-  color: inherit;
-  margin: auto;
-}
-
-.vibe-top {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.vibe-top>.icon-btn,
-.vibe-top>.btn {
-  flex: none;
-}
-
-.vibe-sites {
-  display: flex;
-  gap: 4px;
-  flex: 1;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-/* Short on room: only the tab being watched keeps its name, the others shrink to their icon. */
-.vibe-sites.tight button:not(.on) .nm {
-  display: none;
-}
-
-.vibe-sites.tight button:not(.on) {
-  padding: 4px;
-}
-
-.vibe-sites button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px 4px 6px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: none;
-  color: var(--text-2);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.vibe-sites button:hover {
-  color: var(--text);
-}
-
-.vibe-sites button.on {
-  background: rgba(var(--ink), .1);
-  border-color: var(--glass-line);
-  color: var(--text);
-}
-
-.vibe-sites .mark {
-  width: 18px;
-  height: 18px;
-  border-radius: 6px;
-  display: grid;
-  place-items: center;
-  font-size: 10px;
-  font-weight: 700;
-  color: #1d1d1f;
-}
-
-/* A phone-shaped 9:16 frame; in the desktop app the live feed is laid exactly over it. */
-.vibe-frame {
-  position: relative;
-  width: var(--vf-w);
-  height: var(--vf-h);
-  border-radius: 16px;
-  overflow: hidden;
-  background: #1d1d1f;
-}
-
-.vibe-placeholder {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  text-align: center;
-  color: var(--text-2);
-  background: linear-gradient(160deg, #10233f, #003a80 45%, #1d1d1f);
-}
-
-.vibe-placeholder h4 {
-  margin: 10px 0 4px;
-  color: var(--text);
-  font-size: 15px;
-}
-
-.vibe-placeholder .big-mark {
-  display: inline-grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
-  background: var(--tint);
-  color: #1d1d1f;
-  font-size: 24px;
-  font-weight: 700;
-}
-
-.vibe-status,
-.vibe-ready {
-  grid-row: 3;
-  grid-column: 1;
-  min-width: 0;
-}
-
-.vibe-status {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 0 4px;
-  color: var(--text-2);
-  font-size: 12px;
-}
-
-.vibe-status .status {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: clip; animation: trunc-fade linear both; animation-timeline: scroll(self inline);
-  white-space: nowrap;
-}
-
-.vibe-clock {
-  font: 500 12px var(--font-ui);
-  font-variant-numeric: tabular-nums; /* digits keep one width, so the clock doesn't jiggle as it counts */
-  color: var(--text-3);
-}
-
-.vibe-ready {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  box-sizing: border-box;
-  height: 46px;
-  padding: 0 8px 0 14px;
-  border-radius: 12px;
-  background: rgba(34, 197, 94, .14);
-  border: 1px solid rgba(34, 197, 94, .35);
-  color: #bbf7d0;
-  font-weight: 600;
-  animation: pop .525s var(--spring-bounce);
-}
-
-.vibe-ready.failed {
-  background: rgba(245, 158, 11, .12);
-  border-color: rgba(245, 158, 11, .35);
-  color: #fcd34d;
-}
-
-/* ---------- onboarding: vibe feeds ---------- */
-.social-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 8px;
-  text-align: left;
-  margin-bottom: 12px;
-}
-
-.social-card {
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
-  gap: 2px 10px;
-  align-items: center;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg-2);
-  cursor: pointer;
-}
-
-.social-card:hover {
-  border-color: var(--line-hi);
-}
-
-.social-card.on {
-  border-color: var(--blue);
-  background: var(--blue-soft);
-}
-
-.social-card .mark {
-  grid-row: span 2;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  display: grid;
-  place-items: center;
-  font-weight: 700;
-  color: #1d1d1f;
-}
-
-.social-card .nm {
-  font-weight: 600;
-}
-
-.social-card .sub {
-  color: var(--text-3);
-  font-size: 11px;
-}
-
-.social-card.connected .sub {
-  color: var(--ok);
-}
-
-.social-card .btn {
-  grid-column: 1 / -1;
-  margin-top: 8px;
-}
-
-.social-note {
-  color: var(--text-3);
-  font-size: 12px;
-  margin: 0 0 18px;
 }
 
 /* The stronger sheet that carries a message: toasts and the Explain card. */
@@ -8459,19 +8141,16 @@ body.vibing .ide {
   :where(.set-volume-ico),
   :where(.start-tile),
   :where(.agent-row),
-  :where(.social-card),
   :where(.recent-open),
   :where(.recent-go),
   :where(.home-profile),
   :where(.menu-top),
   :where(.titlebar .logo-home),
   :where(.sb),
-  :where(.vibe-sites button),
   :where(.prompt-model),
   :where(.cmp-perm),
   :where(.cmp-model),
   :where(.term-new-btn),
-  :where(.avatars),
   :where(.tab-run),
   :where(.tab-split),
   :where(#previewUrl),
@@ -8497,19 +8176,16 @@ body.vibing .ide {
   :where(.set-volume-ico)::after,
   :where(.start-tile)::after,
   :where(.agent-row)::after,
-  :where(.social-card)::after,
   :where(.recent-open)::after,
   :where(.recent-go)::after,
   :where(.home-profile)::after,
   :where(.menu-top)::after,
   :where(.titlebar .logo-home)::after,
   :where(.sb)::after,
-  :where(.vibe-sites button)::after,
   :where(.prompt-model)::after,
   :where(.cmp-perm)::after,
   :where(.cmp-model)::after,
   :where(.term-new-btn)::after,
-  :where(.avatars)::after,
   :where(.tab-run)::after,
   :where(.tab-split)::after,
   :where(#previewUrl)::after,
@@ -8523,6 +8199,7 @@ body.vibing .ide {
   inset: 0;
   z-index: -1;
   border-radius: inherit;
+  corner-shape: inherit; /* a squircle button's corners stayed unfilled under a round layer */
   background: var(--hover-dim);
   opacity: 0;
   pointer-events: none;
@@ -8542,19 +8219,16 @@ body.vibing .ide {
 :where(.set-volume-ico):hover:not(:disabled)::after,
 :where(.start-tile):hover:not(:disabled)::after,
 :where(.agent-row):hover:not(:disabled)::after,
-:where(.social-card):hover:not(:disabled)::after,
 :where(.recent-open):hover:not(:disabled)::after,
 :where(.recent-go):hover:not(:disabled)::after,
 :where(.home-profile):hover:not(:disabled)::after,
 :where(.menu-top):hover:not(:disabled)::after,
 :where(.titlebar .logo-home):hover:not(:disabled)::after,
 :where(.sb):hover:not(:disabled)::after,
-:where(.vibe-sites button):hover:not(:disabled)::after,
 :where(.prompt-model):hover:not(:disabled)::after,
 :where(.cmp-perm):hover:not(:disabled)::after,
 :where(.cmp-model):hover:not(:disabled)::after,
 :where(.term-new-btn):hover:not(:disabled)::after,
-:where(.avatars):hover:not(:disabled)::after,
 :where(.tab-run):hover:not(:disabled)::after,
 :where(.tab-split):hover:not(:disabled)::after,
 :where(#previewUrl):hover:not(:disabled)::after,
@@ -8903,7 +8577,6 @@ body.vibing .ide {
   width: 13px;
   height: 13px;
   border-width: 2px;
-  border-color: rgba(167, 139, 250, .25);
   border-top-color: #a78bfa;
   opacity: 0;
   scale: .3;
@@ -10183,9 +9856,9 @@ body.vibing .ide {
   }
 }
 
-/* ================= Home: laid out like the IDE ================= */
-/* A title bar, a rail of views and one rounded panel, in the theme's own colours (no sky): no menus, layout buttons
-   or status bar. The panel holds the greeting, the prompt box, then Start on the left and Recent on the right. */
+/* ================= Home: one page ================= */
+/* A title bar, the sky with the greeting, the prompt box, the start buttons and the folders, then the chats on the left
+   and the calendar and usage on the right. An agent's usage takes their place, the sky shrunk to a strip above it. */
 .ob-step.home-step {
   display: grid;
   grid-template-rows: 45px minmax(0, 1fr);
@@ -10198,22 +9871,23 @@ body.vibing .ide {
 }
 
 /* The light theme gives all of setup a dark palette (it sits on the sky); Home takes the light theme's own back. */
-:root[data-theme="light"] .onboard .ob-step.home-step {
+:root[data-theme="light"] .onboard .ob-step.home-step,
+:root[data-theme="light"] .onboard .home-ask .composer-box {
   color-scheme: light;
   --bg: #ffffff;
   --bg-1: #fafafa;
   --bg-2: #f2f2f2;
   --bg-3: #ebebeb;
   --line: rgba(0, 0, 0, .1);
-  --text: #26231e;
-  --text-2: #57514a;
-  --text-3: #5c554b;
+  --text: #1c1c1c;
+  --text-2: #555;
+  --text-3: #6b6b6b;
   --blue-text: #0057b8;
-  --text-soft: #3b3731;
+  --text-soft: #333;
   --line-hi: rgba(0, 0, 0, .16);
-  --line-strong: #a89f8a;
-  --ink: 38, 35, 30;
-  --hover-dim: rgba(70, 55, 30, .22); /* stronger than the dark theme's: a light page needs more to show a hover */
+  --line-strong: #a3a3a3;
+  --ink: 0, 0, 0;
+  --hover-dim: rgba(0, 0, 0, .2); /* stronger than the dark theme's: a light page needs more to show a hover */
   --glass: rgba(255, 255, 255, .97);
   --glass-strong: rgba(250, 250, 250, .98);
   --glass-line: rgba(0, 0, 0, .1);
@@ -10223,108 +9897,188 @@ body.vibing .ide {
   --err-text: #b21b1b;
 }
 
-/* Room for the window buttons on the right. */
+/* Its logo starts where the sky does (.home-layout's padding); room for the window buttons on the right. */
 .home-bar {
-  position: relative;
+  padding-left: 17px;
   padding-right: calc(138px + 10px);
 }
 
 .home-bar .logo img {
-  display: block;
+  height: 26px;
 }
 
-/* The IDE logo button's box (.logo-home), so the logo holds still as Home and the editor morph (.page-morph). */
-.home-bar .logo {
-  padding: 2px 4px;
-  margin-left: -4px;
+.titlebar.home-bar .whatsnew-link {
+  height: 32px;
+  font-size: 15px;
 }
 
-.home-bar .project {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  pointer-events: none;
+.home-bar .update-btn {
+  height: 30px;
+  font-size: 14px;
 }
 
-.home-shell {
-  position: relative;
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  min-height: 0;
-  padding: 6px 6px 6px 0;
+.home-bar .bar-gear {
+  min-width: 34px;
+  height: 34px;
+  border-radius: 8px;
 }
 
-.home-rail {
-  padding-top: 6px;
+.home-bar .bar-gear svg {
+  width: 23px;
+  height: 23px;
 }
 
-.home-rail .act-btn:focus-visible {
-  outline: 2px solid var(--blue-text);
-  outline-offset: -2px;
+:is(.home-bar, .board-bar) {
+  gap: 10px;
 }
 
-/* The lit view gets the IDE's blue edge, sliding between views like the activity bar's. Its default place (14px) is
-   the first view's. */
-.home-rail .act-indicator {
-  opacity: 1;
+.bar-gear {
+  color: var(--text);
 }
 
 .home-main {
   min-height: 0;
   overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--bg-1);
 }
 
-.home-view {
-  min-height: 100%;
-}
-
-/* One column at the interface's own text size, from the top of the page. */
-.home-welcome {
+.home-layout {
+  position: relative;
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
-  display: grid;
-  align-content: start;
-  gap: 24px;
-  width: min(768px, 100%);
-  margin: 0 auto;
-  padding: 36px 24px;
-  font-size: 13px;
+  min-height: 100%;
+  padding: 4px 17px 0; /* the sky ends where the window's X does */
+  font-size: 15px;
+  line-height: 22px;
 }
 
-.home-welcome > * {
+/* ----- The sky: the same picture in both themes, so what is on it is white in both ----- */
+.home-sky {
+  --text: #fff;
+  --text-2: rgba(255, 255, 255, .92);
+  --text-3: rgba(255, 255, 255, .84);
+  --ink: 255, 255, 255;
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  flex: none;
+  box-sizing: border-box;
+  min-height: 388px;
+  padding: 24px;
+  border-radius: 36px;
+  corner-shape: squircle;
+  background: #4a6cff url(../../assets/brand/LaunchSky.webp) center / cover;
+  color: var(--text);
+}
+
+.home-sky > * {
+  width: min(860px, 100%);
   min-width: 0;
 }
 
-/* Clone Repository's address bar, centered over the greeting like a quick-input box. */
-.home-clone {
-  animation: dropIn .27s var(--spring);
+/* ----- The boxes under Clone a repository and Join a session, and the invite card in the corner ----- */
+#cloneRepo { anchor-name: --start-clone; }
+#homeJoin { anchor-name: --start-join; }
+#homeClone { position-anchor: --start-clone; }
+#homeJoinPop { position-anchor: --start-join; }
+
+.home-pop,
+.home-invite {
+  --sheet: #2a2a2c;
+  --field: rgb(255 255 255 / .06);
+  --row: rgb(255 255 255 / .1);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  corner-shape: squircle;
+  background: var(--sheet);
+  color: var(--text);
+  font: 15px/20px var(--font-ui);
+  box-shadow: 0 16px 40px rgb(0 0 0 / .22);
 }
 
-.clone-field {
+:root[data-theme="light"] :is(.home-pop, .home-invite) {
+  --sheet: #fff;
+  --field: #fff;
+  --row: #ebebeb;
+}
+
+:root[data-theme="contrast"] :is(.home-pop, .home-invite) {
+  --sheet: #000;
+  border-color: #fff;
+}
+
+/* The box opens from its button, then what is in it follows; closing goes the other way round. */
+.home-pop {
+  position: fixed;
+  inset: auto;
+  top: calc(anchor(bottom) + 8px);
+  right: anchor(right);
+  position-try-fallbacks: flip-block;
+  box-sizing: border-box;
+  width: min(430px, calc(100vw - 32px));
+  margin: 0;
+  padding: 14px;
+  opacity: 0;
+  transform: scale(.9);
+  transform-origin: 80% 0;
+  transition: opacity .12s ease .1s, transform .16s ease-in .08s, display .24s allow-discrete, overlay .24s allow-discrete;
+}
+
+.home-pop > * {
+  opacity: 0;
+  transition: opacity .1s ease;
+}
+
+.home-pop:popover-open {
+  display: grid;
+  gap: 10px;
+  opacity: 1;
+  transform: none;
+  transition: opacity .12s ease, transform .36s var(--spring), display .36s allow-discrete, overlay .36s allow-discrete;
+}
+
+.home-pop:popover-open > * {
+  opacity: 1;
+  transition: opacity .18s ease .14s;
+}
+
+@starting-style {
+  .home-pop:popover-open {
+    opacity: 0;
+    transform: scale(.9);
+  }
+
+  .home-pop:popover-open > * {
+    opacity: 0;
+  }
+}
+
+.home-pop-field {
   display: flex;
   align-items: center;
-  gap: .7em;
-  height: 2.7em;
-  padding: 0 .85em;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg-2);
-  color: var(--text-3);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
-  transition: border-color .15s ease, box-shadow .15s ease;
+  gap: 10px;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 14px;
+  corner-shape: squircle;
+  background: var(--field);
 }
 
-.clone-field:focus-within {
+.home-pop-field:focus-within {
   border-color: var(--text-3);
 }
 
-.clone-field svg {
+.home-pop-field.err {
+  border-color: var(--err);
+}
+
+.home-pop svg {
   flex: none;
 }
 
-.clone-field input {
+.home-pop-field input {
   flex: 1;
   min-width: 0;
   height: 100%;
@@ -10333,49 +10087,209 @@ body.vibing .ide {
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: .96em;
 }
 
-.clone-field input::placeholder {
+.home-pop-field input::placeholder {
   color: var(--text-3);
 }
 
-.clone-hint {
-  margin: .45em 2px 0;
+.home-pop-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 14px;
+  corner-shape: squircle;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-pop-row:is(:hover, :focus-visible) {
+  background: var(--row);
+}
+
+.home-pop-row > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.home-pop-row b,
+.home-pop-row small {
+  display: block;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.home-pop-row small {
   color: var(--text-3);
-  font-size: .86em;
-  text-align: center;
+  font-size: 13px;
+  font-weight: 400;
 }
 
-.home-clone.busy .clone-field {
-  opacity: .75;
+.home-pop-err {
+  margin: 0 4px;
+  color: var(--err-text);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 
-.home-clone.err .clone-field {
-  border-color: var(--err);
-  box-shadow: 0 0 0 1px var(--err), 0 8px 24px rgba(0, 0, 0, .18);
+.home-pop-err:empty {
+  display: none;
 }
 
-.home-clone.err .clone-hint {
-  color: var(--err);
+.home-pop-go,
+.home-invite-btn {
+  height: 42px;
+  border: 0;
+  border-radius: 14px;
+  corner-shape: squircle;
+  font: 600 14.5px/20px var(--font-ui);
+  cursor: pointer;
+  transition: background-color .15s ease, transform .3s var(--spring);
 }
 
-.home-head h2 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 32px;
-  font-weight: 500;
-  line-height: 40px;
-  letter-spacing: -.02em;
-  text-wrap: pretty;
+.home-pop-go {
+  background: #005eff;
+  color: #fff;
+}
+
+.home-pop-go:hover {
+  background: #0052e0;
+}
+
+.home-pop-go .shimmer-text {
+  --text: #fff;
+  --text-3: rgb(255 255 255 / .6);
+  margin: auto;
+}
+
+.home-pop.busy :is(.home-pop-row, .home-pop-go) {
+  pointer-events: none;
+}
+
+:is(.home-pop-go, .home-invite-btn):active {
+  transform: scale(.98);
+}
+
+.home-invite {
+  position: fixed;
+  right: 17px; /* where the sky ends */
+  bottom: 17px;
+  z-index: 60;
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  gap: 14px 12px;
+  box-sizing: border-box;
+  width: min(400px, calc(100vw - 34px));
+  padding: 18px;
+  transition: opacity .2s ease, transform .4s var(--spring), display .2s allow-discrete;
+}
+
+.home-invite[hidden] {
+  display: none;
+  opacity: 0;
+  transform: translateY(12px);
+}
+
+@starting-style {
+  .home-invite:not([hidden]) {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.home-invite > :is(img, .home-invite-pic) {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--row);
+  font-weight: 600;
+}
+
+.home-invite b,
+.home-invite small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.home-invite small {
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+.home-invite > .icon-btn {
+  align-self: start;
+}
+
+.home-invite-btn {
+  background: var(--row);
   color: var(--text);
 }
 
-.home-head p.lead {
-  margin: 6px 0 0;
+.home-invite-btns {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 8px;
+}
+
+.home-invite-btns > * {
+  flex: 1;
+}
+
+.home-invite-btn:hover {
+  background: color-mix(in srgb, var(--text) 18%, var(--sheet));
+}
+
+.home-invite-btn.go {
+  background: var(--text);
+  color: var(--sheet);
+}
+
+.home-invite-btn.go:hover {
+  background: color-mix(in srgb, var(--text) 85%, var(--sheet));
+}
+
+.home-head {
+  text-align: center;
+}
+
+.home-head h2 {
+  margin: 2px 0 18px;
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 56px;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  color: inherit;
+}
+
+.home-head .lead {
+  margin: 0;
   color: var(--text-2);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.home-short {
+  display: none;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 34px;
+  letter-spacing: -.035em;
+  white-space: nowrap;
 }
 
 /* The greeting typing itself in at launch (greetings.ts holdGreeting). The clip hides a letter until it rises into
@@ -10393,29 +10307,37 @@ h2 .gt-w {
   display: inline-block;
 }
 
-/* The prompt box: the composer every agent prompt shares (.composer-box.cmp), a little rounder. */
-.home-ask .composer-box {
-  padding: 8px;
-  border-color: var(--line-hi);
-  border-radius: 18px;
+/* The prompt box: the composer every agent prompt shares (.composer-box.cmp), larger, dark glass on the sky. */
+.home-ask .composer-box.cmp {
+  padding: 12px 12px 10px;
+  border-color: transparent;
+  border-radius: 20px;
   corner-shape: squircle;
+  background: rgb(18 16 40 / .45);
+  box-shadow: none;
 }
 
-.home-ask .composer-box:focus-within,
-.home-ask .composer-box.drag-over {
-  border-color: var(--text-3);
+:root[data-theme="light"] .home-ask .composer-box.cmp {
+  --text-3: #555; /* the sky shows through: the hint needs a darker gray to read */
+  background: rgb(255 255 255 / .8);
+  color: var(--text);
 }
 
-:root[data-backdrop] .home-ask .composer-box {
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+:root[data-theme="contrast"] .home-ask .composer-box.cmp {
+  background: #000;
+  border-color: #fff;
+}
+
+/* No ring while typing: the caret shows where you are. */
+.home-ask .composer-box.cmp:focus-within {
+  box-shadow: none !important;
 }
 
 .home-ask textarea {
   display: block;
   box-sizing: border-box;
   width: 100%;
-  min-height: 44px;
+  min-height: 48px;
   max-height: 200px;
   padding: 4px 6px;
   border: none;
@@ -10425,7 +10347,6 @@ h2 .gt-w {
   background: none;
   color: var(--text);
   font: inherit;
-  line-height: 20px;
   field-sizing: content;
 }
 
@@ -10437,90 +10358,498 @@ h2 .gt-w {
   margin-top: 4px;
 }
 
-/* Full access is on: the shield says so without being asked. */
-#homeAccess[data-full="true"] {
-  color: var(--warn);
+.home-ask .cmp .prompt-model,
+.home-ask .prompt-model .dd-eff {
+  font-size: 14px;
 }
 
-.home-cols {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-  gap: 20px 24px;
+/* The six ways to start: solid white, the easiest thing to find on the sky. */
+.home-start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
 }
 
-.home-cols > * {
+.home-start-btn {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: 42px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 14px;
+  corner-shape: squircle;
+  background: #fff;
+  color: #161616;
+  font: 600 14.5px/20px var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .15s ease, transform .3s var(--spring);
+}
+
+.home-start-btn:hover {
+  background: #e8e9f4;
+}
+
+.home-start-btn:active {
+  transform: scale(.97);
+}
+
+/* Folders, in one row with the branch at its end. */
+.home-ask > .cmp-meta {
+  gap: 6px;
+  margin-top: 12px;
+  padding: 0;
+  font: 500 14px/20px var(--font-ui);
+  color: #fff;
+}
+
+.home-dirs {
+  display: flex;
+  gap: 6px;
   min-width: 0;
 }
 
-.home-cols h3 {
-  margin: 0;
-  padding: 0 8px 6px;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 650;
-  line-height: 20px;
+.home-dirs:empty {
+  display: none;
 }
 
-/* A row of Start or Recent: an icon, a name and, at the end, its keys or when it was last open. */
-.home-row {
+.home-dir {
   display: flex;
+  min-width: 0;
+  border-radius: 10px;
+  corner-shape: squircle;
+  background: rgb(18 16 40 / .3);
+  transition: background-color .15s ease;
+}
+
+.home-dir:hover {
+  background: rgb(18 16 40 / .46);
+}
+
+.home-dir.busy {
+  opacity: .6;
+  pointer-events: none;
+}
+
+.home-chip,
+.home-ask > .cmp-meta > .cmp-branch {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
   min-width: 0;
-  min-height: 32px;
-  margin-bottom: 2px;
-  padding: 0 8px;
+  max-width: 220px;
+  height: 32px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 10px;
+  corner-shape: squircle;
+  background: none;
+  color: #fff;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.home-chip {
+  cursor: pointer;
+}
+
+.home-chip > svg {
+  flex: none;
+}
+
+.home-chip .nm {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-chip small {
+  font-size: 13px;
+  opacity: .84;
+}
+
+#homeAskDir {
+  flex: none;
+  background: rgb(18 16 40 / .3);
+  transition: background-color .15s ease;
+}
+
+/* Not a button, so nothing behind it; its text ends where the buttons above do. */
+.home-ask > .cmp-meta > .cmp-branch {
+  flex: none;
+  padding: 0;
+}
+
+.home-ask > .cmp-meta > .cmp-branch.hidden {
+  display: none;
+}
+
+#homeAskDir:is(:hover, .open) {
+  background: rgb(18 16 40 / .46);
+}
+
+:is(.home-start-btn, .home-chip):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* Every agent's limit is on this page already. */
+.home-ask > .cmp-meta > :is(.cmp-ctx, .cmp-ctx-more) {
+  display: none;
+}
+
+/* ----- The strip over an agent's usage: a small title beside the prompt box, on one line ----- */
+.home-main[data-view="agent"] .home-sky {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+  min-height: 84px;
+  padding: 14px 22px 14px 30px;
+  border-radius: 26px;
+}
+
+.home-main[data-view="agent"] .home-sky > * {
+  width: auto;
+}
+
+.home-main[data-view="agent"] .home-ask {
+  justify-self: stretch;
+}
+
+.home-main[data-view="agent"] :is(.home-head h2, .home-head .lead, .home-start, .home-ask > .cmp-meta, .home-foot) {
+  display: none;
+}
+
+.home-main[data-view="agent"] .home-short {
+  display: block;
+}
+
+.home-main[data-view="agent"] .home-ask .composer-box.cmp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 9px 9px 9px 14px;
+  border-radius: 16px;
+}
+
+.home-main[data-view="agent"] .home-ask .composer-attachments {
+  flex-basis: 100%;
+}
+
+.home-main[data-view="agent"] .home-ask textarea {
+  flex: 1 1 200px;
+  width: auto;
+  min-height: 30px;
+}
+
+.home-main[data-view="agent"] .home-ask .cmp-row {
+  margin: 0;
+}
+
+/* The sky grows and shrinks between the two (showHomeView, setup.ts): the picture stretches with its card, and what is
+   on it cross-fades. */
+:root.home-morph .home-sky {
+  view-transition-name: home-sky;
+}
+
+:root.home-morph::view-transition-group(home-sky) {
+  overflow: clip;
+  border-radius: 30px;
+  corner-shape: squircle;
+  animation-duration: .54s;
+  animation-timing-function: var(--spring);
+}
+
+:root.home-morph::view-transition-old(home-sky),
+:root.home-morph::view-transition-new(home-sky) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  animation-duration: .3s;
+}
+
+:root.home-morph::view-transition-old(root),
+:root.home-morph::view-transition-new(root) {
+  animation-duration: .3s;
+}
+
+/* ----- Under the sky ----- */
+.home-view[data-view="session"]:not(.hidden) {
+  display: grid;
+  grid-template-columns: minmax(0, 590fr) minmax(0, 688fr);
+  gap: 24px 64px;
+  padding: 18px 0 12px; /* what is under the sky starts and ends where it does */
+}
+
+.home-view h3 {
+  margin: 0;
+  color: var(--text);
+  font: 600 15px/22px var(--font-ui);
+}
+
+/* A word that does something: grey, white (or black) when pointed at, with nothing drawn behind it. */
+.home-word {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-2);
+  font: 14px/22px var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color .15s ease;
+}
+
+.home-word:is(:hover, .open, [aria-pressed="true"]) {
+  color: var(--text);
+}
+
+:is(.home-word, .home-chat, .home-limit):focus-visible {
+  outline: 2px solid var(--text-3);
+  outline-offset: 2px;
+}
+
+.home-chats > header {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 2px;
+}
+
+.home-chats > header h3 {
+  flex: 1;
+}
+
+.home-chat-list {
+  position: relative;
+}
+
+.home-chat {
+  position: relative; /* over the highlight */
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: calc(100% + 20px);
+  height: 42px;
+  margin: 0 -10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 11px;
   corner-shape: squircle;
   background: none;
   color: var(--text);
   font: inherit;
-  line-height: 20px;
   text-align: left;
   cursor: pointer;
-  transition: background-color .15s ease;
 }
 
-.home-row:is(:hover, .open),
-.home-recent .recent-row:hover .home-row {
+/* The pointer's highlight glides between the rows, as in the menus (hoverGlide, ui.ts). */
+.home-chat-list > .hover-glide {
+  border-radius: 11px;
+  corner-shape: squircle;
   background: rgba(var(--ink), .06);
 }
 
-.home-row:focus-visible {
-  outline: 2px solid var(--text-3);
-  outline-offset: -2px;
-}
-
-.home-row > svg {
-  flex: none;
-  color: var(--text-2);
-}
-
-.home-row .nm {
+.home-chat .nm {
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.home-chat .dir {
+  flex: 0 1 auto;
+  max-width: 34%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+.home-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100px;
+  color: var(--text-2);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.home-state[data-state="needs"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+:is(.home-state, .board-dot) .spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-width: 1.5px;
+  border-color: transparent;
+  border-top-color: currentColor;
+}
+
+.home-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.home-empty {
+  margin: 8px 0 0;
+  color: var(--text-2);
+}
+
+.home-logo {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  overflow: hidden;
+}
+
+.home-logo .brand-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.home-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 22px;
+  min-width: 0;
+}
+
+.home-limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  align-items: start;
+  gap: 12px 32px;
+}
+
+.home-limit {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-limit .top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+}
+
+.home-limit .home-logo {
+  width: 18px;
+  height: 18px;
+}
+
+.home-limit .nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.home-row :is(.end, small) {
-  flex: none;
+.home-meter {
+  display: block;
+  height: 4px;
+  margin-top: 9px;
+  border-radius: 2px;
+  background: rgba(var(--ink), .16);
+  overflow: hidden;
+}
+
+.home-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--text);
+}
+
+.home-limit small {
+  display: block;
+  margin-top: 6px;
+  overflow: hidden;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-limit:hover small {
+  color: var(--text-2);
+}
+
+.home-foot {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  margin-top: auto;
+  padding: 0 0 12px;
+}
+
+.home-tool {
+  gap: 10px;
+  height: 40px;
+  color: #c9c9c9;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+:root[data-theme="light"] .home-tool {
+  color: #4a4a4a;
+}
+
+.home-tool:is(:hover, [aria-pressed="true"]) {
+  color: var(--text);
+}
+
+.home-copyright {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: 13px;
 }
 
 /* View on GitHub: plain until pointed at. */
 .home-link {
   display: inline-flex;
   align-items: center;
-  padding: 2px;
+  padding: 2px 0;
   border: 0;
   border-radius: 4px;
   background: none;
   color: inherit;
+  font: inherit;
   cursor: pointer;
 }
 
@@ -10533,51 +10862,77 @@ h2 .gt-w {
   outline-offset: 1px;
 }
 
-.clone-field svg {
-  width: 16px;
-  height: 16px;
+/* A narrow window stacks them, a short one gives the sky less air; the page scrolls when it has to. */
+@media (max-width: 1080px) {
+  .home-view[data-view="session"]:not(.hidden) { grid-template-columns: minmax(0, 1fr); }
+  .home-head h2 { font-size: 32px; line-height: 44px; }
 }
 
-.home-recent .recent-row {
+@media (max-width: 1000px) {
+  .home-main[data-view="agent"] .home-sky { grid-template-columns: minmax(0, 1fr); gap: 10px; padding-inline: 20px; }
+}
+
+@media (max-width: 700px) {
+  .home-chip { padding-inline: 10px; }
+  .home-ask > .cmp-meta { flex-wrap: wrap; }
+  .home-dirs { flex-wrap: wrap; }
+}
+
+@media (max-height: 760px) {
+  .home-main[data-view="session"] .home-sky { min-height: 350px; padding-block: 16px; }
+}
+
+/* No GitHub calendar: tokens a day in its place, about as tall. The whole column is pointed at, not just its bar. */
+.home-tokens h3 {
+  padding: 4px 0 12px;
+}
+
+.token-bars {
+  display: flex;
+  height: 124px;
+  padding-bottom: 1px;
+  clip-path: inset(-12px 0 0); /* as .ad-bars */
+  box-shadow: inset 0 -1px rgba(var(--ink), .14);
+}
+
+.token-bars span {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  padding-right: 6px;
+}
+
+.token-bars span:last-child {
+  padding-right: 0;
+}
+
+.token-bars i {
   position: relative;
+  width: 100%;
+  min-height: 3px;
+  border-radius: 4px 4px 0 0;
+  transform-origin: 0 100%;
 }
 
-/* Remove from Recent: the terminal tab's close button (its rules list this one too). It takes the time's place while
-   its row is pointed at. */
-.home-recent .recent-forget {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 20px;
-  height: 20px;
+.token-bars .none i {
+  border-radius: 0;
 }
 
-.home-recent .recent-forget:focus-visible {
-  outline: 2px solid var(--text-3);
-  outline-offset: 1px;
+.token-bars i::after {
+  background: inherit;
 }
 
-.home-recent .recent-row:is(:hover, :has(.recent-forget:focus-visible)) .end {
-  visibility: hidden;
+.token-days {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  color: var(--text-2);
+  font-size: 13px;
 }
 
-.home-recent .recent-row.missing .home-row {
-  color: var(--text-3);
-}
-
-.home-recent .recent-row.busy {
-  opacity: .6;
-  pointer-events: none;
-}
-
-.home-recent .recent-empty {
-  padding: 6px 8px;
-  color: var(--text-3);
-}
-
-/* GitHub contributions, under Start and Recent: GitHub's own greens, a square a day. */
+/* GitHub contributions, right of the chats: GitHub's own greens, a square a day. */
 .home-contrib {
-  --cg-0: #161b22;
+  --cg-0: #2c2c2e;
   --cg-1: #0e4429;
   --cg-2: #006d32;
   --cg-3: #26a641;
@@ -10603,23 +10958,11 @@ h2 .gt-w {
   align-items: center;
   justify-content: space-between;
   gap: 4px 12px;
-  padding: 0 0 6px 8px;
-}
-
-.home-contrib h3 {
-  margin: 0;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 650;
-  line-height: 20px;
+  padding: 0 0 8px;
 }
 
 .contrib-box {
   min-width: 0;
-  padding: 10px 12px 8px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  corner-shape: squircle;
 }
 
 .contrib-years {
@@ -10638,10 +10981,11 @@ h2 .gt-w {
   padding: 3px 9px;
   border: none;
   border-radius: 9px;
+  corner-shape: squircle;
   background: none;
   color: var(--text-2);
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   cursor: pointer;
   transition: background-color .15s ease, color .15s ease;
 }
@@ -10651,7 +10995,7 @@ h2 .gt-w {
   color: var(--text);
 }
 
-/* The selected year's gray is a pill of its own, so it can slide to the next year chosen (morphContribYear). */
+/* The selected year's gray is a pill of its own, so it can slide to the next year chosen (markContribYear). */
 .contrib-year[aria-pressed="true"] {
   background: none;
   color: var(--text);
@@ -10666,40 +11010,6 @@ h2 .gt-w {
   transform-origin: left top;
 }
 
-/* Changing year (morphContribYear, onboarding.ts): the squares cross-fade into the new year's and the month names slide
-   to their new places; the rest of the page,
-   the title's scrambling count included, stays live, so the pill's slide shows through and the page keeps the pointer. */
-:root.contrib-morph::view-transition {
-  pointer-events: none;
-}
-
-:root.contrib-morph::view-transition-old(root),
-:root.contrib-morph::view-transition-new(root) {
-  animation: none;
-}
-
-:root.contrib-morph #homeContribGraph { view-transition-name: contrib-graph; }
-
-/* Each month's label glides from where it was to where it is in the new year (named by contribMonth). */
-:root.contrib-morph .cg-month {
-  view-transition-name: var(--cg-vt);
-  view-transition-class: cg-month;
-}
-
-:root.contrib-morph::view-transition-group(contrib-graph),
-:root.contrib-morph::view-transition-group(*.cg-month) {
-  animation-duration: .51s;
-  animation-timing-function: var(--spring);
-}
-
-:root.contrib-morph::view-transition-old(contrib-graph),
-:root.contrib-morph::view-transition-new(contrib-graph) {
-  height: 100%;
-  object-fit: none;
-  object-position: left top;
-  animation-duration: .34s;
-}
-
 /* A narrow window scrolls the year sideways rather than squeezing the squares. */
 .contrib-scroll {
   overflow-x: auto;
@@ -10708,10 +11018,10 @@ h2 .gt-w {
 
 .contrib-graph {
   display: grid;
-  grid-template-columns: 2.4em repeat(var(--weeks, 53), minmax(9px, 1fr));
-  grid-template-rows: 1.45em repeat(7, auto);
+  grid-template-columns: 2.4em repeat(var(--weeks, 53), minmax(5px, 1fr));
+  grid-template-rows: 1.6em repeat(7, auto);
   gap: 3px;
-  font-size: .82em;
+  font-size: 13px;
   color: var(--text-2);
 }
 
@@ -10722,7 +11032,13 @@ h2 .gt-w {
 
 .cg-wd {
   align-self: center;
-  line-height: 1;
+  height: 0; /* taller than a square in a narrow window, it would stretch its own row */
+  line-height: 0;
+}
+
+/* Another year is drawn on the same squares (drawContrib). */
+.cg-day {
+  transition: background-color .4s ease;
 }
 
 .cg-day,
@@ -10745,8 +11061,8 @@ h2 .gt-w {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: .4em;
-  font-size: .82em;
+  margin-top: 8px;
+  font-size: 13px;
   color: var(--text-2);
 }
 
@@ -10761,16 +11077,9 @@ h2 .gt-w {
   margin: 0 1px;
 }
 
-/* ---------- Home: the page layout ---------- */
-/* Home's page is a column the layout fills. */
-.home-view[data-view="session"]:not(.hidden) {
-  display: flex;
-}
-
-/* Home and the board's new chats (boardwaves.ts): water that ripples ASCII characters where you click. It sits behind
+/* The board's new chats (boardwaves.ts): water that ripples ASCII characters where you click. It sits behind
    the box's content: the box isolates, so z-index -1 lands over its background and under everything else. */
-.board-box.waves-on,
-.home-layout {
+.board-box.waves-on {
   isolation: isolate;
 }
 
@@ -10783,31 +11092,242 @@ h2 .gt-w {
   pointer-events: none;
 }
 
-.home-layout {
-  position: relative;
-  display: flex;
-  flex: 1 1 auto;
-  align-self: stretch;
-  min-height: 100%;
-}
-
-/* The copyright, in the page's bottom right corner, under everything when the page scrolls. */
-.home-copyright {
-  position: absolute;
-  right: 18px;
-  bottom: 14px;
-  color: var(--text-3);
-  font-size: 11px;
-  line-height: 1.2;
-  pointer-events: none;
-}
-
 /* ---------- Home → Agent: one agent's tokens, and the other agents ---------- */
-/* In the middle of Home, up and down as well as across; a window too short for it scrolls from the top. */
-.home-view[data-view="agent"]:not(.hidden) {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+/* Under the strip: the tabs, then the numbers beside the chart, straight on the page. */
+.home-view[data-view="agent"] {
+  position: relative;
+  flex: 1;
+  padding: 28px 0 24px;
+}
+
+.home-view .agent-dash {
+  width: 100%;
+  padding: 0;
+  font-size: 15px;
+}
+
+.home-view .ad-tabs {
+  gap: 8px;
+  margin: 0 0 32px;
+}
+
+.home-view .ad-tab {
+  gap: 10px;
+  height: 40px;
+  padding: 0 14px;
+  border-color: transparent;
+  border-radius: 13px;
+  corner-shape: squircle;
+  background: none;
+  font-size: 15px;
+}
+
+.home-view .ad-tabs .ad-tab.on {
+  anchor-name: --ad-tab;
+  border-color: transparent;
+  background: none;
+  color: var(--text);
+}
+
+/* The grey under the shown agent's tab is one element, anchored to that tab: it slides to the next one picked. */
+.home-view .ad-tabs {
+  position: relative;
+  isolation: isolate;
+}
+
+.home-view .ad-tabs:has(> .on)::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  position-anchor: --ad-tab;
+  inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+  border-radius: 13px;
+  corner-shape: squircle;
+  background: rgba(var(--ink), .08);
+  transition: inset .51s var(--spring);
+}
+
+.home-view .ad-tab small {
+  padding: 0;
+  background: none;
+  font-size: 13px;
+}
+
+.home-view .ad-mark {
+  width: 20px;
+  height: 20px;
+}
+
+.home-view .ad-cards {
+  grid-template-columns: 350px minmax(0, 1fr);
+  gap: 32px 84px;
+}
+
+.home-view .ad-card {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.home-view .ad-usage header {
+  display: none;
+}
+
+.home-view .ad-big {
+  font-size: 64px;
+  font-weight: 500;
+  line-height: 76px;
+  letter-spacing: -.035em;
+}
+
+.home-view .ad-big-sub {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 15px;
+}
+
+.home-view .ad-trend[data-dir] {
+  margin-top: 6px;
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.home-view .ad-trend[data-dir="down"] {
+  color: var(--err);
+}
+
+.home-view .ad-facts {
+  gap: 0;
+  margin: 24px 0 0;
+  padding: 0;
+  border: 0;
+  font-size: 15px;
+}
+
+.home-view .ad-facts div {
+  padding: 8px 0 7px;
+  border-bottom: 1px solid var(--line);
+}
+
+.home-view .ad-facts :is(dt, dd) {
+  font-weight: 400;
+}
+
+.home-view .ad-facts dt {
+  color: var(--text-2);
+}
+
+.home-view .ad-limits {
+  gap: 22px;
+  margin-top: 26px;
+  padding: 0;
+  border: 0;
+  font-size: 15px;
+}
+
+.home-view .ad-limit-top {
+  color: var(--text);
+}
+
+.home-view .ad-limit-top b {
+  font-weight: 600;
+}
+
+.home-view .ad-meter {
+  height: 4px;
+  margin-top: 9px;
+  background: rgba(var(--ink), .16);
+}
+
+.home-view .ad-limit .ad-meter i {
+  background: var(--text);
+}
+
+.home-view .ad-limit-reset {
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+.home-view .ad-chart header {
+  gap: 24px;
+  margin-bottom: 24px;
+}
+
+.home-view .ad-chart-total {
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.home-view .ad-range {
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.home-view .ad-range button {
+  padding: 4px 10px;
+  border-radius: 9px;
+  corner-shape: squircle;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.home-view .ad-range button.on {
+  background: rgba(var(--ink), .08);
+  color: var(--text);
+}
+
+.home-view .ad-plot {
+  flex-basis: 260px;
+  padding-right: 0;
+}
+
+.home-view .ad-x {
+  margin-right: 0;
+}
+
+/* One shade a day, on both of Home's graphs: from grey for a quiet day to white for a busy one (to black on the light
+   theme), and blue for the busiest (shadeBar, setup.ts). The kinds are only told in words. */
+:is(.home-view .ad-bar, .token-bars i) {
+  --quiet: #5c5c60;
+  --busy: #fff;
+  background: color-mix(in srgb, var(--busy) calc(var(--lvl, 0) * 100%), var(--quiet));
+  transition: background-color .4s ease, filter .15s ease;
+}
+
+:root[data-theme="light"] :is(.home-view .ad-bar, .token-bars i) {
+  --quiet: #cfcfd2;
+  --busy: #1c1c1e;
+}
+
+:is(.home-view .ad-bar, .token-bars i).top {
+  background: #005eff;
+}
+
+:is(.home-view .ad-bar.zero, .token-bars .none i) {
+  background: rgba(var(--ink), .1);
+}
+
+:is(.home-view .ad-bar, .token-bars span:not(.none)):hover {
+  filter: brightness(.85);
+}
+
+.home-view .ad-bar::after {
+  background: inherit;
+}
+
+.home-view :is(.ad-bar, .ad-legend, .ad-tip) i {
+  display: none;
+}
+
+.home-view .ad-legend {
+  font-size: 14px;
+}
+
+@media (max-width: 1080px) {
+  .home-view .ad-cards { grid-template-columns: minmax(0, 1fr); }
 }
 
 .agent-dash {
@@ -10866,23 +11386,6 @@ h2 .gt-w {
   background: rgba(var(--ink), .08);
   color: var(--text-3);
   font-size: .78em;
-}
-
-/* Another agent picked: only the lit tab moves, gliding and blending into the new one (pickDashAgent). */
-:root.ad-morph::view-transition {
-  pointer-events: none;
-}
-
-:root.ad-morph::view-transition-old(root),
-:root.ad-morph::view-transition-new(root) {
-  animation: none;
-}
-
-:root.ad-morph .ad-tab.on { view-transition-name: ad-tab-on; }
-
-:root.ad-morph::view-transition-group(ad-tab-on) {
-  animation-duration: .51s;
-  animation-timing-function: var(--spring);
 }
 
 .ad-tab:focus-visible {
@@ -11066,10 +11569,6 @@ h2 .gt-w {
   gap: calc(.18em / .75);
 }
 
-.ad-leg-cost b {
-  color: var(--ok) !important;
-}
-
 .ad-tip-cost {
   margin-top: .25em;
   padding-top: .35em !important;
@@ -11163,28 +11662,41 @@ h2 .gt-w {
   align-items: flex-end;
   gap: .4em;
   min-width: 0;
-  border-bottom: 1px solid var(--line);
+  position: relative;
+  padding-bottom: 1px;
+  clip-path: inset(-40px 0 0); /* the axis: a bar on its way comes up from under it (glideBars) */
   background: repeating-linear-gradient(to bottom, transparent 0 calc(50% - 1px), rgba(var(--ink), .06) calc(50% - 1px) 50%);
 }
 
+/* The axis line, over the bars. */
+.ad-bars::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: var(--line);
+}
+
 /* As tall as its tokens (set from script), so only the bar itself is pointed at; a day without any is its 3px stub.
-   Redrawn for another agent, it and its segments ease to their new heights. */
+   It goes on below the axis, so it has a foot while it travels (glideBars). */
 .ad-bar {
   display: flex;
   flex: 1;
   flex-direction: column-reverse;
+  position: relative;
   height: 3px;
-  transition: height .675s var(--spring);
   min-width: 0;
-  border-radius: 3px 3px 0 0;
-  overflow: hidden;
+  clip-path: inset(0 0 -100vh round 3px 3px 0 0);
   cursor: default;
-  transform-origin: 0 100%; /* another range: a bar glides from its old place and size (renderDashChart) */
+  transform-origin: 0 100%;
 }
 
-.ad-bars.anim .ad-bar {
-  animation: ad-rise .7s var(--spring) both;
-  animation-delay: calc(var(--i, 0) * 35ms);
+:is(.ad-bar, .token-bars i)::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 100vh;
+  background: var(--k-cacheRead);
 }
 
 :is(.ad-y, .ad-x, .ad-legend).anim {
@@ -11195,18 +11707,13 @@ h2 .gt-w {
   animation-delay: .25s;
 }
 
-@keyframes ad-rise {
-  from { clip-path: inset(100% 0 0 0); }
-  to { clip-path: inset(0 0 0 0); }
-}
-
 /* Same blue, shaded by the day's share of the busiest day (--lvl, setup.ts): the fewer tokens, the darker. */
 .ad-bar i {
   display: block;
   flex: none;
   --shade: calc(.4 + .6 * var(--lvl, 1));
   filter: brightness(var(--shade));
-  transition: filter .45s ease, height .675s var(--spring);
+  transition: filter .45s ease;
 }
 
 /* A usage number's changed character rolling up like a clock's (rollText, setup.ts): a window one line tall over the
@@ -11240,11 +11747,11 @@ h2 .gt-w {
 
 .ad-bar:hover i {
   filter: brightness(calc(var(--shade) * 1.15));
-  transition-duration: .12s, .45s;
+  transition-duration: .12s;
 }
 
 .ad-bar.zero {
-  background: linear-gradient(to top, rgba(var(--ink), .08) 3px, transparent 3px);
+  background: rgba(var(--ink), .08);
 }
 
 :is(.ad-bar, .ad-legend, .ad-tip) [data-k="input"] { background: var(--k-input); }
@@ -11301,19 +11808,10 @@ h2 .gt-w {
   color: var(--text-3);
 }
 
-.ad-tip:not(.hidden) {
-  animation: ad-tip-in .375s var(--spring);
-}
-
-/* The app tooltip's entrance (.breeze-tooltip). */
-@keyframes ad-tip-in {
-  from { opacity: 0; transform: translateY(6px) scale(.94); }
-}
-
 .ad-tip {
   position: absolute;
   z-index: 3;
-  box-sizing: border-box; /* the morph between bars animates the outer box */
+  box-sizing: border-box;
   overflow: hidden;
   min-width: 11em;
   padding: .6em .75em;
@@ -11855,39 +12353,7 @@ h2 .gt-w {
   background: var(--blue-soft);
 }
 
-/* ================= Account button & menus ================= */
-.avatars {
-  border: none;
-  background: none;
-  padding: 2px 4px;
-  border-radius: 999px;
-  cursor: pointer;
-}
-
-.menu-label {
-  padding: 6px 12px 8px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  border-bottom: 1px solid var(--glass-line);
-  margin-bottom: 4px;
-}
-
-.menu-label .who {
-  display: grid;
-  line-height: 1.35;
-}
-
-.menu-label small {
-  color: var(--text-3);
-}
-
-.menu-label .avatar {
-  margin: 0;
-  width: 30px;
-  height: 30px;
-}
-
+/* ================= Menus ================= */
 .menu-item.has-sub::after {
   /* the line-icon chevronRight (platform.ts), as a mask so it takes the text colour */
   content: "";
@@ -13132,8 +13598,7 @@ h2 .gt-w {
   animation-delay: calc(70ms + min(var(--i, 0), 10) * 30ms);
 }
 
-.scrim.closing .stagger-item,
-.ext-scrim.closing .stagger-item {
+.scrim.closing .stagger-item {
   animation: staggerRowOut .16s var(--spring) forwards;
   animation-delay: calc(max(0, 6 - var(--i, 0)) * 12ms);
 }
@@ -13307,8 +13772,7 @@ h2 .gt-w {
   view-transition-name: page-logo;
 }
 
-:root.page-morph .page-vt > :is(.main, .board-main, .dbg-main) > .activity,
-:root.page-morph .page-vt .home-shell > .activity {
+:root.page-morph .page-vt > :is(.main, .board-main, .dbg-main) > .activity {
   view-transition-name: page-rail;
 }
 
@@ -13413,6 +13877,40 @@ h2 .gt-w {
 
 :root.page-morph::view-transition-new(root) {
   animation: fade .2s ease-out .06s both;
+}
+
+/* A chat opened from Home (openFrom, home.ts): the chats page grows out of the row clicked, as a menu does out of its
+   button (.menu.from-button), over Home while its own backdrop fades in. Its rows don't follow one by one as a menu's do: each
+   frame then redraws the whole page (110 fps fell to 32). */
+:root.page-morph.page-pop .page-vt > .board-main {
+  view-transition-name: page-pop;
+}
+
+:root.page-pop:not([data-backdrop]) .page-vt > .board-main {
+  background: var(--bg);
+}
+
+:root.page-morph.page-pop .page-vt:not(._pad) :is(#boardSide, #boardGrid, .home-main) {
+  view-transition-name: none;
+}
+
+:root.page-pop::view-transition-group(page-pop) {
+  overflow: clip;
+}
+
+:root.page-pop::view-transition-new(page-pop) {
+  animation: menuFromButton .51s var(--spring) backwards;
+  transform-origin: var(--pop-at);
+  clip-path: inset(0 round 22px);
+}
+
+:root.page-morph.page-pop::view-transition-old(root) {
+  animation: none;
+}
+
+:root.page-morph.page-pop::view-transition-new(root) {
+  animation: fade .3s ease both;
+  mix-blend-mode: normal;
 }
 
 /* Under Glass or a picture two see-through pages stacked mid-fade let less of the backdrop through (as above): the
@@ -13736,18 +14234,7 @@ html::view-transition-new(term-panel):only-child {
   border-top-color: transparent;
 }
 
-/* ================= Profile, tabs, feeds, artifacts, Vibe ready ================= */
-/* The account button's first avatar has no stacking overlap, so its hover pill is centred on it. */
-.avatars>.avatar:first-child {
-  margin-left: 0;
-}
-
-.avatars {
-  display: inline-grid;
-  place-items: center;
-  padding: 3px;
-}
-
+/* ================= Profile, tabs, artifacts ================= */
 /* One sliding line under the open tab (see placeTabInk); the per-tab line is off. */
 .tabs {
   /* Overflowing tabs scroll sideways with the mouse wheel instead of showing a scrollbar. */
@@ -13770,66 +14257,6 @@ html::view-transition-new(term-panel):only-child {
   pointer-events: none;
   z-index: 1;
   transition: transform .48s var(--spring), width .48s var(--spring);
-}
-
-/* Feed picker: one row per feed, logo · name and status · button. */
-.social-grid {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-}
-
-.social-card {
-  grid-template-columns: 36px minmax(0, 1fr) auto;
-  gap: 1px 12px;
-  padding: 10px 10px 10px 12px;
-}
-
-.social-card .mark {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  grid-row: auto;
-}
-
-/* Name and status sit together, centred against the logo and the button. */
-.social-card .sc-text {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-  gap: 2px;
-  min-width: 0;
-  text-align: left;
-}
-
-/* One feed per line, kept short instead of spanning the whole pane. */
-.set-pane .social-grid {
-  grid-template-columns: minmax(0, 360px);
-  transition: filter .3s ease, opacity .3s ease;
-}
-
-/* Vibe Code Mode off: the feeds go grey. Discord presence off: the rest of its page does the same. */
-.set-pane :is(.social-grid, .set-dim).off {
-  filter: grayscale(1);
-  opacity: .6;
-}
-
-/* The global .sub (modal subtitles) adds space below it; inside a card that pushed the text off centre. */
-.social-card .sc-text .sub {
-  margin: 0;
-}
-
-.social-card .btn {
-  grid-column: 3;
-  margin-top: 0;
-  white-space: nowrap;
-}
-
-/* Logos that are a shape, not a tile, show whole. */
-.has-img.bare {
-  border-radius: 0;
-  overflow: visible;
-  padding: 2px;
 }
 
 /* Artifacts: code from the agent as a card that can be copied or downloaded. */
@@ -13934,22 +14361,6 @@ html::view-transition-new(term-panel):only-child {
 .artifact-modal .artifact pre {
   height: min(78vh, 900px);
   max-height: none;
-}
-
-/* Vibe Mode: the ready card pops when the agent finishes. */
-.vibe-ready.ping {
-  animation: readyPing .6s var(--spring-bounce);
-}
-
-@keyframes readyPing {
-  0% {
-    transform: translateY(10px) scale(.96);
-    opacity: 0;
-  }
-
-  100% {
-    transform: none;
-  }
 }
 
 #ChooseYourAgentHeading {
@@ -14146,49 +14557,29 @@ html::view-transition-new(term-panel):only-child {
   transform: none;
 }
 
-/* Account rows: the trash sits after Active/Switch and shows on hover, like the branch picker's. */
-.set-acct-ctl {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.mi-forget {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin: -2px -4px -2px auto;
+  border-radius: 6px;
+  color: var(--text-3);
 }
 
-.set-acct-ctl .br-del {
-  margin-left: 0;
+.key + .mi-forget {
+  margin-left: 10px;
 }
 
-/* Hovering an account's trash lifts its lid (the icon's 1st and 3rd paths) on a hinge at its right end; leaving
-   sets it back down. */
-.set-acct-ctl .br-del .ico-svg path:is(:nth-child(1), :nth-child(3)) {
-  transform-origin: 21px 6px;
-  transition: transform .42s var(--spring-bounce);
+/* As the lit row's text, white on its blue; pointed at itself, the red of the window's close button. */
+.menu-item:is(:hover, .kb) .mi-forget {
+  color: inherit;
 }
 
-.set-acct-ctl .br-del:is(:hover, :focus-visible) .ico-svg path:is(:nth-child(1), :nth-child(3)) {
-  transform: translateY(-1.5px) rotate(14deg);
-}
-
-.set-row:hover .br-del,
-.menu-item:hover .br-del {
-  opacity: 1;
-}
-
-.menu-item.has-del {
-  gap: 10px;
-}
-
-.menu-item.has-del>span:first-child {
-  margin-right: 18px;
-}
-
-.menu-item.has-del .br-del {
-  width: 22px;
-  height: 22px;
-  margin: -2px -6px -2px 0;
-}
-
-.menu-item:hover:not(:disabled) .br-del:not(.holding) {
-  color: rgba(255, 255, 255, .85);
+.menu-item .mi-forget:hover {
+  background: var(--danger-fill);
+  color: #fff;
 }
 
 /* no row shrink while holding */
@@ -14200,8 +14591,8 @@ html::view-transition-new(term-panel):only-child {
 
 /* Tool pills and hint buttons */
 .tool-hint-block { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; margin: 4px 0; }
-/* The key cap box (the design system's KeyCap): shortcuts in Settings, search hits, and commands to run. */
-.tool-hint-cmd, .set-hit-key, .kb-key { padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-3); color: var(--text-2); font-size: 12px; }
+/* The key cap box (the design system's KeyCap): commands to run. */
+.tool-hint-cmd { padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-3); color: var(--text-2); font-size: 12px; }
 .tool-hint-cmd { font-family: var(--font-code); user-select: text; }
 [data-run-cmd] { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 [data-run-cmd].busy { opacity: .7; pointer-events: none; }
@@ -14230,16 +14621,6 @@ button.pill:active, .pill-btn:active {
 .agent-chip:hover,
 .pill.blue:hover {
   transform: none !important;
-}
-
-/* The settings "Active" badge eases into the same white hover as the agent pill. */
-.set-ctl .pill.blue {
-  transition: all .225s var(--spring);
-}
-
-.set-acct-ctl> :first-child {
-  min-width: 76px;
-  justify-content: center;
 }
 
 .agent-chip:active,
@@ -14696,28 +15077,23 @@ button.pill:active, .pill-btn:active {
   height: var(--tab-x);
 }
 
-.term-tab .term-tab-close .tab-close-icon,
-.home-recent .recent-forget .tab-close-icon {
+.term-tab .term-tab-close .tab-close-icon {
   width: 62.5%;
   height: 62.5%;
 }
 
 .term-tab:hover .term-tab-close,
-.term-tab.active .term-tab-close,
-.home-recent .recent-row:hover .recent-forget,
-.home-recent .recent-forget:focus-visible {
+.term-tab.active .term-tab-close {
   opacity: .75;
   transform: none;
 }
 
-.term-tab .term-tab-close:hover,
-.home-recent .recent-forget:hover {
+.term-tab .term-tab-close:hover {
   opacity: 1;
   transform: none;
 }
 
-.term-tab .term-tab-close:active,
-.home-recent .recent-forget:active {
+.term-tab .term-tab-close:active {
   transform: scale(.92);
 }
 
@@ -14800,16 +15176,6 @@ button.pill:active, .pill-btn:active {
   width: 100%;
 }
 
-/* Compact account menu popup */
-.menu.account-menu {
-  min-width: 130px;
-  max-width: 220px;
-}
-.menu.account-menu .menu-item {
-  gap: 16px;
-  padding: 6px 14px;
-}
-
 /* Model selector swap animation */
 @keyframes modelSwap {
   0% {
@@ -14846,218 +15212,188 @@ button.pill:active, .pill-btn:active {
   width: max-content;
   max-width: 320px;
   overflow-wrap: anywhere;
-  box-sizing: border-box; /* the size morph animates the outer box */
+  box-sizing: border-box;
   overflow: hidden;
-  opacity: 0;
-  transform: translateY(6px) scale(0.94);
   visibility: hidden;
-  transition: opacity .35s cubic-bezier(.16, 1, .3, 1),
-              transform .525s var(--spring),
-              visibility 0s linear .35s;
-  will-change: transform, opacity;
+  will-change: translate; /* follows the pointer */
 }
 .breeze-tooltip.visible {
-  opacity: 1;
-  transform: translateY(0) scale(1);
   visibility: visible;
-  transition: opacity .4s cubic-bezier(.16, 1, .3, 1),
-              transform .6s var(--spring),
-              visibility 0s linear 0s;
 }
 
-/* ================= Settings pop-up ================= */
-/* Sized from the window: about four fifths of its width and most of its height, up to 1480 × 905, and never
-   smaller than fits (it fills a small window, less a margin). The side tab and the padding scale along with it;
-   the text stays its size. */
-/* Dark themes: Settings is more see-through than other dialogs; the heavier blur keeps its text readable. */
-:root:not([data-theme="light"]) .modal.settings-shell {
-  --glass-strong: rgba(30, 30, 34, .6);
-}
-
-/* Under Glass (dark themes) Settings' blur only reaches the page, which there is a thin dark sheet that blurs to flat,
-   and the stacked layers left the panel ~99% solid. So while it is open the page fades back and the dim and the sheet
-   thin out: what is behind the window shows through, frosted by Windows (power.ts sets .settings-up). */
-/* Only while a dialog is up (closing Settings drops .settings-up first): otherwise a screen swap's own opacity
-   change (.screen-prep) would ease too. */
-:root[data-backdrop="glass"]:not([data-theme="light"]) body.modal-up :is(#ide, #onboard, #board, #debug) {
-  transition: opacity .3s cubic-bezier(.16, 1, .3, 1), filter .3s cubic-bezier(.16, 1, .3, 1);
-}
-
-:root[data-backdrop="glass"]:not([data-theme="light"]) body.settings-up :is(#ide, #onboard, #board, #debug) {
-  opacity: .2;
-}
-
-/* The page is blurred itself: the panel's backdrop blur left its text readable through Settings. */
-:root[data-backdrop="glass"] body.settings-up :is(#ide, #onboard, #board, #debug) {
-  filter: blur(18px);
-}
-
-:root[data-backdrop="glass"]:not([data-theme="light"]) .scrim:has(> .settings-shell)::before {
-  background: rgba(0, 0, 0, .2);
-}
-
-:root[data-backdrop="glass"]:not([data-theme="light"]) .modal.settings-shell {
-  --glass-strong: rgba(30, 30, 34, .45);
-}
-
-:root[data-theme="contrast"][data-backdrop="glass"] .modal.settings-shell {
-  --glass-strong: rgba(24, 24, 30, .45);
-}
-
-/* Its glass blur sits on a layer behind the content, not on the dialog (see the layer below). */
+/* ================= Settings pop-up =================
+   A dark frame holds the search field and the sections; the page is a lighter sheet set into it. Its controls are
+   solid over every background, so it sets its own surfaces here instead of taking the window's see-through ones. */
 .modal.settings-shell {
+  --frame: #121212;
+  --sheet: #262626;
+  --bg: #1b1b1b;
+  --bg-1: #212121;
+  --bg-2: #2a2a2a;
+  --bg-3: #343434;
+  --thumb: #444;
+  --line: #454545;
+  --line-strong: #7d7d7d;
+  --text: #f2f2f2;
+  --text-2: #b4b4b4;
+  --text-3: #a0a0a0;
+  --blue: #005eff;
+  --hover: #ffffff0f;
+  --press: #ffffff1c;
+  --track: #8080802b;
+  --hover-dim: var(--hover);
   position: relative;
   isolation: isolate;
-  backdrop-filter: none;
-  width: clamp(min(720px, calc(100vw - 32px)), 80vw, 1480px);
-  height: clamp(min(540px, calc(100vh - 32px)), 84vh, 905px);
+  width: min(1000px, calc(100vw - 32px));
+  height: min(720px, calc(100vh - 32px));
   padding: 0;
   overflow: hidden;
+  backdrop-filter: none;
 }
 
+:root[data-theme="contrast"] .modal.settings-shell {
+  --frame: #000;
+  --sheet: #0b0b0d;
+  --bg: #000;
+  --bg-1: #000;
+  --bg-2: #131316;
+  --bg-3: #1c1c21;
+  --thumb: #3a3a40;
+  --line: #52525b;
+  --line-strong: #a1a1aa;
+  --text-2: #d4d4d8;
+  --text-3: #a1a1aa;
+}
+
+:root[data-theme="light"] .modal.settings-shell {
+  --frame: #ececec;
+  --sheet: #fff;
+  --bg: #fff;
+  --bg-1: #f7f7f7;
+  --bg-2: #efefef;
+  --bg-3: #e5e5e5;
+  --thumb: #fff;
+  --line: #d0d0d0;
+  --line-strong: #858585;
+  --text: #141414;
+  --text-2: #505050;
+  --text-3: #636363;
+  --hover: #0000000d;
+  --press: #00000017;
+}
+
+/* Over Glass or a picture the frame is the Tools pop-up's frosted sheet, with its corners, and the page a tint on it. */
+:root[data-backdrop]:not([data-theme="light"]) .modal.settings-shell {
+  --frame: var(--glass-strong);
+  --sheet: rgb(255 255 255 / .05);
+  --thumb: #626267;
+  --line: rgb(255 255 255 / .2);
+  --text-3: #b0b0b0;
+}
+
+:root[data-backdrop]:not([data-theme="light"]) .settings-modal :is(.set-search, .input) {
+  background: var(--sheet);
+}
+
+:root[data-backdrop]:not([data-theme="light"]) .settings-modal ::placeholder {
+  color: var(--text-3);
+}
+
+:root[data-backdrop]:not([data-theme="light"]) .settings-modal .kb-key:not(.none, .recording) {
+  background: var(--press);
+}
+
+:root[data-backdrop] .modal.settings-shell::before {
+  corner-shape: round;
+  backdrop-filter: var(--glass-blur);
+}
+
+:root[data-backdrop] :is(.settings-modal, .set-main) {
+  corner-shape: round;
+}
+
+/* The frame is a layer behind the content: the dialog paints nothing and opens and closes by moving alone, while the
+   layer and the content fade and clip (the animations above). */
 .modal.settings-shell::before {
   content: "";
   position: absolute;
-  inset: -1px;
+  inset: 0;
   z-index: -1;
-  border: 1px solid var(--glass-line);
-  border-radius: inherit;
-  background: var(--glass-strong);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(var(--ink), .05);
-  backdrop-filter: var(--settings-blur);
+  border-radius: 28px;
+  corner-shape: squircle;
+  background: var(--frame);
+  box-shadow: 0 0 0 1px var(--line), var(--edge-shadow);
   pointer-events: none;
 }
 
-/* The layer draws the dialog's colour, edge and shadow too, so the dialog paints nothing and can open and close by
-   moving alone while the layer and the content fade and clip (the animations above). A fade or clip on the dialog
-   itself cut the glass off from the page until it ended, so the blur came in after the panel. The content keeps the
-   rounded corners the dialog's clip gave it. */
 :root .modal.settings-shell.settings-shell {
   overflow: visible;
   background: none;
-  border-color: transparent;
+  border: 0;
   box-shadow: none;
-}
-
-:root[data-theme="light"] .modal.settings-shell::before {
-  background-image: var(--paper-grain);
-  box-shadow: var(--paper-shadow);
-}
-
-.settings-shell > .settings-modal {
-  overflow: hidden;
-  border-radius: 15px;
 }
 
 .settings-modal {
   display: grid;
-  grid-template-columns: clamp(196px, 15vw, 233px) 1fr;
+  grid-template-columns: 236px minmax(0, 1fr);
   height: 100%;
-  font-size: 14.5px;
+  overflow: hidden;
+  border-radius: 28px;
+  corner-shape: squircle;
+  color: var(--text);
+  font: 400 15px/22px var(--font-ui);
 }
 
-/* The side tab: who you are, a search box, then the sections in groups split by thin lines. */
+:where(.settings-modal) :where(button, input, textarea, label, .set-main, .set-panel, .set-pill, .set-seg, .set-num, .select-glide, .theme-swatch, .set-view, .set-syn-sample, .pill, kbd) {
+  corner-shape: squircle;
+}
+
+/* Keyboard focus is a gray ring here: blue is kept for fills. */
+.settings-modal :focus-visible:not(input, textarea) {
+  outline-color: var(--line-strong);
+}
+
+/* ----- the side list -----
+   Two lines run across the window: search, title and X share one, the first section and the page's parts the next. */
 .set-nav {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 18px 12px 24px;
-  border-right: 1px solid var(--glass-line);
-  background: rgba(var(--ink), .02);
-  overflow-y: auto;
-  position: relative; /* the flying highlight is placed against it, and behind its rows */
-  isolation: isolate;
-}
-
-/* The selected section's highlight on its way from the old row to the new one (flowNavPill, settings.ts). */
-.set-pill {
-  position: absolute;
-  z-index: -1;
-  border-radius: 9px;
-  background: var(--blue-soft);
-  pointer-events: none;
-}
-
-.set-profile {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 4px 8px 16px;
-}
-
-.set-profile .avatar {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  margin: 0;
-  border: 0;
-  font-size: 15px;
-}
-
-.set-profile-txt {
-  display: grid;
-  min-width: 0;
-}
-
-.set-profile-txt b {
-  overflow: hidden;
-  font-size: 15px;
-  font-weight: 600;
-  white-space: nowrap;
-  text-overflow: clip; animation: trunc-fade linear both; animation-timeline: scroll(self inline);
-}
-
-.set-profile-edit {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  justify-self: start;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text-2);
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-/* A long email is cut with "…" rather than widening the side tab. */
-.set-profile-mail {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: clip; animation: trunc-fade linear both; animation-timeline: scroll(self inline);
-  text-align: left;
-}
-
-.set-profile-edit:hover {
-  color: var(--text);
+  gap: 14px;
+  padding: 10px 14px 22px; /* the search field starts level with the page sheet (.set-main's margin) */
 }
 
 .set-search {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 36px;
-  margin: 0 0 12px;
+  height: 40px;
   padding: 0 12px;
-  border: 1px solid var(--glass-line);
-  border-radius: 8px;
-  background: rgba(var(--ink), .04);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
   color: var(--text-3);
   cursor: text;
-  transition: border-color .15s ease;
+  transition: border-color .12s ease;
+}
+
+.set-search:focus-within {
+  border-color: var(--line-strong);
+}
+
+.set-search svg {
+  flex: none;
 }
 
 .set-search input {
   flex: 1;
+  width: 100%;
   min-width: 0;
+  padding: 0;
   border: 0;
   outline: none;
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 14px;
 }
 
 .set-search input::-webkit-search-cancel-button {
@@ -15065,175 +15401,58 @@ button.pill:active, .pill-btn:active {
 }
 
 .set-nav-list {
+  position: relative; /* the flying highlight is placed against it, and behind its rows */
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.set-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.set-group h6 {
-  margin: 4px 12px 6px;
-  color: var(--text-3);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.set-sep {
-  width: calc(100% - 16px);
-  margin: 10px 8px;
-  border: 0;
-  border-top: 1px solid var(--glass-line);
-}
-
-.set-profile-edit:focus-visible {
-  outline: 2px solid var(--blue-text);
-  outline-offset: 1px;
-}
-
-.set-nav-empty {
-  margin: 8px 12px;
-  color: var(--text-3);
-  font-size: 13px;
-}
-
-/* Settings search: the results stand in for the section (renderSettingsSearch, settings.ts). */
-.set-results {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 14px;
-}
-
-.set-hit {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: none;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color .15s ease, border-color .15s ease, transform .225s var(--spring);
-}
-
-.set-hit:hover,
-.set-hit:focus-visible {
-  background: var(--bg-2);
-  border-color: var(--line);
-  outline: none;
-}
-
-.set-hit:active {
-  transform: scale(.99);
-}
-
-.set-hit-ico {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: var(--bg-2);
-  color: var(--text-2);
-}
-
-.set-hit:is(:hover, :focus-visible) .set-hit-ico {
-  background: var(--bg-3);
-  color: var(--blue-text);
-}
-
-.set-hit-txt {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.set-hit-path {
-  color: var(--text-3);
-  font-size: 11.5px;
-}
-
-.set-hit b {
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.set-hit small {
-  overflow: hidden;
-  color: var(--text-2);
-  font-size: 12.5px;
-  white-space: nowrap;
-  text-overflow: clip; animation: trunc-fade linear both; animation-timeline: scroll(self inline);
-}
-
-.set-hit mark {
-  background: none;
-  color: var(--blue-text);
-  font-weight: 600;
-}
-
-.set-hit-key {
-  flex: none;
-}
-
-/* The row a result opened glows for a moment, so the eye finds it. */
-.set-found {
-  border-radius: 10px;
-  animation: setFound 1.6s ease-out;
-}
-
-@keyframes setFound {
-  0%, 30% { background-color: rgba(0, 122, 255, .16); box-shadow: 0 0 0 6px rgba(0, 122, 255, .16); }
-  100% { background-color: transparent; box-shadow: 0 0 0 6px transparent; }
-}
-
-/* The pages get more room around them, and stop at a readable width on a wide window. */
-.set-pane {
-  max-width: 920px;
-  margin-inline: auto; /* centered in the space beside the side tab */
-}
-
-/* The page being left, sliding away above (or below) the new one (switchTab, settings.ts): a still copy. */
-.set-pane.set-ghost {
-  position: absolute;
-  margin: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-.set-ghost, .set-ghost * { animation: none !important; transition: none !important; }
-
-.set-nav .set-item,
-.home-nav button {
+.set-item {
   position: relative;
   isolation: isolate;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 12px;
+  min-height: 42px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 12px;
   background: transparent;
   color: var(--text-2);
-  font-size: 14.5px;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
-  transition: background .22s ease, color .22s ease;
+  transition: background-color .22s ease, color .22s ease, transform .18s var(--spring);
 }
 
-/* The hover highlight grows in from the left instead of snapping on. */
-.set-nav .set-item::before,
-.home-nav button::before,
+/* Not on the sliding choices, cards and drop-downs: those are measured on the click, and would land off by the dip. */
+.set-item:active,
+.set-hit:active,
+.kb-key:active {
+  transform: scale(.98);
+}
+
+.set-item:is(:hover, .on) {
+  color: var(--text);
+}
+
+.set-item.on {
+  background: var(--press);
+}
+
+/* The selection on its way to a new pick, in the side list, the sliding choices and the Tools tabs (flowPill,
+   settings.ts). */
+.set-pill {
+  position: absolute;
+  z-index: -1;
+  border-radius: 12px;
+  corner-shape: squircle;
+  pointer-events: none;
+}
+
+/* The hover highlight grows in from the left instead of snapping on (the board's and Home's lists share it). */
+.set-item::before,
 .box-side-row::before,
 .box-side-chat::before {
   content: "";
@@ -15241,6 +15460,7 @@ button.pill:active, .pill-btn:active {
   inset: 0;
   z-index: -1;
   border-radius: inherit;
+  corner-shape: inherit;
   background: var(--bg-3);
   opacity: 0;
   transform: scaleX(.55);
@@ -15248,88 +15468,48 @@ button.pill:active, .pill-btn:active {
   transition: opacity .26s cubic-bezier(.16, 1, .3, 1), transform .51s var(--spring);
 }
 
-.set-nav .set-item:hover,
-.home-nav button:hover {
-  color: var(--text);
+.set-item::before {
+  background: var(--hover);
 }
 
-.set-nav .set-item:hover::before,
-.home-nav button:hover::before,
+.set-item:not(.on):hover::before,
 .box-side-row:hover::before,
 .box-side-chat:hover::before {
   opacity: 1;
   transform: scaleX(1);
 }
 
-.set-nav .set-item.on,
-.home-nav button[aria-current] {
-  background: var(--blue-soft);
-  color: var(--text);
-}
-
-.set-nav .set-item.on::before,
-.home-nav button[aria-current]::before {
-  opacity: 0;
-}
-
-.set-nav .set-item svg,
-.home-nav button svg,
-.set-nav-img {
+.set-nav .set-item :is(svg, .model-mark, .menu-ico) {
   flex: none;
-  transition: color .22s ease, transform .33s var(--spring);
+  width: 18px;
+  height: 18px;
+  transition: transform .33s var(--spring-bounce), color .22s ease;
 }
 
-/* Discord's logo is a white PNG, used as a mask so it takes the text colour like the line icons beside it. */
-.set-nav-img {
-  width: 17px;
-  height: 17px;
-  background: currentColor;
-  mask: url('../../assets/icons/discord.png') center / contain no-repeat;
+/* The Agents logo on its way to another agent's (meltLogo, settings.ts). */
+.logo-melt {
+  flex: none;
+  display: grid;
+  filter: url(#melt);
 }
 
-.set-nav .set-item.on :is(svg, .set-nav-img) {
-  color: var(--blue-text);
+.logo-melt > * {
+  grid-area: 1 / 1;
 }
 
-.set-nav .set-item.on svg,
-.home-nav button[aria-current] svg {
-  transform: scale(1.05);
-}
-
-/* Pale on Home's panels, as its tile icons are. */
-.home-nav button[aria-current] svg {
-  color: #a8c7ff;
-}
-
-/* Hovering the selected section still uses the full hover size, so its animation ends where it rests. */
-.set-nav .set-item.on:hover svg,
-.home-nav button[aria-current]:hover svg {
-  transform: scale(1.14);
-}
-
-/* Each settings section's icon has its own hover motion, played while the icon is enlarged.
-   Keyed to .hop (with :hover for the held poses): settings.ts adds .hop when the pointer comes on and takes it off once
-   nothing on the icon is moving, so leaving early, or leaving the pop-up, never cuts a motion short. The gear turns
-   with a transition, so it spins back after; Help and Discord just grow. */
-.set-nav .set-item[data-set-tab="general"] svg { transition: transform .675s var(--spring), color .22s ease; }
-.set-nav .set-item[data-set-tab="general"]:is(:hover, .hop) svg { transform: rotate(180deg) scale(1.14); }
-.set-nav .set-item[data-set-tab="agents"].hop svg { animation: navPromptType .5s ease-out both; }
-.set-nav .set-item[data-set-tab="vibe"].hop svg { animation: navPhoneBuzz .5s ease-in-out both; }
-.set-nav .set-item[data-set-tab="help"] svg,
-.set-nav .set-item[data-set-tab="discord"] .set-nav-img { transition: transform .33s var(--spring-bounce), color .22s ease, opacity .22s ease; }
-.set-nav .set-item[data-set-tab="help"]:is(:hover, .hop) svg,
-.set-nav .set-item[data-set-tab="discord"]:is(:hover, .hop) .set-nav-img { transform: scale(1.22); }
-.set-nav .set-item[data-set-tab="appearance"].hop svg { animation: navPaletteTilt .5s ease-out both; }
-.set-nav .set-item[data-set-tab="appearance"].hop svg circle { transform-box: fill-box; transform-origin: center; animation: navPaintPop .54s var(--spring-bounce) both; }
-.set-nav .set-item[data-set-tab="appearance"].hop svg circle:nth-of-type(2) { animation-delay: 70ms; }
-.set-nav .set-item[data-set-tab="appearance"].hop svg circle:nth-of-type(3) { animation-delay: 140ms; }
-.set-nav .set-item[data-set-tab="appearance"].hop svg circle:nth-of-type(4) { animation-delay: 210ms; }
-.set-nav .set-item[data-set-tab="controls"].hop svg { animation: navKeysGrow .5s var(--spring) both; }
-.set-nav .set-item[data-set-tab="controls"].hop svg path { animation: navKeysTap .5s var(--spring) both; }
-/* Miscellaneous: its three dots hop one after another, left to right (the icon draws them middle, right, left). */
-.set-nav .set-item[data-set-tab="misc"].hop svg circle { animation: navDotHop .3s cubic-bezier(.77, 0, .175, 1) backwards; }
-.set-nav .set-item[data-set-tab="misc"].hop svg circle:nth-child(1) { animation-delay: .3s; }
-.set-nav .set-item[data-set-tab="misc"].hop svg circle:nth-child(2) { animation-delay: .6s; }
+/* Each section's icon has its own hover motion. Keyed to .hop (with :hover for the held poses): settings.ts adds .hop
+   when the pointer comes on and takes it off once nothing on the icon is moving, so leaving early never cuts a motion
+   short. The gear turns with a transition, so it spins back after; the rest just grow. */
+.set-item:is(:hover, .hop) :is(svg, .model-mark, .menu-ico) { transform: scale(1.14); }
+.set-item[data-set-tab="general"] svg { transition: transform .675s var(--spring), color .22s ease; }
+.set-item[data-set-tab="general"]:is(:hover, .hop) svg { transform: rotate(180deg) scale(1.14); }
+.set-item[data-set-tab="look"].hop svg { animation: navPaletteTilt .5s ease-out both; }
+.set-item[data-set-tab="look"].hop svg circle { transform-box: fill-box; transform-origin: center; animation: navPaintPop .54s var(--spring-bounce) both; }
+.set-item[data-set-tab="look"].hop svg circle:nth-of-type(2) { animation-delay: 70ms; }
+.set-item[data-set-tab="look"].hop svg circle:nth-of-type(3) { animation-delay: 140ms; }
+.set-item[data-set-tab="look"].hop svg circle:nth-of-type(4) { animation-delay: 210ms; }
+.set-item[data-set-tab="keys"].hop svg { animation: navKeysGrow .5s var(--spring) both; }
+.set-item[data-set-tab="keys"].hop svg path { animation: navKeysTap .5s var(--spring) both; }
 
 @keyframes navPaletteTilt {
   0% { transform: rotate(0) scale(1); }
@@ -15353,41 +15533,83 @@ button.pill:active, .pill-btn:active {
   25%, 75% { transform: translateY(1.5px); }
 }
 
-@keyframes navDotHop {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-5px); }
-}
-
-/* Both keyframes grow to the hover size first and keep it, so there is no jump when they end. */
-@keyframes navPromptType {
-  0% { transform: translateX(0) scale(1); }
-  30% { transform: translateX(3px) scale(1.14); }
-  60% { transform: translateX(-1px) scale(1.14); }
-  100% { transform: translateX(0) scale(1.14); }
-}
-
-@keyframes navPhoneBuzz {
-  0% { transform: rotate(0) scale(1); }
-  20% { transform: rotate(-12deg) scale(1.14); }
-  40% { transform: rotate(10deg) scale(1.14); }
-  60% { transform: rotate(-7deg) scale(1.14); }
-  80% { transform: rotate(4deg) scale(1.14); }
-  100% { transform: rotate(0) scale(1.14); }
-}
-
+/* ----- the page: title, its parts, rows ----- */
 .set-main {
-  --pad-top: clamp(22px, 2.2vw, 35px);
-  --pad-x: clamp(24px, 2.8vw, 49px);
-  --pad-bot: clamp(28px, 3vw, 49px);
   position: relative;
-  overflow-y: auto;
-  padding: var(--pad-top) var(--pad-x) var(--pad-bot);
+  overflow: hidden;
+  margin: 10px 10px 10px 0;
+  border-radius: 18px; /* the window's 28px less the 10px margin */
+  background: var(--sheet);
+}
+
+:root[data-theme="contrast"] .set-main {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.set-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.set-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 15px 28px 8px;
+}
+
+.set-head h4 {
+  margin: 0;
+  font: 500 26px/34px var(--font-display);
+  letter-spacing: -.015em;
+}
+
+.settings-modal .set-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px; /* the page's 18px corner less the 8px gap */
+  color: var(--text-2);
+  opacity: 1;
+}
+
+.set-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+.set-pane {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 22px 28px 28px;
+  scrollbar-gutter: stable;
+}
+
+/* The page (or part) being left, sliding away beside the new one (goSettings, settings.ts): a still copy. */
+.set-ghost {
+  position: absolute;
+  margin: 0;
+  pointer-events: none;
+}
+
+.set-ghost,
+.set-ghost * {
+  animation: none !important;
+  transition: none !important;
 }
 
 /* Scrolling lists fade out at their top and bottom edges while there is more to scroll that way, following the scroll
-   position (nothing shows when it all fits). Settings' panes scroll sharp right up to their edges. */
+   position (nothing shows when it all fits). */
 @supports (animation-timeline: scroll()) {
-  :is(#tree, #searchResults, #scm, .box-side-list, .ext-body) {
+  :is(#tree, #searchResults, #scm, .box-side-list, .ext-body, .set-pane) {
     mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bot)), transparent);
     animation: edgeFadeTop linear both, edgeFadeBot linear both;
     animation-timeline: scroll(self), scroll(self);
@@ -15409,97 +15631,736 @@ button.pill:active, .pill-btn:active {
   to { --fade-bot: 0px; }
 }
 
-.set-close {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  z-index: 5;
-}
-
-@keyframes setPaneFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.set-pane,
-.set-dash {
-  animation: setPaneFadeIn .33s var(--spring);
-}
-
-/* Home's agent page, shown under Settings → Agents: as wide as the pane, without the page's own padding. */
-.set-dash {
-  max-width: 920px; /* the pane's width (.set-pane), so its cards line up with the rows above */
-  margin: 24px auto 0;
-}
-
-.set-dash .agent-dash {
-  width: 100%;
-  padding: 0;
-  font-size: 13px;
-}
-
-.set-pane h4 {
-  margin: 0 0 16px;
-  font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 500;
-}
-
-.set-pane h5 {
-  margin: 24px 0 8px;
-  color: var(--text-2);
-  font-family: var(--font-ui);
-  font-size: 14.5px;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
+.set-pane h5,
+.kb-group {
+  margin: 18px 0 4px;
+  color: var(--text);
+  font: 650 15px/22px var(--font-ui);
 }
 
 .set-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--glass-line);
+  gap: 16px;
+  min-height: 64px;
+  padding: 8px 0;
 }
 
-.set-row:last-child {
-  border-bottom: 0;
+.set-row[hidden] {
+  display: none;
+}
+
+.set-text {
+  flex: 1;
+  min-width: 0;
 }
 
 .set-title {
+  margin: 0;
   color: var(--text);
-  font-size: 15px;
 }
 
 .set-sub {
-  margin: 3px 0 0;
-  color: var(--text-3);
+  margin: 0;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 20px;
+  text-wrap: pretty;
+}
+
+.set-pane > .set-sub {
+  margin: 4px 0 8px;
+}
+
+.set-ctl {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* A form or a picture of something, set a step into the page. */
+.set-panel {
+  margin: 4px 0 12px;
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--bg-1);
+}
+
+/* Who you are. */
+.set-who .avatar {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  margin: 0;
+  border: 0;
+  font-size: 14px;
+}
+
+/* ----- controls in Settings ----- */
+.settings-modal :is(.btn, .dd-btn, .input) {
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  font: 500 14px/20px var(--font-ui);
+  white-space: nowrap;
+}
+
+.settings-modal .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--sheet);
+}
+
+.settings-modal .btn-sm {
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.settings-modal .btn-primary {
+  border-color: transparent;
+  background: var(--blue);
+  color: #fff;
+}
+
+.settings-modal .btn-danger {
+  border-color: transparent;
+  background: var(--danger-fill);
+  color: #fff;
+}
+
+.settings-modal .btn-ghost {
+  border-color: transparent;
+  background: none;
+  color: var(--text-2);
+}
+
+.settings-modal .icon-btn {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 9px;
+}
+
+.settings-modal .dd-btn {
+  justify-content: space-between;
+  min-width: 220px;
+  max-width: 300px;
+  background: var(--sheet);
+}
+
+.settings-modal .dd-btn.open {
+  border-color: var(--line-strong);
+}
+
+.settings-modal .dd-btn .dd-chev {
+  width: 14px;
+  height: 14px;
+}
+
+.settings-modal .dd-btn.open .dd-chev {
+  color: var(--text-2);
+}
+
+.settings-modal .input {
+  padding: 0 12px;
+  background: var(--bg);
+  box-shadow: none;
+  font-weight: 400;
+}
+
+.settings-modal .input:is(:focus, :focus-within) {
+  border-color: var(--line-strong);
+}
+
+.settings-modal .pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--track);
+  color: var(--text-2);
+  font: 500 13px/18px var(--font-ui);
+}
+
+.settings-modal .pill.ok {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ok) 18%, transparent);
+  color: var(--success-text);
+}
+
+.set-kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--track);
+  color: var(--text-2);
+  font: 500 13px/18px var(--font-ui);
+}
+
+/* A sliding choice: the picked one sits on a gray block that glides to the next pick. */
+.settings-modal .set-seg {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--track);
+}
+
+.settings-modal .set-seg button {
+  flex: none;
+  height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-2);
+  font: 500 15px/22px var(--font-ui);
+  cursor: pointer;
+  transition: color .15s ease; /* not the background: flowPill takes the new pick's colour the moment it is picked */
+}
+
+.set-seg > .set-pill {
+  border-radius: 9px;
+}
+
+.settings-modal .set-seg button:hover {
+  color: var(--text);
+}
+
+/* Only the text answers the pointer here, not the buttons' shared hover tint. */
+.settings-modal .set-seg button::after {
+  content: none;
+}
+
+.settings-modal .set-seg button.on {
+  background: var(--thumb);
+  color: var(--text);
+}
+
+/* Switches turn Breeze's blue here (#005eff, hsl 218 100% 50%). */
+.settings-modal .switch {
+  --checked: hsl(218 calc(8% + var(--complete) * .92%) calc(34% + var(--complete) * .16%));
+}
+
+.settings-modal .switch.liquid-toggle {
+  --hue: 218;
+  --checked: hsl(var(--hue), calc((8 + (var(--progress) / 85 * 92)) * 1%), calc((81 - (var(--progress) / 85 * 31)) * 1%));
+}
+
+.set-code {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.set-code .input {
+  width: 200px;
+}
+
+/* A number with its unit in the same field. */
+.settings-modal .set-num {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100px;
+}
+
+.set-num input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.set-num span {
+  color: var(--text-2);
   font-size: 13px;
 }
 
-/* Settings → Agents → Instructions: one box for every agent. */
-.set-instructions {
+/* A level: a thin track filled in the text colour up to the knob (--fill is set from the value). */
+.set-volume {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.set-volume input[type=range] {
+  width: 220px;
+  height: 4px;
+  margin: 0;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--text) var(--fill, 25%), var(--track) var(--fill, 25%));
+  appearance: none;
+  cursor: pointer;
+}
+
+/* No focus box around the slider: the knob moving is the feedback. */
+.set-volume input[type=range]:is(:focus, :focus-visible) {
+  outline: none;
+}
+
+.set-volume input[type=range]::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px #0000001f, 0 1px 3px rgba(0, 0, 0, .4);
+  appearance: none;
+}
+
+.set-volume input[type=range]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--line-strong);
+}
+
+.set-volume-val {
+  width: 46px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* ----- search ----- */
+.set-results {
+  display: grid;
+  gap: 2px;
+  margin: 0 -10px;
+}
+
+.set-hit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .15s ease, transform .18s var(--spring);
+}
+
+.set-hit:is(:hover, :focus-visible) {
+  outline: none;
+  background: var(--hover);
+}
+
+.set-hit:active {
+  background: var(--press);
+}
+
+.set-hit :is(.set-text, .set-title, .set-sub) {
+  display: block;
+}
+
+.set-hit mark {
+  background: none;
+  color: inherit;
+  font-weight: 700;
+}
+
+/* The row a result opened lights up for a moment, so the eye finds it. */
+.set-found {
+  border-radius: 6px;
+  animation: setFound 1.6s ease-out;
+}
+
+@keyframes setFound {
+  0%, 40% { background-color: var(--press); box-shadow: 0 0 0 8px var(--press); }
+  100% { background-color: transparent; box-shadow: 0 0 0 8px transparent; }
+}
+
+/* ----- Look ----- */
+.set-themes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start; /* only Light has a second line: the others don't stretch to it */
+  gap: 8px;
+  margin: 0 -8px 12px;
+}
+
+.set-theme {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: center;
+  gap: 0 8px;
+  padding: 8px;
+  border: 1px solid transparent; /* the gliding highlight copies it (slideSelected) */
+  border-radius: 18px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.set-theme.on {
+  background: var(--press);
+}
+
+.set-theme .theme-swatch {
+  grid-column: 1 / -1;
+  height: 176px;
+  margin-bottom: 8px;
+}
+
+.set-theme .nm {
+  padding-left: 2px;
+}
+
+.set-theme .set-sub {
+  grid-column: 1 / -1;
+  padding: 2px 2px 0;
+}
+
+.set-warn {
+  color: var(--err-text);
+}
+
+/* The radio dot springs in on the card picked and out of the one before. */
+.set-dot {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+}
+
+.set-dot::after {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 2.8px, var(--blue) 3.4px);
+  transform: scale(0);
+  transition: transform .45s var(--spring-bounce);
+}
+
+.set-theme.on .set-dot::after {
+  transform: none;
+}
+
+/* A small picture of the window: title bar, side bar, two lines and a button, in that theme's own colours. */
+.theme-swatch {
+  --sw-bg: #1b1b1b;
+  --sw-side: #2a2a2a;
+  --sw-text: #f2f2f2;
+  display: grid;
+  grid-template: 12px 1fr / 14px 1fr 1fr;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--sw-bg);
+}
+
+.theme-swatch[data-swatch="contrast"] {
+  --sw-bg: #000;
+  --sw-side: #1c1c21;
+  --sw-text: #fff;
+}
+
+.theme-swatch[data-swatch="light"] {
+  --sw-bg: #fff;
+  --sw-side: #ececec;
+  --sw-text: #141414;
+}
+
+.theme-swatch i {
+  background: var(--sw-side);
+}
+
+.theme-swatch i:first-child {
+  grid-column: 1 / -1;
+}
+
+.theme-swatch u {
+  height: 6px;
+  margin: 10px;
+  border-radius: 3px;
+  background: var(--sw-text);
+  box-shadow: 0 12px var(--sw-text);
+  opacity: .5;
+}
+
+.theme-swatch b {
+  align-self: end;
+  height: 14px;
+  margin: 10px;
+  border-radius: 5px;
+  background: #005eff;
+}
+
+/* Background: the same picture, larger, over the background in use (paintBackdropView, settings.ts). */
+.set-view {
+  position: relative;
+  isolation: isolate;
+  height: 250px;
+  margin-bottom: 8px;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+.set-view-img {
+  position: absolute;
+  inset: -24px;
+  z-index: -1;
+}
+
+.set-view[data-view="image"] .set-view-img {
+  background: var(--v-img) center / cover;
+  filter: blur(var(--v-blur, 0px));
+}
+
+/* Glass shows the desktop, which can't be drawn here: Breeze's own sky stands in for it, frosted. */
+.set-view[data-view="glass"] .set-view-img {
+  background: url(../../assets/brand/LaunchSky.webp) center / cover;
+  filter: blur(14px);
+}
+
+.set-view .theme-swatch {
+  position: absolute;
+  inset: 0;
+  grid-template: 20px 1fr / 22% 1fr 1fr;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--bg) var(--v-a, 100%), transparent);
+}
+
+.set-view .theme-swatch i {
+  background: color-mix(in srgb, var(--bg-3) var(--v-a, 100%), transparent);
+}
+
+.set-view .theme-swatch :is(u, b) {
+  margin: 18px;
+}
+
+.set-view .theme-swatch u {
+  background: var(--text);
+  box-shadow: 0 12px var(--text);
+}
+
+.set-view .theme-swatch b {
+  justify-self: end;
+  width: 84px;
+  height: 22px;
+  border-radius: 7px;
+}
+
+/* Code: a sample in the font, size and colours in use, with the minimap beside it while that is on. */
+.set-syn-sample {
+  display: flex;
+  margin-bottom: 8px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.set-syn-sample code {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px;
+  overflow: hidden;
+  font: var(--code-size, 13px)/1.55 var(--font-code);
+  white-space: pre;
+}
+
+:root[data-theme="light"] .set-syn-sample {
+  background: var(--bg-1); /* the page is as white as the editor */
+}
+
+.set-syn-type {
+  color: var(--text-3);
+}
+
+.set-syn-map {
+  flex: none;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  width: 64px;
+  padding: 14px 10px;
+  background: var(--hover);
+}
+
+.set-syn-map i {
+  height: 3px;
+  border-radius: 1px;
+  background: var(--text-3);
+}
+
+.set-syn-map i:nth-child(2) { width: 80%; }
+.set-syn-map i:nth-child(3) { width: 60%; }
+
+.set-syn-sw {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--c, var(--text-3));
+}
+
+/* ----- Keys ----- */
+.kb-tools {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.kb-tools .set-search {
+  flex: 1;
+}
+
+.kb-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+}
+
+.kb-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.kb-key {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--bg-3);
+  color: var(--text);
+  font: 500 14px/18px var(--font-ui);
+  cursor: pointer;
+  transition: background-color .2s ease, color .2s ease, transform .18s var(--spring);
+}
+
+.kb-key.none {
+  background: none;
+  color: var(--text-2);
+}
+
+.kb-key.recording {
+  outline: none; /* the "Press keys" text already marks it */
+  background: var(--text);
+  color: var(--bg);
+}
+
+/* Whenever a key's text changes (recording, a new bind, a reset) it fades in. */
+.kb-key.kb-swap {
+  animation: kbSwap .22s ease;
+}
+
+@keyframes kbSwap {
+  from {
+    color: transparent; /* just the text; the button itself stays put */
+  }
+}
+
+/* ----- Agents ----- */
+.set-agents {
+  position: relative;
+  isolation: isolate; /* the flying highlight stays behind the rows */
+  display: grid;
+  gap: 2px;
+  margin: 0 -8px;
+}
+
+.set-agents > .set-sub {
+  margin: 8px;
+}
+
+.set-agent {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 62px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+
+button.set-agent {
+  cursor: pointer;
+  transition: background-color .15s ease;
+}
+
+button.set-agent:hover {
+  background: var(--hover);
+}
+
+button.set-agent[aria-pressed="true"] {
+  background: var(--press);
+}
+
+.set-agent :is(.model-mark, .menu-ico) {
+  width: 24px;
+  height: 24px;
+}
+
+.set-agent :is(.nm, .set-sub) {
+  display: block;
+}
+
+/* Not installed: dimmed logo and name, with the Install button at the row's end. */
+.set-agent.missing :is(.model-mark, .menu-ico, .set-text) {
+  opacity: .6;
+}
+
+/* Instructions: one box for every agent. */
+.settings-modal .set-instructions {
   display: block;
   box-sizing: border-box;
   width: 100%;
-  min-height: 96px;
-  margin: 8px 0 4px;
+  height: 100%;
+  margin: 0;
+  padding: 12px 14px;
+  line-height: 22px;
   resize: none;
-  font: 13px/1.5 var(--font-ui);
+  white-space: pre-wrap;
 }
 
 /* The placeholder layer is placed by offsetTop/Left once per resize: anchor both to this box so a layout shift above
    (rows loading in, the pane sliding in) can't leave it behind. */
 .set-instructions-wrap {
   position: relative;
+  flex: 1;
+  min-height: 160px;
+  margin: 8px 0;
+}
+
+.set-field:has(> .set-instructions-wrap) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 
 /* Its placeholder is a .ph-rot layer (rotatePlaceholder in agents.ts), so typing blurs it away; here it may wrap. */
@@ -15507,39 +16368,64 @@ button.pill:active, .pill-btn:active {
   white-space: normal;
 }
 
-.set-pane .btn-sm,
-.tool-row .btn-sm {
-  padding: 6px 13px;
-  font-size: 13.5px;
-  border-radius: 8px;
+.set-count {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
-/* Help & About's tools: Ready is the same size as Install beside it, so the column lines up. */
-:is(.set-tools, .tool-row) :is(.pill),
-:is(.set-tools, .tool-row) :is(.btn) {
-  min-width: 66px;
-}
+/* Too narrow for the side list (the window zoomed in): just its icons. */
+@media (max-width: 820px) {
+  .settings-modal {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
 
-/* Settings' row pills, and the signed-in account's badge: green, the same box as the Switch buttons on the other rows. */
-:is(.set-tools, .tool-row) .pill,
-.set-ctl .pill.set-active {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 6px 13px;
-  font-size: 13.5px;
-  font-weight: 500;
-  line-height: 1.5;
-  border-radius: 8px;
+  .set-nav {
+    padding-inline: 11px;
+  }
+
+  .set-item {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .set-item > span:last-child {
+    display: none;
+  }
+
+  .set-nav .set-search {
+    padding: 0 12px;
+  }
+
+  .set-nav .set-search:focus-within {
+    position: relative;
+    z-index: 6;
+    width: min(260px, 70vw);
+  }
+
+  .set-head {
+    padding-inline: 16px;
+  }
+
+  .set-pane {
+    padding-left: 16px;
+  }
+
+  .set-row:has(> .set-ctl > :is(.set-volume, .dd-btn, .set-code, .btn + .btn)) {
+    flex-wrap: wrap;
+  }
 }
 
 /* "Friends will see": Discord's own activity card, as it shows on a profile (its dark colours in every theme, since
    it's a picture of Discord): "Playing" over the app's art, its name, the two lines, and the green elapsed time. */
 .discord-preview {
   max-width: 340px;
-  margin-bottom: 10px;
+  margin: 8px 0 12px;
   padding: 10px 12px 14px;
-  border-radius: 8px;
+  border-radius: 12px;
+  corner-shape: squircle;
+  box-shadow: 0 0 0 1px var(--line);
   background: #232428;
   color: #dbdee1;
   font-size: 14px;
@@ -15664,85 +16550,11 @@ button.pill:active, .pill-btn:active {
   stroke: #fff;
 }
 
-.set-ctl {
-  flex: none;
-}
-
 .set-seg button {
   flex: none;
   padding: 8px 15px;
   font-size: 14px;
   cursor: pointer;
-}
-
-/* ---------- Settings → Controls: key binds ---------- */
-.kb-tools {
-  display: flex;
-  gap: 8px;
-  margin: 12px 0 6px;
-}
-
-.kb-tools .input {
-  flex: 1;
-  min-width: 0;
-}
-
-.kb-group {
-  margin: 14px 0 2px;
-  color: var(--text-3);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.kb-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 0;
-  border-bottom: 1px solid var(--glass-line);
-}
-
-.kb-label {
-  flex: 1;
-  min-width: 0;
-  color: var(--text);
-  font-size: 14px;
-}
-
-.kb-key {
-  min-width: 92px;
-  font: 12px var(--font-ui);
-  text-align: center;
-  cursor: pointer;
-  transition: border-color .2s ease, color .2s ease;
-}
-
-.kb-key.none {
-  color: var(--text-3);
-}
-
-.kb-key.changed {
-  color: var(--blue-text);
-}
-
-.kb-key.recording {
-  color: var(--text);
-  outline: none; /* the "Press keys" text already marks it */
-}
-
-/* Whenever a key's text changes (recording, a new bind, a reset) it fades in. */
-.kb-key.kb-swap {
-  animation: kbSwap .22s ease;
-}
-
-@keyframes kbSwap {
-  from {
-    color: transparent; /* just the text; the button itself stays put */
-  }
-}
-
-.kb-reset {
-  color: var(--text-3);
 }
 
 /* ---------- on/off switch ----------
@@ -16095,35 +16907,11 @@ button.pill:active, .pill-btn:active {
   }
 }
 
-/* Miscellaneous → Enter code: a short field with its button. */
-.set-code {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.set-code .input {
-  width: 150px;
-  padding: 6px 9px;
-  font-size: 12px;
-}
-
-/* Settings → SSH (ssh.ts): host rows' buttons, the host form, the forward bar, and ssh's question text. */
-.ssh-btns {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.ssh-form,
-.ssh-forward {
+/* Settings → Connections → SSH (ssh.ts): the host form, notes, and ssh's question text. */
+.ssh-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 12px;
-  margin: 8px 0 16px;
-}
-.ssh-forward {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
-  align-items: end;
+  gap: 12px;
 }
 .ssh-field {
   display: flex;
@@ -16132,25 +16920,24 @@ button.pill:active, .pill-btn:active {
   font-size: 12px;
   color: var(--text-2);
 }
-.ssh-field .input {
-  padding: 6px 9px;
-  font-size: 12px;
-}
 .ssh-wide {
   grid-column: 1 / -1;
 }
+.ssh-field > .input {
+  flex: none; /* in a column, growing would squash its height */
+}
 .ssh-pick {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 .ssh-pick .input {
   flex: 1;
 }
-/* Set-up without a terminal: the paste field's note, a host's key sign-in result, the This PC card and its list of
-   changes, the key sign-in dialog's buttons, and the plain-language notes in the terminal and Ports tab. */
+/* Set-up without a terminal: the paste field's note, a host's key sign-in result, the list of what setting up this
+   PC changes, the key sign-in dialog's buttons, and the plain-language notes in the terminal and Ports tab. */
 .ssh-paste-note {
   min-height: 18px;
-  margin: -4px 0 0;
+  margin: -8px 0 -6px;
   font-size: 12px;
 }
 .ssh-err,
@@ -16168,40 +16955,14 @@ button.pill:active, .pill-btn:active {
 .ssh-warn {
   color: var(--text-2);
 }
-/* The card below the row stands on its own: no divider between them. */
-.ssh-pc .set-row {
-  padding-bottom: 10px;
-  border-bottom: 0;
-}
-/* Concentric corners: the card's radius is its button's (8px in Settings) plus the 12px gap around that button. */
-.ssh-changes {
-  margin: 0 0 12px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: var(--bg-1);
-}
-.ssh-changes .set-sub {
-  margin: 0;
-  font-size: 12px;
-}
-.ssh-changes .set-sub + .set-sub {
-  margin-top: 4px;
-}
-.ssh-changes ul {
-  margin: 8px 0;
+.set-panel ul {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 10px;
   padding-left: 18px;
-  color: var(--text-soft);
-  font-size: 12px;
-  line-height: 1.5;
 }
-.ssh-changes .row,
-.ssh-act {
+.set-panel > .row {
   margin-top: 12px;
-}
-/* The state pill takes its buttons' corners. */
-.ssh-btns .pill {
-  border-radius: 8px;
 }
 .ssh-key-acts {
   gap: 6px;
@@ -16247,265 +17008,7 @@ button.pill:active, .pill-btn:active {
   user-select: text;
 }
 
-/* Sound level: a thin track filled blue up to the knob (--fill is set from the value). */
-.set-volume {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--text-3);
-}
-
-.set-volume-ico {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  transition: background .18s ease, color .18s ease;
-}
-
-.set-volume-ico:hover {
-  color: var(--text);
-}
-
-.set-volume input[type=range] {
-  width: 190px;
-  height: 4px;
-  margin: 0;
-  border-radius: 1.5px;
-  background: linear-gradient(to right, var(--blue) var(--fill, 25%), var(--bg-3) var(--fill, 25%));
-  appearance: none;
-  cursor: pointer;
-}
-
-/* No focus box around the slider: the knob moving is the feedback. */
-.set-volume input[type=range]:focus,
-.set-volume input[type=range]:focus-visible {
-  outline: none;
-}
-
-.set-volume input[type=range]::-webkit-slider-thumb {
-  width: 14px;
-  height: 14px;
-  border: 0;
-  border-radius: 4px;
-  background: #f5f5f7;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, .4);
-  appearance: none;
-}
-
-.set-volume-val {
-  width: 40px;
-  color: var(--text-2);
-  font-size: 13.5px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-/* Help & About → Tools: two columns of rows. */
-.set-tools {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 32px;
-}
-
-.set-tools > p {
-  grid-column: 1 / -1;
-}
-
-/* Settings → Agents: one panel of rows, as the model menu lists models. */
-.set-agents {
-  display: grid;
-  width: 100%;
-  margin-bottom: 18px;
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg-2);
-}
-
-.set-agents > p {
-  margin: 8px;
-}
-
-.set-agent {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  min-height: 36px;
-  padding: 4px 12px;
-  border: none;
-  border-radius: 8px;
-  background: none;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color .15s ease;
-}
-
-.set-agent:not(.missing):hover {
-  background: var(--bg-3);
-}
-
-.set-agent :is(.model-mark),
-.set-agent :is(.menu-ico) {
-  width: 18px;
-  height: 18px;
-}
-
-.set-agent .nm {
-  flex: none;
-  font-size: 14px;
-}
-
-/* The model fills what the name leaves, cut short at its end; the check's place is kept on every row. */
-.set-agent-model {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-3);
-  font-size: 12px;
-  text-align: right;
-  text-overflow: clip; animation: trunc-fade linear both; animation-timeline: scroll(self inline);
-  white-space: nowrap;
-}
-
-.set-agent-check {
-  display: grid;
-  flex: none;
-  width: 14px;
-}
-
-/* Not installed: dimmed logo and name, with the Install button at the row's end. */
-.set-agent.missing {
-  cursor: default;
-}
-
-.set-agent.missing :is(.model-mark),
-.set-agent.missing :is(.menu-ico),
-.set-agent.missing :is(.nm) {
-  opacity: .5;
-}
-
-.set-pane .set-agent-install {
-  margin-left: auto;
-  padding: 2px 10px;
-  border-radius: 6px;
-  font-size: 12px;
-}
-
-/* Settings → Agents → Usage: one block per agent, its tokens this month and a bar per plan window. */
-.usage-agent {
-  display: grid;
-  gap: 8px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--glass-line);
-}
-
-.usage-agent:last-child {
-  border-bottom: 0;
-}
-
-/* Arrived after the page opened: the agents rise in one after another (usageArrive sets --i). */
-.usage-agent.usage-in {
-  animation: rise .6s var(--spring) backwards;
-  animation-delay: calc(var(--i, 0) * 60ms);
-}
-
-/* The bars fill a beat later, once their row is up. */
-.usage-agent.usage-in .usage-bar i {
-  transition-delay: calc(120ms + var(--i, 0) * 60ms);
-}
-
-.usage-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.usage-mark {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  overflow: hidden;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.usage-mark .brand-img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.usage-tokens {
-  margin-left: auto;
-  color: var(--text-2);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-
-.usage-agent > .set-sub {
-  margin: 0 0 0 32px;
-}
-
-/* An agent that reports no usage (Antigravity): greyed, with the reason under its name. */
-.usage-agent.usage-off {
-  opacity: .55;
-}
-
-.usage-win {
-  display: grid;
-  grid-template-columns: 104px minmax(0, 1fr) 230px;
-  align-items: center;
-  gap: 12px;
-  margin-left: 32px;
-  font-size: 13px;
-}
-
-.usage-lbl {
-  color: var(--text-2);
-}
-
-.usage-left {
-  color: var(--text-3);
-  text-align: right;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-/* The parts that update in place: inline-block so changed text can roll in. */
-.usage-tokens [data-k],
-.usage-left [data-k] {
-  display: inline-block;
-}
-
-/* The fill is what's left, so it shrinks as the plan gets used. */
-.usage-bar {
-  height: 6px;
-  border-radius: 3px;
-  background: var(--bg-3);
-  overflow: hidden;
-}
-
-.usage-bar i {
-  display: block;
-  width: var(--left, 0%);
-  height: 100%;
-  border-radius: inherit;
-  background: var(--blue);
-  transition: width .5s var(--spring);
-}
-
-/* Super Error Alert (Settings → Miscellaneous): a failed run glows the window's four corners red for 3 seconds,
+/* Super Error Alert (Settings → General → Sound): a failed run glows the window's four corners red for 3 seconds,
    pulsing in time with the siren's wail. Click-through, above everything. */
 #errAlert {
   position: fixed;
@@ -16536,105 +17039,14 @@ button.pill:active, .pill-btn:active {
   @keyframes err-alert-still { 0% { opacity: .8; } 100% { opacity: 0; } }
 }
 
-/* Account bar: rounded corner rectangle holding the avatar, who is signed in and the account buttons. */
-.set-user {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 14px;
-  border: 1px solid var(--glass-line);
-  border-radius: 12px;
-  background: var(--bg-2);
-}
-
-.set-user-text {
-  flex: 1;
-  min-width: 0;
-}
-
-.set-user-name {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-}
-
-.set-user-display {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: clip; animation: trunc-fade linear both; animation-timeline: scroll(self inline);
-}
-
-.set-user-provider {
-  flex: none;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--text-3);
-}
-
-.set-user-text .set-sub {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: clip; animation: trunc-fade linear both; animation-timeline: scroll(self inline);
-}
-
-.set-user-actions {
-  display: flex;
-  flex: none;
-  gap: 8px;
-}
-
-.set-user-actions .btn {
-  border-radius: 8px;
-  padding: 7px 14px;
-}
-
-.set-user .avatar {
-  width: 46px;
-  height: 46px;
-  border: 0;
-  font-size: 17px;
-}
-
-@media (max-width: 620px) {
-  .settings-modal {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
-  }
-
-  .set-nav {
-    flex-direction: row;
-    border-right: 0;
-    border-bottom: 1px solid var(--glass-line);
-    overflow-x: auto;
-  }
-
-  /* Too narrow for the side tab: just the sections, in one scrolling row. */
-  .set-nav :is(.set-profile:not(_pad)),
-  .set-nav :is(.set-search:not(_pad)),
-  .set-nav :is(.set-group h6),
-  .set-nav :is(.set-sep:not(_pad)) {
-    display: none;
-  }
-
-  .set-nav-list,
-  .set-group {
-    flex-direction: row;
-  }
-
-  .set-nav .set-item span {
-    white-space: nowrap;
-  }
-}
-
 /* ---------- close buttons ---------- */
 /* Every × close button gets a soft red tint on hover, matching the file tab's close. */
 .tab .x:hover,
 .tab-close:hover,
 .term-tab .term-tab-close:hover,
-.home-recent .recent-forget:hover,
 #findClose:hover,
 #splitClose:hover,
+.ext-close:hover,
 .preview-bar [data-act="view.togglePreview"]:hover,
 .attachment-del:hover,
 .br-del:not(.holding):hover {
@@ -16646,132 +17058,6 @@ button.pill:active, .pill-btn:active {
 .attachment-del {
   border-radius: 4px;
   transition: color .15s ease, background-color .15s ease, transform .18s var(--spring);
-}
-
-/* ---------- removing a remembered account ---------- */
-/* The × morphs into a "Remove?" pill on the first click; the second click removes. */
-.acct-ctl {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.acct-remove,
-.mi-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 22px;
-  padding: 0 6px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-3);
-  font: 500 11.5px var(--font-ui);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color .18s ease, color .18s ease, opacity .15s ease, padding .33s var(--spring);
-}
-
-.rm-x {
-  display: inline-grid;
-  place-items: center;
-  width: 10px;
-  transition: opacity .14s ease, transform .33s var(--spring), width .33s var(--spring);
-}
-
-.rm-label {
-  display: inline-block;
-  max-width: 0;
-  overflow: hidden;
-  opacity: 0;
-  transform: translateX(4px);
-  transition: max-width .36s var(--spring), opacity .18s ease .05s, transform .36s var(--spring);
-}
-
-.acct-remove.armed,
-.mi-remove.armed {
-  padding: 0 9px;
-}
-
-.armed .rm-x {
-  width: 0;
-  min-width: 0;
-  overflow: hidden;
-  opacity: 0;
-  transform: rotate(90deg) scale(.4);
-}
-
-.armed .rm-label {
-  max-width: 80px;
-  opacity: 1;
-  transform: none;
-}
-
-.acct-remove:hover,
-.mi-remove:hover,
-.acct-remove.armed,
-.mi-remove.armed {
-  background: rgba(229, 72, 77, .2);
-  color: #ff8a8e;
-}
-
-/* In the menu the × sits over the right end of the row, so arming it never widens the card:
-   "Remove?" grows leftwards over the provider name, which fades out. */
-.menu-item.has-remove {
-  position: relative;
-}
-
-.menu-item.has-remove .key {
-  min-width: 52px;
-  padding-right: 26px;
-  text-align: right;
-  transition: opacity .15s ease;
-}
-
-.menu-item.has-remove .mi-remove {
-  position: absolute;
-  right: 6px;
-  top: 50%;
-  translate: 0 -50%;
-  opacity: 0;
-}
-
-.menu-item.has-remove:hover .mi-remove,
-.menu-item.has-remove.kb .mi-remove,
-.menu-item.has-remove .mi-remove.armed {
-  opacity: 1;
-}
-
-.menu-item.has-remove:has(.mi-remove.armed) .key {
-  opacity: 0;
-}
-
-/* On a blue (highlighted) row the red tint turns white, with red text, so it stays readable. */
-.menu-item:hover:not(:disabled) .mi-remove,
-.menu-item.kb .mi-remove {
-  color: rgba(255, 255, 255, .8);
-}
-
-.menu-item:hover:not(:disabled) .mi-remove:hover,
-.menu-item.kb .mi-remove:hover,
-.menu-item:hover:not(:disabled) .mi-remove.armed,
-.menu-item.kb .mi-remove.armed {
-  background: #f5f5f7;
-  color: #e5484d;
-}
-
-/* The account card is as wide as the name and "email · provider" line, so neither wraps. */
-.menu.account-menu {
-  width: max-content;
-  max-width: min(460px, calc(100vw - 16px));
-}
-
-.menu.account-menu .menu-label .who b,
-.menu.account-menu .menu-label .who small {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: clip; animation: trunc-fade linear both; animation-timeline: scroll(self inline);
 }
 
 .set-sub + .discord-note,
@@ -16810,68 +17096,6 @@ button.pill:active, .pill-btn:active {
 
 .tabs .tab-list svg {
   transition: transform .3s var(--spring);
-}
-
-/* ---------- feed sign-in: the site in a rounded frame over the whole app, blurred behind ---------- */
-.feed-connect {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  display: grid;
-  place-items: center;
-  background: rgba(0, 0, 0, .42);
-  backdrop-filter: blur(18px) saturate(.9);
-  animation: fade .3s cubic-bezier(.32, .72, 0, 1);
-}
-
-.feed-connect.closing {
-  animation: fadeOut .24s ease forwards;
-  pointer-events: none;
-}
-
-.feed-connect-frame {
-  display: flex;
-  flex-direction: column;
-  width: min(440px, calc(100vw - 48px));
-  height: min(820px, calc(100vh - 48px));
-  border: 1px solid var(--glass-line);
-  border-radius: 18px;
-  background: var(--bg-1);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, .6);
-  overflow: hidden;
-  animation: modalIn .51s var(--spring);
-}
-
-.feed-connect.closing .feed-connect-frame {
-  animation: sink .24s var(--spring) forwards;
-}
-
-.feed-connect-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 10px 10px 14px;
-  font-weight: 600;
-}
-
-.feed-connect-head .mark {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-}
-
-.feed-connect-head .btn {
-  margin-left: auto;
-}
-
-/* The desktop app lays the site's view exactly over this box. */
-.feed-connect-body {
-  flex: 1;
-  display: grid;
-  place-items: center;
-  margin: 0 6px 6px;
-  border-radius: 14px;
-  background: #1d1d1f;
 }
 
 /* The blue hover row would swallow Antigravity's, Gemini's and DeepSeek's logos, so they crossfade to a white one there
@@ -17031,7 +17255,7 @@ button.pill:active, .pill-btn:active {
   content: "";
   width: 9px;
   height: 9px;
-  border: 1.5px solid var(--line);
+  border: 1.5px solid transparent;
   border-top-color: var(--blue);
   border-radius: 50%;
   animation: spin .9s linear infinite;
@@ -17325,24 +17549,20 @@ button.pill:active, .pill-btn:active {
 /* Agent output, status and errors */
 :root[data-theme="light"] :is(.tool-line.edit .tl),
 :root[data-theme="light"] :is(.run-done > svg:not(._pad)),
-:root[data-theme="light"] :is(.sb.live:not(._pad)),
-:root[data-theme="light"] :is(.vibe-ready:not(._pad):not(._pad)) { color: #126832; }
+:root[data-theme="light"] :is(.sb.live:not(._pad)) { color: #126832; }
 :root[data-theme="light"] :is(.card.error pre:not(._pad)),
 :root[data-theme="light"] :is(.card.crossing p.crossing-error),
 :root[data-theme="light"] :is(.card p.ts-error:not(._pad)) { color: #b21b1b; }
-:root[data-theme="light"] .vibe-ready.failed { color: #92400e; }
 :root[data-theme="light"] :is(.start-ico:not(._pad):not(._pad):not(_pad)),
 :root[data-theme="light"] :is(.agent-row .start-txt .sub b),
 :root[data-theme="light"] :is(.agent-opt .get:hover:not(_pad)) { color: var(--blue-text); }
-:root[data-theme="light"] .mi-remove.armed { color: #b21b1b !important; }
 :root[data-theme="light"] .attachment-thumb.folder-icon { color: #92400e; }
 
 /* Controls: fields keep the soft edge every surface uses; focus darkens it, placeholders read at full text contrast,
-   header icons rest at a strength you can still see, and an agent that isn't installed keeps a readable name. */
+   and header icons rest at a strength you can still see. */
 :root[data-theme="light"] .select:focus-visible { border-color: var(--text); } /* 3.9:1 off the resting edge */
 :root[data-theme="light"] ::placeholder { color: var(--text-3); }
 :root[data-theme="light"] .head-actions { opacity: .85; }
-:root[data-theme="light"] .set-agent.missing .nm { opacity: 1; color: var(--text-3); }
 
 /* Paper grain on the window's big surfaces and popups, under their content. The preview frame is left alone so
    the user's page keeps its own colours. Popups lift off the page on a warm shadow instead of a grey one. */
@@ -17426,313 +17646,6 @@ button.pill:active, .pill-btn:active {
 :root[data-theme="light"] .ansi-bg-black { background-color: var(--line); }
 :root[data-theme="light"] .ansi-bg-bright-black { background-color: var(--bg-3); }
 
-/* ---------- Settings → Appearance: syntax colours (presets, three custom colours, a live sample) ---------- */
-.set-syn {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  width: 100%;
-  margin-bottom: 10px;
-}
-
-.set-syn-chip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg-2);
-  color: var(--text);
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color .18s ease, background-color .18s ease;
-}
-
-.set-syn-chip[aria-pressed="true"] {
-  border-color: rgba(122, 169, 255, .55);
-  background: rgba(0, 122, 255, .08);
-}
-
-:root[data-theme="light"] .set-syn-chip[aria-pressed="true"] {
-  border-color: rgba(10, 98, 201, .5);
-}
-
-.set-syn-dots {
-  display: inline-flex;
-  flex: none;
-  gap: 3px;
-}
-
-.set-syn-dots i {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--c, var(--text-3));
-  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, .35);
-}
-
-.set-syn-custom {
-  margin-bottom: 18px;
-}
-
-.set-syn-picks {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.set-syn-pick {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 32px;
-  padding: 4px 9px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--bg-2);
-  color: var(--text-2);
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-.set-syn-pick:hover {
-  border-color: var(--line-hi);
-}
-
-.set-syn-pick code {
-  font: 11.5px var(--font-code);
-  color: var(--text-3);
-}
-
-.set-syn-sw {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--c, var(--text-3));
-  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, .4);
-}
-
-.set-syn-sample {
-  display: block;
-  margin: 0 0 18px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg-2);
-  font: 12.5px/1.5 var(--font-code);
-  white-space: pre;
-  overflow: hidden;
-}
-
-/* ---------- Settings → Appearance: one card per theme, each with a small picture of the window ---------- */
-.set-themes {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  width: 100%;
-  margin-bottom: 18px;
-}
-
-.set-theme {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  padding: 8px 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg-2);
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  transition: border-color .18s ease, background-color .18s ease, box-shadow .18s ease, transform .225s var(--spring);
-}
-
-.set-theme:active {
-  transform: translateY(0) scale(.98);
-}
-
-/* Selected: the same soft tint and blue ring as a selected agent. The tint is see-through, so the highlight that
-   glides over from the old card (slideSelected) doesn't hide the picture while it moves. */
-.set-theme.on {
-  border-color: rgba(122, 169, 255, .55);
-  background: rgba(0, 122, 255, .08);
-  box-shadow: inset 0 0 0 1px rgba(122, 169, 255, .14);
-}
-
-.set-theme.on .set-sub {
-  color: var(--blue-text);
-}
-
-:root[data-theme="light"] .set-theme.on {
-  border-color: rgba(10, 98, 201, .5);
-}
-
-.set-theme .nm {
-  padding: 0 4px;
-  font-size: 13.5px;
-  font-weight: 500;
-}
-
-.set-theme .set-sub {
-  padding: 0 4px;
-  margin-top: -6px;
-  font-size: 12px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: clip; animation: trunc-fade linear both; animation-timeline: scroll(self inline); /* only if no joke fits a very narrow card */
-}
-
-/* A warning-style description (the Light card's): red in every state, selected included. */
-.set-theme .set-sub.set-warn {
-  color: var(--err-text);
-}
-
-/* The picture: a title bar, a side bar and a few lines of "code", drawn in that theme's own colours. */
-.theme-swatch {
-  --sw-bg: #1d1d1f;
-  --sw-side: #232325;
-  --sw-line: #3a3a3c;
-  --sw-text: #aaaaaa;
-  display: grid;
-  grid-template-columns: 30% 1fr;
-  grid-template-rows: 12px 1fr;
-  aspect-ratio: 16 / 10;
-  border: 1px solid var(--sw-line);
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--sw-bg);
-}
-
-.theme-swatch[data-swatch="contrast"] {
-  --sw-bg: #000;
-  --sw-side: #0b0b0d;
-  --sw-line: #26262c;
-  --sw-text: #a1a1aa;
-}
-
-.theme-swatch[data-swatch="light"] {
-  --sw-bg: #ffffff;
-  --sw-side: #fafafa;
-  --sw-line: #cdc5b8;
-  --sw-text: #5c554b;
-}
-
-.theme-swatch .sw-bar {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  padding: 0 6px;
-  background: var(--sw-side);
-  border-bottom: 1px solid var(--sw-line);
-}
-
-.theme-swatch .sw-bar i {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--sw-line);
-}
-
-.theme-swatch .sw-side,
-.theme-swatch .sw-main {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 7px 6px;
-}
-
-.theme-swatch .sw-side {
-  background: var(--sw-side);
-  border-right: 1px solid var(--sw-line);
-}
-
-.theme-swatch b {
-  display: block;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--sw-text);
-  opacity: .55;
-}
-
-.theme-swatch .sw-side b:first-child {
-  background: #007AFF;
-  opacity: 1;
-}
-
-.theme-swatch .sw-main b:nth-child(1) { width: 62%; }
-.theme-swatch .sw-main b:nth-child(2) { width: 84%; background: #007AFF; opacity: .8; }
-.theme-swatch .sw-main b:nth-child(3) { width: 48%; }
-.theme-swatch .sw-main b:nth-child(4) { width: 70%; }
-
-/* Glass and Custom background: the same picture of a window, with see-through panels over a backdrop. The panels take
-   the colours of the theme in use (data-base). */
-.theme-swatch[data-swatch="glass"],
-.theme-swatch[data-swatch="image"] {
-  --sw-line: rgba(255, 255, 255, .22);
-  --sw-text: #f5f5f7;
-  --sw-panel: rgba(29, 29, 31, .5);
-  background: var(--sw-img, linear-gradient(135deg, #3b6fd1 0%, #5aa6c4 38%, #6fcf9d 62%, #2a3f7a 100%));
-}
-
-/* From the border's outer edge: laid out in the padding box, the picture left the see-through border's strip bare. */
-.theme-swatch[data-swatch="image"] {
-  background: var(--sw-img, linear-gradient(135deg, #2a2a2c, #4a4a50)) center / cover no-repeat border-box;
-}
-
-.theme-swatch[data-base="contrast"] { --sw-panel: rgba(0, 0, 0, .55); }
-
-.theme-swatch[data-base="light"] {
-  --sw-panel: rgba(255, 255, 255, .6);
-  --sw-line: rgba(70, 55, 30, .2);
-  --sw-text: #26231e;
-}
-
-.theme-swatch[data-swatch="glass"] .sw-bar,
-.theme-swatch[data-swatch="glass"] .sw-side,
-.theme-swatch[data-swatch="image"] .sw-bar,
-.theme-swatch[data-swatch="image"] .sw-side {
-  background: var(--sw-panel);
-}
-
-.theme-swatch[data-swatch="glass"] .sw-main,
-.theme-swatch[data-swatch="image"] .sw-main {
-  background: color-mix(in srgb, var(--sw-panel) 55%, transparent);
-}
-
-.theme-swatch[data-swatch="glass"] .sw-bar,
-.theme-swatch[data-swatch="glass"] .sw-side {
-  backdrop-filter: blur(4px);
-}
-
-.set-bd {
-  margin: -6px 0 18px;
-}
-
-.set-btns {
-  display: inline-flex;
-  gap: 10px;
-}
-
-/* Opening Appearance: each picture's code lines grow from the left, line by line, one card after another. */
-.set-themes.grow .theme-swatch b {
-  transform-origin: left center;
-  animation: growX .55s var(--spring) both;
-  animation-delay: calc(180ms + var(--card, 0) * 90ms + var(--line, 0) * 55ms);
-}
-
-.set-themes.grow .set-theme:nth-child(2) { --card: 1; }
-.set-themes.grow .set-theme:nth-child(3) { --card: 2; }
-.set-themes.grow .set-theme:nth-child(4) { --card: 3; }
-.set-themes.grow .theme-swatch b:nth-child(2) { --line: 1; }
-.set-themes.grow .theme-swatch b:nth-child(3) { --line: 2; }
-.set-themes.grow .theme-swatch b:nth-child(4) { --line: 3; }
-
 @keyframes growX {
   from { transform: scaleX(0); }
 }
@@ -17749,7 +17662,6 @@ html::view-transition-new(root) {
    in for :hover, so leaving can ease the icon home from wherever it is instead of snapping. */
 #onboard .recent-open.icon-live .recent-go svg { animation: icon-nudge 1.3s ease-in-out var(--loop, infinite); }
 #onboard .btn.icon-live svg { animation: icon-hop 1.3s ease-in-out var(--loop, infinite); }
-#homeProfile.icon-live svg { animation: icon-pulse 1.5s ease-in-out var(--loop, infinite); }
 
 /* The folder springs up at once (overshooting a little and wobbling still), holds there, then eases back down at the
    end of each loop. The spring is a sampled damped spring, since cubic-bezier can only overshoot once. */
@@ -17780,11 +17692,6 @@ html::view-transition-new(root) {
 @keyframes icon-hop {
   0%, 60%, 100% { transform: none; }
   30% { transform: translateY(-2px) scale(1.08); }
-}
-
-@keyframes icon-pulse {
-  0%, 60%, 100% { transform: none; }
-  30% { transform: scale(1.12); }
 }
 
 /* ================= Debugger page (debugview.ts) ================= */
@@ -20549,8 +20456,22 @@ html::view-transition-new(scm-side) {
   background: var(--bg);
 }
 
-.board-bar {
-  gap: 12px;
+/* Near-black with lighter boxes on it (light: grey with white ones), so each chat is its own card without a line. */
+:root:not([data-theme="contrast"], [data-theme="light"], [data-backdrop]) .board {
+  --bg: #0d0d0d;
+  --bg-1: #1a1a1a;
+  --bg-2: #242424;
+  --bg-3: #2c2c2c;
+}
+
+:root[data-theme="light"]:not([data-backdrop]) .board {
+  --bg: #f0f0f0;
+  --bg-1: #fff;
+  --bg-3: #e2e2e2;
+}
+
+:root:not([data-theme="contrast"], [data-backdrop]) .board .board-box:not(.spot-box, .empty-box) {
+  border-color: transparent;
 }
 
 /* History: an outline button like Back to editor, its icon lined up with the label. */
@@ -20631,10 +20552,6 @@ html::view-transition-new(scm-side) {
   margin-top: calc(.36em - 18px); /* half its height, as the rule above does for 28px */
 }
 
-.board-hello-mark.mm-openai {
-  color: var(--text);
-}
-
 .agent-tab-panel > .board-hello h4 {
   margin: 0;
   min-width: 0;
@@ -20672,6 +20589,16 @@ html::view-transition-new(scm-side) {
   max-width: 100%;
   margin-inline: auto;
   transition: max-width .45s cubic-bezier(.32, .72, 0, 1);
+}
+
+.board-composer .composer-box {
+  border-radius: 15px;
+  corner-shape: squircle;
+  background: var(--bg-2);
+}
+
+:root[data-theme="light"] .board-composer .composer-box {
+  background: #f6f6f6;
 }
 
 .board-box.fresh .board-composer {
@@ -20716,21 +20643,21 @@ html::view-transition-new(scm-side) {
 }
 
 .board-main {
-  --gap: 6px;
-  --board-side-w: 240px;
+  --gap: 10px;
+  --board-side-w: 284px;
   position: relative; /* the handles between boxes (.board-sashes) are placed over the grid */
   display: grid;
-  grid-template-columns: 44px var(--board-side-w) minmax(0, 1fr);
+  grid-template-columns: var(--board-side-w) minmax(0, 1fr);
   min-height: 0;
-  padding: var(--gap) var(--gap) var(--gap) 0;
+  padding: 0 14px 14px;
   transition: grid-template-columns .35s cubic-bezier(.32, .72, 0, 1);
 }
 
 .board.side-closed .board-main {
-  grid-template-columns: 44px 0 minmax(0, 1fr);
+  grid-template-columns: 0 minmax(0, 1fr);
 }
 
-/* ----- The chats side bar (New chat, Search, chats by folder): a rounded panel with the shared soft edge.
+/* ----- The chats side bar (New chat, Search, chats by folder, then Tools and Second brain), straight on the page.
    Its rows are .box-side-*; a chat can be dragged onto a box (board.ts). ----- */
 .board-side {
   position: relative; /* its resize handle (.board-side-sash) sits on its right edge */
@@ -20739,17 +20666,56 @@ html::view-transition-new(scm-side) {
   gap: 1px;
   min-width: 0;
   min-height: 0;
-  margin-right: var(--gap);
-  padding: 6px 6px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  box-shadow: var(--edge-shadow);
+  margin: 0 12px 0 -2px;
   overflow: hidden;
   transition: opacity .2s ease;
 }
 
 .board-side > * {
-  min-width: calc(var(--board-side-w) - 20px);
+  min-width: calc(var(--board-side-w) - 12px);
+}
+
+.board-side :is(.box-side-row, .box-side-chat) {
+  gap: 12px;
+  height: 33px;
+  padding-block: 0;
+  font-size: 14px;
+}
+
+.board-side .box-side-row {
+  color: var(--text);
+}
+
+.board-side .box-side-folder {
+  height: 28px;
+  font-size: 13.5px;
+  font-weight: 400;
+}
+
+.board-side .home-tool {
+  flex: none;
+  gap: 12px;
+  height: 36px;
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+.box-side-logo {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  overflow: hidden;
+}
+
+.box-side-logo .brand-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 /* The side bar's right edge (board.ts sideSash): 6px to grab in its padding, lit blue like the box handles. */
@@ -20785,9 +20751,7 @@ html::view-transition-new(scm-side) {
 }
 
 .board.side-closed .board-side {
-  padding-inline: 0;
-  margin-right: 0;
-  border-width: 0;
+  margin-inline: 0;
   opacity: 0;
   visibility: hidden;
 }
@@ -20805,6 +20769,11 @@ html::view-transition-new(scm-side) {
 .board-side :is(.box-side-search:not(._pad))::before {
   opacity: 1;
   transform: none;
+}
+
+.board-side .box-side-chat .box-side-pin {
+  order: 1;
+  margin: 0;
 }
 
 .board-side .box-side-chat {
@@ -20871,7 +20840,8 @@ html::view-transition-new(scm-side) {
 
 :root.board-morph::view-transition-group(*) {
   overflow: clip;
-  border-radius: var(--r);
+  border-radius: 22px;
+  corner-shape: squircle;
   animation-duration: .54s;
   animation-timing-function: var(--spring);
 }
@@ -20906,7 +20876,8 @@ html::view-transition-new(scm-side) {
   min-width: 0;
   min-height: 0;
   border: 1px solid var(--line);
-  border-radius: var(--r);
+  border-radius: 22px;
+  corner-shape: squircle;
   background: var(--bg-1);
   scroll-snap-align: start;
   overflow: hidden;
@@ -20956,7 +20927,8 @@ html::view-transition-new(scm-side) {
   position: absolute;
   inset: 4px;
   z-index: 5;
-  border-radius: calc(var(--r) - 4px); /* concentric with the 4px inset */
+  border-radius: 18px; /* concentric with the 4px inset */
+  corner-shape: squircle;
   background: var(--blue-soft);
   box-shadow: inset 0 0 0 2px var(--blue);
   opacity: 0;
@@ -21004,10 +20976,11 @@ html::view-transition-new(scm-side) {
 .board-box-head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 38px;
-  padding: 0 6px 0 10px;
-  font-size: 13px;
+  gap: 8px;
+  min-height: 44px;
+  container: box-head / inline-size;
+  padding: 0 10px 0 16px;
+  font-size: 14px;
   user-select: none;
 }
 
@@ -21073,30 +21046,30 @@ html::view-transition-new(scm-side) {
 }
 
 .board-dot {
-  width: 8px;
-  height: 8px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--text-3);
-  transition: background-color .3s ease; /* a new status eases in under the pop (paintBox) */
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-2);
+  white-space: nowrap;
 }
 
-.board-dot[data-status="working"] {
-  background: var(--blue);
-  animation: pulse 1.2s ease-in-out var(--loop, infinite);
-}
-
-.board-dot[data-status="waiting"] {
-  background: var(--warn);
-  animation: pulse 1.6s ease-in-out var(--loop, infinite);
-}
-
-.board-dot[data-status="done"] {
-  background: var(--ok);
+.board-dot[data-status="needs"] {
+  color: var(--text);
+  font-weight: 600;
 }
 
 .board-dot[data-status="failed"] {
-  background: var(--err);
+  color: var(--err-text);
+}
+
+/* A narrow box keeps the mark and drops the word. */
+@container box-head (max-width: 460px) {
+  .board-dot b { display: none; }
+}
+
+.board-dot b {
+  font-weight: inherit;
 }
 
 .board-owns {
@@ -21954,7 +21927,7 @@ body > .board-preview.full {
   font-family: var(--font-ui);
 }
 
-/* ================= Skills / Plugins / MCP pop-up (skills.ts), opened from the chats side bars ================= */
+/* ================= Skills / Plugins / MCP pop-up (skills.ts), opened by Tools on Home and in the chats side bar ================= */
 /* Just under .scrim (55), so a skill's page or Connect MCP opens over it and closing that returns here. */
 .ext-scrim {
   position: fixed;
@@ -21964,53 +21937,61 @@ body > .board-preview.full {
   place-items: center;
 }
 
-/* The dim and blur on a layer of their own; the panel grows out of the point it was clicked open from and shrinks
-   back into it (skills.ts aimExt sets its transform-origin). */
+/* The dim and blur on a layer of their own. Settings has the same, and the same way in and out: the panel's motion is
+   with Settings', above (.modal.settings-shell.grow-from). */
 .ext-scrim::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: rgba(0, 0, 0, .38);
-  backdrop-filter: blur(3px);
   animation: fade .35s cubic-bezier(.16, 1, .3, 1);
+}
+
+.ext-scrim::before,
+.scrim:has(> .settings-shell)::before {
+  background: rgb(14 14 14 / .5);
+  backdrop-filter: blur(18px);
+}
+
+:root[data-theme="light"] .ext-scrim::before,
+:root[data-theme="light"] .scrim:has(> .settings-shell)::before {
+  background: rgb(255 255 255 / .55);
 }
 
 .ext-scrim[hidden] {
   display: none;
 }
 
+/* The panel paints nothing and only moves; this layer and the contents (.ext-in) fade. A fade on the panel itself cut
+   the glass off from the page until it ended, so the blur came in late. */
 .ext-pop {
+  position: relative;
+  isolation: isolate;
+  width: min(860px, calc(100vw - 48px));
+  height: min(720px, calc(100vh - 96px));
+}
+
+.ext-pop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  corner-shape: squircle;
+  background: #262626;
+  box-shadow: var(--edge-shadow);
+  pointer-events: none;
+}
+
+.ext-in {
   display: flex;
   flex-direction: column;
-  width: min(820px, calc(100vw - 48px));
-  height: min(760px, calc(100vh - 64px));
-  background: var(--bg-1);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  box-shadow: var(--edge-shadow);
+  height: 100%;
+  padding: 1px; /* clear of the panel's edge line */
   overflow: hidden;
-  animation: extGrow .5s var(--spring);
-}
-
-@keyframes extGrow {
-  from {
-    opacity: 0;
-    transform: scale(.1);
-  }
-  35% {
-    opacity: 1;
-  }
-}
-
-@keyframes extShrink {
-  50% {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-    transform: scale(.1);
-  }
+  border-radius: 28px;
+  corner-shape: squircle;
 }
 
 .ext-scrim.closing {
@@ -22018,40 +21999,39 @@ body > .board-preview.full {
 }
 
 .ext-scrim.closing::before {
-  animation: fadeOut .36s cubic-bezier(.4, 0, .2, 1) forwards;
-}
-
-.ext-scrim.closing .ext-pop {
-  will-change: transform, opacity;
-  animation: extShrink .32s cubic-bezier(.4, 0, 1, 1) both;
+  animation: fadeOut .28s cubic-bezier(.4, 0, .2, 1) forwards;
 }
 
 .ext-head {
   position: relative; /* the Add button is pinned against it while it shrinks out (setExtAdd, skills.ts) */
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 14px 14px 12px 18px;
-  border-bottom: 1px solid var(--line);
+  gap: 8px;
+  padding: 16px 16px 12px; /* the window's 28px corner less this is the row's own 12px: the first tab and the X sit evenly in its corners */
 }
 
 .ext-tabs {
+  position: relative; /* the highlight flowing to the picked tab is placed against it, and behind its tabs */
+  isolation: isolate;
   display: flex;
   gap: 4px;
 }
 
+/* The top row is one size: tabs, search, Add and Close. */
+.ext-head :is(.ext-tab, .ext-search, .ext-add, .ext-close) {
+  height: 40px;
+  border-radius: 12px;
+  corner-shape: squircle;
+  font-size: 15px;
+}
+
 .ext-tabs button {
-  position: relative;
-  z-index: 2; /* over the highlight gliding to the picked tab (slideSelected, skills.ts) */
-  padding: 4px 10px;
-  border: 1px solid transparent; /* the glide copies this edge: with none it took the text colour */
-  border-radius: 8px;
+  padding: 0 14px;
+  border: 1px solid transparent;
   background: none;
   color: var(--text-2);
-  font: inherit;
-  font-size: 13px;
   cursor: pointer;
-  transition: color .15s ease; /* not the fill: the glide reads it at once, and carries it across itself */
+  transition: color .15s ease; /* not the fill: flowPill reads it at once, and carries it across itself */
 }
 
 .ext-tabs button:hover {
@@ -22059,8 +22039,25 @@ body > .board-preview.full {
 }
 
 .ext-tabs button.on {
-  background: var(--bg-3);
+  background: #3a3a3a;
   color: var(--text);
+  font-weight: 600;
+}
+
+:root[data-theme="light"] .ext-pop::before {
+  background: #fff;
+}
+
+:root[data-theme="light"] .ext-tabs button.on {
+  background: #e4e4e4;
+}
+
+:root[data-theme="light"] .ext-search {
+  background: #ececee;
+}
+
+:root[data-theme="contrast"]:not([data-backdrop]) .ext-pop::before {
+  background: #000;
 }
 
 .ext-search {
@@ -22069,14 +22066,22 @@ body > .board-preview.full {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  max-width: 260px;
+  max-width: 320px;
   margin-left: auto;
-  padding: 5px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg-2);
-  color: var(--text-3);
+  padding: 0 14px;
+  border: 1px solid rgba(var(--ink), .16);
+  background: #434345;
+  color: var(--text-2);
   cursor: text;
+  transition: border-color .15s ease;
+}
+
+.ext-search:is(:hover, :focus-within) {
+  border-color: rgba(var(--ink), .4);
+}
+
+#extSearch::placeholder {
+  color: var(--text-2);
 }
 
 .ext-search input {
@@ -22088,7 +22093,6 @@ body > .board-preview.full {
   background: none;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
 }
 
 .ext-search input::-webkit-search-cancel-button {
@@ -22097,8 +22101,10 @@ body > .board-preview.full {
 
 .ext-add {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  padding: 0 14px;
 }
 
 .ext-add[hidden] {
@@ -22106,14 +22112,20 @@ body > .board-preview.full {
 }
 
 .ext-close {
-  color: var(--text-3);
+  flex: none;
+  width: 40px;
+}
+
+.ext-close::after {
+  content: none; /* the buttons' dark hover layer would muddy its red */
 }
 
 .ext-body {
+  position: relative; /* the rows a search takes out shrink away over it (morphRows, ui.ts) */
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 12px 14px 18px;
+  padding: 4px 16px 18px;
 }
 
 .ext-section {
@@ -22136,9 +22148,10 @@ body > .board-preview.full {
 }
 
 /* Its rows rise in closer together than a dialog's parts: a long list filled the window, and every row past the tenth
-   waited for the dialog's last step, leaving its lower half empty for a moment. */
+   waited for the dialog's last step, leaving its lower half empty for a moment. As the pop-up opens they start
+   when Settings' do (--rise, skills.ts). */
 .ext-body > .stagger-item {
-  animation-delay: calc(40ms + min(var(--i, 0), 12) * 20ms);
+  animation-delay: calc(40ms + var(--rise, 0ms) + min(var(--i, 0), 12) * 20ms);
 }
 
 /* Roomier rows than the old side-bar list: one line for the name, one for what it does. */
@@ -22148,26 +22161,16 @@ body > .board-preview.full {
   border-radius: 8px;
 }
 
-.ext-body .skill-row + .skill-row,
-.ext-body .plugin-item + .plugin-item {
-  border-top: 1px solid var(--line);
-}
-
-.ext-body .skill-row:hover + .skill-row,
-.ext-body .skill-row:hover {
-  border-top-color: transparent;
-}
-
 .ext-body .skill-text {
   gap: 2px;
 }
 
 .ext-body .skill-text b {
-  font-size: 13.5px;
+  font-size: 15px;
 }
 
 .ext-body .skill-text small {
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .ext-body .plugin-row {
@@ -22195,7 +22198,7 @@ body > .board-preview.full {
   --brain-halo: rgba(255, 214, 102, .9);
   --brain-panel-w: 340px;
   position: relative;
-  grid-area: 1 / 3; /* the boxes' own cell (.board-main) */
+  grid-area: 1 / 2; /* the boxes' own cell (.board-main) */
   z-index: 6; /* over the boxes and the handles between them */
   display: flex;
   flex-direction: column;
@@ -22203,7 +22206,8 @@ body > .board-preview.full {
   min-height: 0;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: var(--r);
+  border-radius: 22px;
+  corner-shape: squircle;
   outline: none;
   background: var(--bg-1);
   transition: opacity .4s cubic-bezier(.32, .72, 0, 1), transform .4s cubic-bezier(.32, .72, 0, 1);
@@ -22222,11 +22226,9 @@ body > .board-preview.full {
 .brain.opening, .brain.closing { opacity: 0; transform: scale(.98); }
 .brain.closing { pointer-events: none; }
 /* Under it the boxes keep their size and scroll, and their agents keep working. */
-.board-main > .board-grid { grid-area: 1 / 3; transition: opacity .25s ease, visibility 0s; }
+.board-main > .board-grid { grid-area: 1 / 2; transition: opacity .25s ease, visibility 0s; }
 .board.brain-open .board-grid { opacity: 0; visibility: hidden; transition: opacity .25s ease, visibility 0s linear .25s; }
 .board.brain-open .board-sashes { display: none; }
-#boardSideBrain[aria-pressed="true"] { color: var(--text); }
-#boardSideBrain[aria-pressed="true"]::before { opacity: 1; transform: none; }
 .brain.hidden { display: none; }
 .brain .hidden { display: none !important; }
 .brain-head { display: flex; align-items: center; gap: 12px; padding: 20px 24px 12px; }
@@ -22788,7 +22790,7 @@ body > .board-preview.full {
 .mem-mb { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* ================= Power saver =================
-   <html data-power="saver"> (power.ts): on battery, on low-end hardware, or as Settings → General → Performance says.
+   <html data-power="saver"> (power.ts): on battery, on low-end hardware, or as Settings → General → Power saver says.
    Everything here is scoped to that attribute, so a plugged-in machine draws exactly as before.
    Blur and glass stay as they are (a design choice, though blur is the costliest thing on a weak GPU); looping
    decoration stops and the big layout slides finish at once. */
@@ -22816,7 +22818,6 @@ body > .board-preview.full {
 :root[data-power="saver"] .skill-group-body,
 :root[data-power="saver"] .plugin-skills,
 :root[data-power="saver"] .editor-blur-out,
-:root[data-power="saver"] .set-pane .social-grid,
 :root[data-power="saver"] .composer-attachments.collapsing {
   transition-duration: 1ms !important;
   transition-delay: 0s !important;
@@ -22898,7 +22899,6 @@ body > .board-preview.full {
 .cmd-break-in p { margin: 0 0 18px; color: var(--text-2); font-size: 13px; line-height: 1.45; }
 .wb-btns { display: flex; justify-content: center; gap: 8px; }
 .wb-btns .btn { min-width: 96px; }
-.wb-time { gap: 8px; }
 
 /* ================= Collaborative sessions (collab.ts) ================= */
 .sb-collab.live {
@@ -23317,125 +23317,6 @@ body > .board-preview.full {
 :root[data-backdrop="glass"] .cmd-center.break .cmd-box {
   -webkit-backdrop-filter: blur(44px) saturate(170%) url(#frost);
   backdrop-filter: blur(44px) saturate(170%) url(#frost);
-}
-
-/* ================= Tutorial (tour.ts) ================= */
-/* A see-through modal dialog over the whole window: the ring dims everything but its button. */
-dialog.tour {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  overflow: hidden;
-  background: transparent;
-  -webkit-app-region: no-drag;
-}
-
-dialog.tour::backdrop {
-  background: transparent;
-}
-
-.tour-ring {
-  position: absolute;
-  border: 2px solid var(--on-blue);
-  border-radius: 9px;
-  box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .45);
-}
-
-.tour-bubble {
-  position: absolute;
-  box-sizing: border-box;
-  width: min(360px, calc(100vw - 24px));
-  padding: 20px 20px 16px;
-  border: 2px solid #000;
-  border-radius: 28px;
-  background: var(--blue);
-  color: var(--on-blue);
-  animation: tourIn .45s var(--spring) backwards;
-}
-
-/* The tail: a square on its corner, half out of the bubble's edge, pointing at the button. */
-.tour-bubble::before {
-  content: "";
-  position: absolute;
-  width: 16px;
-  height: 16px;
-  border: 2px solid #000;
-  border-right: 0;
-  border-bottom: 0;
-  background: var(--blue);
-}
-
-.tour-bubble[data-side="top"]::before {
-  top: -10px;
-  left: calc(var(--tail) - 10px);
-  transform: rotate(45deg);
-}
-
-.tour-bubble[data-side="left"]::before {
-  left: -10px;
-  top: calc(var(--tail) - 10px);
-  transform: rotate(-45deg);
-}
-
-.tour-bubble[data-side="bottom"]::before {
-  bottom: -10px;
-  left: calc(var(--tail) - 10px);
-  transform: rotate(225deg);
-}
-
-.tour-bubble h3 {
-  margin: 0 0 8px;
-  font: 700 19px/1.25 var(--font-display);
-}
-
-.tour-bubble p {
-  margin: 0 0 2px;
-  font-size: 13.5px;
-  line-height: 1.45;
-}
-
-.tour-btns {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 16px;
-}
-
-.tour-btns button {
-  min-width: 96px;
-  height: 32px;
-  padding: 0 14px;
-  border: 2px solid var(--on-blue);
-  border-radius: 8px;
-  background: none;
-  color: inherit;
-  font: 600 13px var(--font-ui);
-  cursor: pointer;
-  transition: background-color .15s ease, color .15s ease;
-}
-
-.tour-btns button:hover {
-  background: var(--on-blue);
-  color: var(--blue);
-}
-
-.tour-btns button:focus-visible {
-  outline: 2px solid var(--on-blue);
-  outline-offset: 2px;
-}
-
-@keyframes tourIn {
-  from { opacity: 0; transform: scale(.9); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tour-bubble { animation: none; }
 }
 
 /* ----- The whiteboard (whiteboard.ts) ----- */

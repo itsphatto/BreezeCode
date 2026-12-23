@@ -333,7 +333,6 @@ function finishTeamMember(r: Run, ev: AgentEvent, tab: AgentTabState, team: Agen
     sfx.play('success');
   }
   labelAgent = label;
-  if (!hasAnyActiveRun()) vibeDone(allOk);
   const s = SURFACES[tab.surfaceName];
   if (!isBoardSurface(s.name)) s.prompt.placeholder = ' '; // a board box keeps its own
   if (lastRunFiles.length && idePreview.running) autoReloadPreview();
@@ -354,6 +353,7 @@ function onTeamDone(r: Run, ev: AgentEvent, tab: AgentTabState): void {
 
 async function startAgentRun(agentId: string, mode: AgentMode, prompt: string, uiMode: string, tab: AgentTabState, announce = false): Promise<void> {
   const phase = phaseFor(mode);
+  aheadFor = ''; // the next message needs an agent of its own (composerui.ts)
   dropFollowUp(tab);
   showThinking(`${speaker(phase, agentId).name} is reading your message`, phase, tab, agentId);
   tab.agentId = agentId;
@@ -1178,6 +1178,8 @@ function finishRun(r: Run, ev: AgentEvent, tab: AgentTabState): void {
   const s = SURFACES[tab.surfaceName];
   if (tab.id === activeTabId[tab.surfaceName]) {
     updateTabBusyState(s, tab);
+    const c = composerOf(s);
+    if (c && !tab.queue?.length) startAhead(c); // for a message typed while it worked
   }
   paintChatMore(s);
 
@@ -1187,27 +1189,22 @@ function finishRun(r: Run, ev: AgentEvent, tab: AgentTabState): void {
   if (!away) lastRunFiles = [...r.files];
   queueGitRefresh();
 
-  const allDone = !hasAnyActiveRun();
   if (ev.stopped) {
     addMsg('<div class="handoff">Stopped by you</div>', tab);
     setAgent(r.phase, 'idle', 'Stopped', r.tools);
-    if (allDone) vibeDone(false);
     return;
   }
   if (!ev.ok) {
     setAgent(r.phase, 'idle', 'Stopped with an error', r.tools);
-    if (allDone) vibeDone(false);
     return;
   }
   if (r.uiMode === 'plan' && r.mode === 'plan') {
     showPlan(r, tab);
-    if (allDone) vibeDone(true, true);
     return;
   }
   const changed = r.files.size ? `Changed ${plural(r.files.size, 'file')}` : 'Answered';
   setAgent(r.phase, 'done', changed, r.tools);
   sfx.play('success');
-  if (allDone) vibeDone(true);
 
   const { time, usage } = runSummary(ev);
   if (r.files.size) {

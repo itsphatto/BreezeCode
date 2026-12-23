@@ -242,6 +242,29 @@ test('pruneConflicts is fine when the worktrees folder does not exist', async ()
   await pruneConflicts({ run, hooksDir, repoDir, worktreesDir });
 });
 
+test('pruneConflicts starts git only when a registered worktree is gone', async () => {
+  const { repoDir, worktreesDir, hooksDir } = await textScenario();
+  let started = 0;
+  const prune = () => { started = 0; return pruneConflicts({ run: (...a) => { started++; return run(...a); }, hooksDir, repoDir, worktreesDir }); };
+  await prune();
+  assert.equal(started, 0);
+  const own = path.join(worktreesDir, 'my-own');
+  await run(repoDir, ['worktree', 'add', '--detach', own]);
+  await prune();
+  assert.equal(started, 0);
+  assert.equal(await worktreeCount(repoDir), 2);
+  fs.rmSync(own, { recursive: true, force: true });
+  await prune();
+  assert.ok(started > 0);
+  assert.equal(await worktreeCount(repoDir), 1);
+  // One the repository points at a network folder is left for git to look at.
+  fs.mkdirSync(path.join(repoDir, '.git', 'worktrees', 'far'), { recursive: true });
+  fs.writeFileSync(path.join(repoDir, '.git', 'worktrees', 'far', 'gitdir'), '//nowhere.invalid/share/.git\n');
+  started = 0;
+  await pruneConflicts({ run: async () => { started++; return ''; }, hooksDir, repoDir, worktreesDir });
+  assert.ok(started > 0);
+});
+
 const bareRepo = async name => {
   const dir = path.join(tmpRoot, name);
   fs.mkdirSync(dir, { recursive: true });

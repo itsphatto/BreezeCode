@@ -182,7 +182,7 @@ function aiCompleteClean(reply: string, linePrefix: string, after: string): stri
   if (typed) {
     const lead = s.length - s.trimStart().length;
     if (s.slice(lead).startsWith(typed)) s = s.slice(lead + typed.length);
-  }
+  } else if (linePrefix && s.startsWith(linePrefix)) s = s.slice(linePrefix.length); // the indentation the caret already sits after
   let lines = s.split('\n');
   // Lines at the end that are the same as the next lines already in the file (a closing brace, say) are dropped.
   const next = after.split('\n').map(l => l.trim()).filter(Boolean);

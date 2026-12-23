@@ -77,7 +77,7 @@ let prData: { root: string; branch: string; res: PrList } | null = null;
 let prGen = 0;
 let prOpenGen = 0;
 
-const githubSignedIn = (): boolean => accounts.accounts.some(a => a.provider === 'GitHub');
+const githubSignedIn = (): boolean => user?.provider === 'GitHub';
 const PR_STATUS_LABEL = { ready: 'Ready to merge', conflict: 'Has conflicts', checking: 'Checking for conflicts', draft: 'Draft' };
 // GitHub's rate limit, with the local time it lifts at when GitHub said.
 const prRateLimitText = (resetAt?: number | null): string => {
@@ -175,7 +175,7 @@ $('#scm').addEventListener('click', e => {
   const t = e.target as HTMLElement;
   const act = t.closest<HTMLElement>('[data-pr-act]')?.dataset.prAct;
   if (act === 'refresh' || act === 'retry') void refreshPrs(true);
-  else if (act === 'signin') addAccount();
+  else if (act === 'signin') openSignIn();
   else {
     const row = t.closest<HTMLElement>('.pr-row');
     if (row) void openPr(Number(row.dataset.pr));
@@ -459,7 +459,7 @@ async function openPr(n: number): Promise<void> {
     view.innerHTML = `<div class="pr-loading pr-fail"><p>${esc(known ?? 'Couldn\'t load pull request')}</p>${prRes.message && !known ? `<p class="pr-hint">${esc(prRes.message)}</p>` : ''}<button class="btn btn-sm" data-pr-view="${signIn ? 'signin' : 'retry'}">${signIn ? (prRes.error === 'reauth' ? 'Sign in again' : 'Sign in') : 'Retry'}</button></div>`;
     view.onclick = e => {
       const a = (e.target as HTMLElement).closest<HTMLElement>('[data-pr-view]')?.dataset.prView;
-      if (a === 'signin') addAccount(); else if (a === 'retry') void openPr(n);
+      if (a === 'signin') openSignIn(); else if (a === 'retry') void openPr(n);
     };
     return;
   }

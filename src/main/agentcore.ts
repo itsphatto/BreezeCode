@@ -96,8 +96,9 @@ export function planPrompt(task: Task, memory: string, feedback?: string): strin
     memory,
     `Goal: ${task.goal}`,
     feedback ? `The user asked for changes to your last plan: ${feedback}` : '',
-    `Reply with only a JSON array of 1 to ${MAX_STEPS} steps, each {"title": "...", "detail": "..."}. Each step must be one`,
-    'thing an agent can finish and check on its own. Order them so each builds on the last.',
+    `Reply with only a JSON array of 1 to ${MAX_STEPS} steps, each {"title": "...", "detail": "..."}. `
+      + 'Use as few steps as the goal needs: a small change is one step. Each step is a piece of the goal that ends finished and checked, so reading files, running tests and reviewing are part of a step, never steps of their own. '
+      + 'Plan nothing the goal does not ask for. Order them so each builds on the last.',
   ].filter(Boolean).join('\n\n');
 }
 

@@ -81,7 +81,7 @@ const tokens = {
   },
   spacing: list({ 'space-4': ['4px', 'Between parts inside one control.'], 'space-8': ['8px', 'Between controls, and inside rows.'], 'space-12': ['12px', 'Inside buttons and cards.'], 'space-16': ['16px', 'Between small groups.'], 'space-24': ['24px', 'Between groups on a page.'], 'space-32': ['32px', 'Between sections.'] }),
   radius: list({ 'r-xs': ['6px', 'Tags, ticks.'], 'r-sm': ['9px', 'Rows, small buttons, icon buttons.'], 'r-md': ['12px', 'Buttons, fields, menus, notes.'], 'r-lg': ['18px', 'Cards, dialogs, toasts, the prompt box, board boxes.'] }),
-  shadow: { tokens: [{ name: 'shadow-pop', value: { dark: '0 16px 40px -14px rgba(0,0,0,0.7)', light: '0 16px 40px -14px rgba(0,0,0,0.24)' }, usage: 'Menus, dialogs, toasts and the tour. Nothing on the page itself has a shadow.' }] },
+  shadow: { tokens: [{ name: 'shadow-pop', value: { dark: '0 16px 40px -14px rgba(0,0,0,0.7)', light: '0 16px 40px -14px rgba(0,0,0,0.24)' }, usage: 'Menus, dialogs and toasts. Nothing on the page itself has a shadow.' }] },
   height: list({ 'h-small': ['26px', 'Buttons inside cards and toolbars.'], 'h-default': ['32px', 'Rows, buttons and fields.'], 'h-large': ['40px', 'Setup buttons.'], 'h-two-line': ['48px', 'Rows with a second line.'] }),
 };
 write('tokens.json', JSON.stringify(tokens, null, 1));
@@ -133,7 +133,7 @@ for (const f of fs.readdirSync(path.join(here, 'fonts'))) { fs.mkdirSync(path.jo
 
 /* ----- every inventory section has a home ----- */
 const ELSEWHERE = { // sections that are rules or wording, not a part to draw
-  '4.9': 'Menu', '36.1': 'README', '37.2': 'README', '39.4': 'README', '39.5': 'README', '7.5': 'dropped with Vibe Code Mode',
+  '4.9': 'Menu', '36.1': 'README', '37.2': 'README', '39.4': 'README', '39.5': 'README',
 };
 if (process.argv[2]) {
   const inv = fs.readFileSync(process.argv[2], 'utf8');

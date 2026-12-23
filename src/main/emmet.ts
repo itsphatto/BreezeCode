@@ -1,6 +1,4 @@
 // Emmet abbreviation expansion. Fields come back as ${N} / ${N:placeholder} so the editor can turn them into tab stops.
-import { default as expand } from 'emmet';
-
 const STYLESHEET = new Set(['css', 'scss', 'less']);
 const field = (index: number, placeholder?: string) => (placeholder ? '${' + index + ':' + placeholder + '}' : '${' + index + '}');
 
@@ -28,6 +26,7 @@ function expandAbbr(abbr: unknown, syntax: string): string | null {
   if (typeof abbr !== 'string' || !abbr) return null;
   if (tooBig(abbr)) return null;
   try {
+    const { default: expand } = require('emmet') as typeof import('emmet'); // here, not at the top: 5 ms of every launch
     const out = expand(abbr, {
       syntax,
       type: STYLESHEET.has(syntax) ? 'stylesheet' : 'markup',

@@ -90,7 +90,7 @@ function discordIcon(path: string): string {
   if (lexer === 'env') return 'env';
   return DISCORD_ICONS[extOf(path)] ?? 'text';
 }
-// Settings → Discord shows this state; there is no status bar button any more.
+// Settings → Connections → Discord shows this state; there is no status bar button any more.
 let discordState: { state: 'on' | 'off' | 'error'; why: string } = { state: 'off', why: '' };
 function renderDiscord(state: 'on' | 'off' | 'error', why = ''): void {
   discordState = { state, why };

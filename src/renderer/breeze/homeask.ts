@@ -11,9 +11,7 @@ function homeAskDir(): string | null {
   return rootInfo?.root ?? homeRecent?.find(r => !r.missing)?.path ?? null;
 }
 function renderHomeAsk(): void {
-  const dir = homeAskDir();
-  $('#homeAskDirName').textContent = dir ? baseName(dir.replaceAll('\\', '/').replace(/\/+$/, '')) || dir : 'Choose a folder';
-  $('#homeAskDir').title = dir ? `The agent works in ${dir}` : 'Pick the folder the agent works in';
+  renderHomeDirs();
   // The agent that will answer, with its model and effort, as in the Agents panel's box; a click changes either.
   const box = $('#homeAskModels'), a = selectedAgent();
   let chip = box.querySelector<HTMLElement>('.prompt-model');
@@ -34,25 +32,61 @@ $('#homeAskModels').addEventListener('click', e => {
   if (chip && ag) openChipMenu(chip, modelPickerItems(ag, false, undefined, switchToAgentModel));
 });
 
-/* ----- Access: the same switch as Settings → Agents → Full access, kept by main ----- */
-function showHomeAccess(full: boolean): void {
-  const btn = $('#homeAccess');
-  btn.dataset.full = String(full);
-  $('span', btn).textContent = full ? 'Full access' : 'Ask first';
+/* ----- The folders ----- */
+// The latest few as buttons: a click opens one. "All folders" lists the rest, and picks where the agent works without
+// opening it; the empty prompt box names that folder.
+interface HomeFolder { path: string; name: string; openedAt?: number | null; missing?: boolean; listed: boolean }
+const HOME_DIRS = 4;
+let homeDirsHtml = '';
+function homeFolders(): HomeFolder[] {
+  const list: HomeFolder[] = (homeRecent ?? []).map(r => ({ ...r, listed: true }));
+  for (const open of [homeAskPicked, rootInfo]) if (open && !list.some(r => r.path === open.root)) list.unshift({ path: open.root, name: folderName(open.root) || open.name, listed: false });
+  return list;
 }
-const readHomeAccess = () => background(api.agent.fullAccess().then(showHomeAccess));
-$('#homeAccess').onclick = () => {
-  const btn = $('#homeAccess');
-  const pick = (full: boolean): MenuItem => ({
-    label: full ? 'Full access' : 'Ask first',
-    tip: full ? 'Agents can change any file on this computer and run any command without asking.' : 'Each agent keeps its own limits.',
-    checked: () => (btn.dataset.full === 'true') === full,
-    run: () => background(api.agent.fullAccess(full).then(showHomeAccess)),
+// Two of the same name also say where they are.
+function homeFolderIn(r: HomeFolder, all: HomeFolder[]): string {
+  return all.some(x => x.path !== r.path && x.name === r.name) ? parentDir(r.path).split(/[\\/]/).pop() ?? '' : '';
+}
+function renderHomeDirs(): void {
+  const dir = homeAskDir(), all = homeFolders(), shown = all.filter(r => !r.missing).slice(0, HOME_DIRS);
+  homeInput.placeholder = dir && !isNoFolderPath(dir) ? `What should we build in ${folderName(dir)}?` : 'What should we build?';
+  $('#homeAskDirName').textContent = all.length ? 'All folders' : 'Choose a folder';
+  const html = shown.map(r => {
+    const where = homeFolderIn(r, all);
+    return `<span class="home-dir"><button type="button" class="home-chip" data-dir="${escAttr(r.path)}" title="${escAttr(`Open ${r.path}`)}">${svgIcon('folder', 15)}<span class="nm">${esc(r.name)}${where ? ` <small>in ${esc(where)}</small>` : ''}</span></button></span>`;
+  }).join('');
+  // Start-up draws Home more than once; redrawing the same buttons would make them flicker.
+  if (html === homeDirsHtml) return;
+  homeDirsHtml = html;
+  const el = $('#homeRecent'), at = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('#homeRecent [data-dir]')?.dataset.dir;
+  el.innerHTML = html;
+  if (at) $$<HTMLElement>('[data-dir]', el).find(b => b.dataset.dir === at)?.focus(); // the keyboard stays where it was
+}
+{
+  const el = $('#homeRecent');
+  const dirOf = (e: Event) => (e.target as HTMLElement).closest<HTMLElement>('.home-dir')?.querySelector<HTMLElement>('[data-dir]')?.dataset.dir;
+  el.addEventListener('click', e => {
+    const dir = dirOf(e);
+    if (dir) background(isNoFolderPath(dir) ? openNoFolderBoard() : openFromHome(dir, (e.target as HTMLElement).closest<HTMLElement>('.home-dir')!));
   });
-  openChipMenu(btn, [pick(false), pick(true)]);
-};
-
-/* ----- The folder ----- */
+  el.addEventListener('contextmenu', e => {
+    const dir = dirOf(e);
+    if (!dir) return;
+    e.preventDefault();
+    popupMenu(e.clientX, e.clientY, [
+      { label: 'Open in the editor', enabled: () => !isNoFolderPath(dir), run: () => background(openFromHome(dir)) },
+      { label: 'Remove from this list', enabled: () => !!homeRecent?.some(r => r.path === dir), run: () => forgetFromHome(dir) },
+    ]);
+  });
+  // The arrow keys move between them.
+  el.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const all = $$<HTMLElement>('[data-dir]', el), i = all.indexOf(document.activeElement as HTMLElement);
+    if (i < 0) return;
+    e.preventDefault();
+    all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length].focus();
+  });
+}
 function pickHomeAskDir(dir: string): void {
   store.set('breeze.homeAskDir', dir);
   renderHomeAsk();
@@ -65,13 +99,20 @@ async function chooseHomeAskFolder(): Promise<string | null> {
   return r.root;
 }
 $('#homeAskDir').onclick = () => {
-  const cur = homeAskDir();
-  const item = (label: string, path: string): MenuItem => ({ label, tip: path, checked: () => cur === path, run: () => pickHomeAskDir(path) });
-  const recents = (homeRecent ?? []).filter(r => !r.missing).slice(0, 8);
-  const items = recents.map(r => item(r.name, r.path));
-  for (const open of [homeAskPicked, rootInfo]) if (open && !recents.some(r => r.path === open.root)) items.unshift(item(open.name, open.root));
+  const cur = homeAskDir(), all = homeFolders();
+  const items: MenuItem[] = all.map(r => {
+    const where = homeFolderIn(r, all);
+    return {
+      label: where ? `${r.name} in ${where}` : r.name, icon: svgIcon('folder', 14),
+      key: r.missing ? 'Not found' : r.openedAt ? recentDay(r.openedAt) : undefined,
+      checked: () => cur === r.path,
+      run: () => (r.missing ? background(openFromHome(r.path)) : pickHomeAskDir(r.path)),
+      forget: r.listed ? () => forgetFromHome(r.path) : undefined,
+    };
+  });
   if (items.length) items.push({ sep: true });
-  items.push({ label: 'Choose folder…', icon: svgIcon('folder', 14), run: () => background(chooseHomeAskFolder()) });
+  items.push({ label: 'Choose folder…', icon: svgIcon('folderPlus', 14), run: () => background(chooseHomeAskFolder()) });
+  items.push({ label: 'No folder', icon: svgIcon('plus', 14), run: () => background(openNoFolderBoard()) });
   openChipMenu($('#homeAskDir'), items);
 };
 
@@ -141,4 +182,3 @@ homeInput.addEventListener('keydown', e => {
   background(sendFromHome());
 });
 renderHomeAsk();
-readHomeAccess();

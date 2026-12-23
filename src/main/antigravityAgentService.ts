@@ -1357,6 +1357,13 @@ export class AntigravityAgentService extends EventEmitter {
     'gpt-oss-120b-medium',
   ];
 
+  // The model to run and to show: the picked one while agy still offers it, else `other` (its first). What agy offers
+  // depends on the account and changes. The built-in list means agy didn't answer, so a pick can't be judged by it.
+  public static usableModel(picked: string | null | undefined, models: readonly string[], other = models[0]): string {
+    const known = models.join() !== AntigravityAgentService.DEFAULT_MODELS.join();
+    return picked && (!known || models.includes(picked)) ? picked : other;
+  }
+
   // Model ids from the output of 'agy models', or the defaults when it lists none.
   private static parseModels(out: string): string[] {
     const parsed = out.split(/\r?\n/)

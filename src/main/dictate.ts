@@ -1,122 +1,124 @@
-// The composer's mic: local speech-to-text with whisper.cpp (MIT). Breeze downloads the CPU build and an English model
-// into its data folder on first use (pinned by SHA-256), then the page records 16 kHz mono WAV and main transcribes it
-// offline. Nothing leaves the PC after the one-time download.
-import { execFile } from 'node:child_process';
+// The composer's mic: speech to text on this PC, with Cohere Transcribe 2 (Apache-2.0) run by transcribe.cpp (MIT).
+// Breeze downloads the model into its data folder on first use (pinned by SHA-256); after that nothing leaves the PC.
+import { utilityProcess } from 'electron';
+import type { UtilityProcess } from 'electron';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { devWords } from './devwords';
 
-interface Pinned { url: string; file: string; sha256: string; size: number }
-const WHISPER_BIN: Partial<Record<string, Pinned>> = {
-  'win32-x64': {
-    url: 'https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip',
-    file: 'whisper-bin-x64.zip', sha256: 'ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b', size: 9168428,
-  },
+interface Pinned { url: string; sha256: string; size: number }
+// The 2B model at 4 bits: as accurate as the full one (1.38% of words wrong against 1.35% on LibriSpeech), a third of the size.
+const MODEL: Pinned & { file: string } = {
+  url: 'https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf/resolve/c5ee570b152bafdede71a08da15a10526d889209/cohere-transcribe-2.0-Q4_K_M.gguf',
+  file: 'cohere-transcribe-2.0-Q4_K_M.gguf', sha256: '27ce7f9d9a69bf00353e8d69a17a4a79f070fad993a3e836ab76514589da8890', size: 1404711296,
 };
-// small.en at 5-bit: close to full small.en accuracy at 190 MB; a few seconds of speech transcribes in about a second.
-const MODEL: Pinned = {
-  url: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en-q5_1.bin',
-  file: 'ggml-small.en-q5_1.bin', sha256: 'bfdff4894dcb76bbf647d56263ea2a96645423f1669176f4844a1bf8e478ad30', size: 190098681,
-};
+const LET_GO_MS = 5 * 60_000;
 
 export type DictateProgress = (done: number, total: number) => void;
+interface Heard { text: string; words: { text: string; t0Ms: number; t1Ms: number }[] }
 
 export class Dictation {
   private install: Promise<void> | null = null;
+  private host: UtilityProcess | null = null;
+  private letGo: NodeJS.Timeout | undefined;
+  private waiting = new Map<number, { resolve: (heard: Heard) => void; reject: (e: Error) => void }>();
+  private lastId = 0;
   constructor(private readonly dir: string) {}
 
-  get supported(): boolean { return !!WHISPER_BIN[`${process.platform}-${process.arch}`]; }
+  get supported(): boolean { return process.platform === 'win32' && process.arch === 'x64'; }
   private get modelPath(): string { return path.join(this.dir, MODEL.file); }
+  ready(): boolean { return this.supported && fs.existsSync(this.modelPath); }
 
-  // whisper-cli.exe wherever the zip put it (Release\ in current builds).
-  private cli(): string | null {
-    const walk = (d: string, depth: number): string | null => {
-      let entries: fs.Dirent[];
-      try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return null; }
-      for (const e of entries) if (e.isFile() && e.name.toLowerCase() === 'whisper-cli.exe') return path.join(d, e.name);
-      if (depth > 0) for (const e of entries) if (e.isDirectory()) { const hit = walk(path.join(d, e.name), depth - 1); if (hit) return hit; }
-      return null;
-    };
-    return walk(path.join(this.dir, 'bin'), 2);
-  }
-
-  ready(): boolean { return this.supported && !!this.cli() && fs.existsSync(this.modelPath); }
-
-  // Downloads whatever is missing. One install at a time; a second call joins the first.
+  // Downloads the model if it is missing. One install at a time; a second call joins the first.
   ensure(progress: DictateProgress): Promise<void> {
     if (!this.supported) return Promise.reject(new Error('Voice typing runs on Windows x64 for now'));
     if (this.ready()) return Promise.resolve();
-    this.install ??= (async () => {
-      const bin = WHISPER_BIN[`${process.platform}-${process.arch}`]!;
-      const needBin = !this.cli(), needModel = !fs.existsSync(this.modelPath);
-      const total = (needBin ? bin.size : 0) + (needModel ? MODEL.size : 0);
-      let base = 0;
-      fs.mkdirSync(this.dir, { recursive: true });
-      if (needBin) {
-        const zip = path.join(this.dir, bin.file);
-        await download(bin, zip, n => progress(base + n, total));
-        base += bin.size;
-        const binDir = path.join(this.dir, 'bin');
-        fs.rmSync(binDir, { recursive: true, force: true });
-        fs.mkdirSync(binDir, { recursive: true });
-        // Windows 10+ ships a bsdtar that reads zip.
-        const tar = path.join(process.env.SystemRoot || String.raw`C:\Windows`, 'System32', 'tar.exe');
-        await new Promise<void>((resolve, reject) => execFile(tar, ['-xf', zip, '-C', binDir], { windowsHide: true },
-          e => (e ? reject(new Error(`Couldn't unpack whisper.cpp: ${e.message}`)) : resolve())));
-        fs.rmSync(zip, { force: true });
-        if (!this.cli()) throw new Error("whisper-cli wasn't in the download");
-      }
-      if (needModel) await download(MODEL, this.modelPath, n => progress(base + n, total));
-      progress(total, total);
-    })().finally(() => { this.install = null; });
+    fs.mkdirSync(this.dir, { recursive: true });
+    this.install ??= download(MODEL, this.modelPath, n => progress(n, MODEL.size))
+      // fetch only says "terminated" or "fetch failed"
+      .catch(e => { throw e instanceof TypeError ? new Error('The connection broke off. Try again: the download goes on from there.') : e; })
+      .finally(() => { this.install = null; });
     return this.install;
   }
 
-  // 16 kHz mono 16-bit WAV in, plain text out.
-  async transcribe(wav: Uint8Array): Promise<string> {
-    const cli = this.cli();
-    if (!cli || !fs.existsSync(this.modelPath)) throw new Error('Voice typing isn’t set up yet');
-    if (wav.byteLength < 44 || wav.byteLength > 64 * 1024 * 1024) throw new Error('That recording can’t be read');
-    const file = path.join(os.tmpdir(), `breeze-dictate-${crypto.randomUUID()}.wav`);
-    fs.writeFileSync(file, wav);
-    try {
-      const threads = String(Math.max(1, Math.min(8, os.availableParallelism() - 1)));
-      const out = await new Promise<string>((resolve, reject) => execFile(cli,
-        ['-m', this.modelPath, '-f', file, '-l', 'en', '-t', threads, '-nt', '-np', '-sns'],
-        { windowsHide: true, timeout: 120_000, maxBuffer: 4 * 1024 * 1024, cwd: path.dirname(cli) },
-        (e, stdout) => (e ? reject(new Error(`Transcription failed: ${e.message}`)) : resolve(stdout))));
-      return cleanTranscript(out);
-    } finally { fs.rmSync(file, { force: true }); }
+  // 16 kHz mono in; out come its text and how many milliseconds of it that covers, which is less than all of it when there
+  // is `more` to come. Tried twice before what was said is given up.
+  async transcribe(pcm: Float32Array, more: boolean): Promise<{ text: string; ms: number }> {
+    if (!this.ready()) throw new Error('Voice typing isn’t set up yet');
+    const kept = wholeSentences(await this.write(pcm, more).catch(() => this.write(pcm, more)), pcm.length / 16);
+    return { ...kept, text: devWords(kept.text) };
+  }
+  private write(pcm: Float32Array, more: boolean): Promise<Heard> {
+    const host = this.warm(), id = ++this.lastId;
+    return new Promise((resolve, reject) => { this.waiting.set(id, { resolve, reject }); host.postMessage({ id, pcm, more }); });
+  }
+
+  // The model runs in a process of its own (voicehost.mts), so a crash there doesn't take the app along. Loading it takes
+  // a second or two, so the page asks for it as the mic opens. Five minutes without a word to or from it ends it: that
+  // gives back its 1.5 GB of memory, and frees a recording it is stuck on.
+  warm(): UtilityProcess {
+    if (this.host) { this.letGo?.refresh(); return this.host; }
+    // A packaged app keeps the engine outside the asar (package.json asarUnpack), where Windows can load it.
+    const lib = path.join(path.dirname(require.resolve('@transcribe-cpp/win32-x64-cpu-vulkan/package.json')), 'transcribe.dll').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
+    // More than four threads made it no faster.
+    const threads = Math.max(1, Math.min(4, os.availableParallelism() - 1));
+    const host = this.host = utilityProcess.fork(path.join(__dirname, 'voicehost.mjs'), [this.modelPath, String(threads)], { serviceName: 'Breeze voice typing', env: { ...process.env, TRANSCRIBE_LIBRARY: lib } });
+    this.letGo = setTimeout(() => host.kill(), LET_GO_MS);
+    host.on('message', ({ id, heard, error }: { id: number; heard: Heard; error?: string }) => {
+      this.letGo?.refresh();
+      const w = this.waiting.get(id);
+      this.waiting.delete(id);
+      if (error) w?.reject(new Error(`Transcription failed: ${error}`)); else w?.resolve(heard);
+    });
+    host.on('exit', () => {
+      clearTimeout(this.letGo);
+      this.host = null;
+      for (const w of this.waiting.values()) w.reject(new Error('Voice typing stopped unexpectedly. Try again.'));
+      this.waiting.clear();
+    });
+    return host;
   }
 }
 
-// whisper prints one line per segment and marks silence or noise as [BLANK_AUDIO], (music) and the like.
-export function cleanTranscript(raw: string): string {
-  return raw.split(/\r?\n/)
-    .map(l => l.replace(/\[[^\]]*\]|\([^)]*\)/g, '').trim())
-    .filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+// What can be kept of a recording that goes on: the text up to its last finished sentence or, without one, up to the longest
+// gap between two words of its second half. The rest is heard again with what follows. The very last word doesn't count: it
+// may end like a sentence only because the recording stops there. Without words (nothing follows) all of it is kept.
+// shortcut: Japanese and Chinese come as one long word, so they are cut wherever the stretch ends; cut them in a pause once
+// people dictate long texts in them.
+export function wholeSentences({ text, words }: Heard, ms: number): { text: string; ms: number } {
+  const gap = (i: number) => words[i + 1].t0Ms - words[i].t1Ms;
+  let at = -1;
+  for (let i = 0; i < words.length - 1; i++) if (/\p{STerm}["”’»)]?$/u.test(words[i].text) && !/^\p{Ll}/u.test(words[i + 1].text)) at = i;
+  if (at < 0) for (let i = 0; i < words.length - 1; i++) if (words[i].t1Ms > ms / 2 && (at < 0 || gap(i) > gap(at))) at = i;
+  if (at < 0) return { text, ms };
+  let end = 0;
+  for (const w of words.slice(0, at + 1)) end = Math.max(end, text.indexOf(w.text, end) + w.text.length); // never back, should a word be spelled differently in `text`
+  return { text: text.slice(0, end), ms: (words[at].t1Ms + words[at + 1].t0Ms) / 2 };
 }
 
-// Streams to <dest>.part while hashing; only a file whose hash matches is moved into place.
-async function download(pin: Pinned, dest: string, onBytes: (n: number) => void): Promise<void> {
-  const res = await fetch(pin.url);
-  if (!res.ok || !res.body) throw new Error(`The download failed (${res.status})`);
+// Streams to <dest>.part while hashing, going on from what an earlier try left there; only a file whose hash matches is
+// moved into place.
+export async function download(pin: Pinned, dest: string, onBytes: (n: number) => void): Promise<void> {
   const part = `${dest}.part`;
-  const hash = crypto.createHash('sha256');
-  const out = fs.createWriteStream(part);
-  let n = 0, last = 0;
-  try {
-    const reader = res.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      hash.update(value);
-      if (!out.write(value)) await new Promise<void>(r => out.once('drain', () => r()));
-      n += value.byteLength;
-      if (n - last > 512 * 1024) { last = n; onBytes(n); }
-    }
-  } finally { await new Promise<void>(r => out.end(() => r())); }
+  let hash = crypto.createHash('sha256'), n = 0;
+  if (fs.existsSync(part)) for await (const b of fs.createReadStream(part)) { hash.update(b); n += b.length; }
+  if (n < pin.size) {
+    const res = await fetch(pin.url, n ? { headers: { Range: `bytes=${n}-` } } : {});
+    if (!res.ok || !res.body) throw new Error(`The download failed (${res.status})`);
+    if (n && res.status !== 206) { hash = crypto.createHash('sha256'); n = 0; } // it sends the whole file again
+    const out = await fs.promises.open(part, n ? 'a' : 'w');
+    try {
+      let last = 0;
+      for await (const b of res.body) {
+        hash.update(b);
+        await out.writeFile(b);
+        n += b.length;
+        if (n - last > 512 * 1024) { last = n; onBytes(n); }
+      }
+    } finally { await out.close(); }
+  }
   if (hash.digest('hex') !== pin.sha256) {
     fs.rmSync(part, { force: true });
     throw new Error("The download didn't match the expected file, so it wasn't used");

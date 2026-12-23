@@ -220,10 +220,14 @@ class BreezeMcpServer {
     return `http://127.0.0.1:${this.#port}/mcp/${token}`;
   }
 
-  // A process kept open between turns (Remote Control) keeps its address; each new turn takes it over.
+  // A process kept open between turns (Remote Control) or started ahead of its message keeps its address; each new turn
+  // takes it over.
   move(from: number, to: number): void {
     for (const [token, id] of this.#runs) if (id === from) this.#runs.set(token, to);
   }
+
+  // What a run is told it can call.
+  toolsOf(runId: number): McpTool[] { return [...this.#tools, ...this.#extra(runId)]; }
 
   close(runId: number): void {
     for (const [token, id] of [...this.#runs]) if (id === runId) this.#runs.delete(token);
@@ -272,7 +276,7 @@ class BreezeMcpServer {
       res.write(': waiting\n\n');
       beat = setInterval(() => res.write(': waiting\n\n'), KEEPALIVE_MS);
     }
-    const tools = [...this.#tools, ...this.#extra(runId)];
+    const tools = this.toolsOf(runId);
     const replies: Record<string, unknown>[] = [];
     try {
       for (const m of messages) {

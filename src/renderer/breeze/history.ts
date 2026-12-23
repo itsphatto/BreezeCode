@@ -306,6 +306,16 @@ const folderName = (p: string | null | undefined) => (!p ? '' : isNoFolderPath(p
 // A folder path written one way, whichever slashes and case it came with, so two spellings of one folder match.
 const folderKey = (p: string) => p.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase();
 const chatInOpenFolder = (e: ChatEntry) => !e.folder || (!!rootInfo && folderKey(e.folder) === folderKey(rootInfo.root));
+// Breeze opens only the folders on its Recent list (main's fs:openRecent), by the spelling kept there; Claude Code and
+// Codex also list chats from folders never opened here. Null: not one of them, so its chats can't open and aren't listed.
+function openableFolder(p: string): string | null {
+  const key = folderKey(p);
+  if (rootInfo && folderKey(rootInfo.root) === key) return rootInfo.root;
+  if (!homeRecent || isNoFolderPath(p)) return p; // the list isn't read yet: everything shows until it is
+  return goneFolders.has(key) ? null : homeRecent.find(r => !r.missing && folderKey(r.path) === key)?.path ?? null;
+}
+const canOpenChat = (e: ChatEntry) => !e.folder || openableFolder(e.folder) !== null;
+const spellFolder = (e: ChatEntry): ChatEntry => (e.folder ? { ...e, folder: openableFolder(e.folder) ?? e.folder } : e);
 // True once the chat's project is the open one; false when the switch was cancelled or failed. Agent Board boxes
 // working in the last one carry on (board.ts parkedBoxes).
 async function openChatFolder(e: ChatEntry): Promise<boolean> {

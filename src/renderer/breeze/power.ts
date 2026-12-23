@@ -1,5 +1,5 @@
 // Power saver, page side. Main decides when it is on (src/main/power.ts: on battery, on low-end hardware, or as
-// Settings → General → Performance says) and the page follows: data-power="saver" on <html> turns the looping
+// Settings → General → Power saver says) and the page follows: data-power="saver" on <html> turns the looping
 // animations off (breeze.css), and decorative timers rest. Plugged in on an ordinary machine, nothing changes.
 
 let powerInfo: PowerInfo = { mode: 'auto', saver: false, onBattery: false, lowEnd: false, reason: null };
@@ -70,17 +70,13 @@ window.addEventListener('focus', focusChanged);
 window.addEventListener('blur', () => setTimeout(focusChanged, 0));
 document.addEventListener('visibilitychange', decorChanged);
 
-// body.menu-up / body.modal-up: a menu or a dialog is open (breeze.css styles what's under them). A class rather
+// body.menu-up: a menu is open (breeze.css styles what's under it). A class rather
 // than body:has(...), which made every DOM change anywhere restyle the whole page. Observers run before the next
 // paint, so the class is never a frame behind.
 const syncOverlays = (): void => {
   document.body.classList.toggle('menu-up', !!document.querySelector('#menuRoot > .menu:not(.closing)'));
-  document.body.classList.toggle('modal-up', !!document.querySelector('#modalRoot > .scrim'));
-  // Settings open and not yet closing: under Glass the page fades behind it (breeze.css, .settings-up).
-  document.body.classList.toggle('settings-up', !!document.querySelector('#modalRoot > .scrim:not(.closing) > .settings-shell'));
 };
 new MutationObserver(syncOverlays).observe($('#menuRoot'), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
-new MutationObserver(syncOverlays).observe($('#modalRoot'), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 syncOverlays();
 
 api.power.onChange(applyPower);

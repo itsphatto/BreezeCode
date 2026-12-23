@@ -303,7 +303,9 @@ function followTabRunFold(): void {
   requestAnimationFrame(step);
 }
 // Resizing the window or a panel squeezes the tabs, so the line under the open one follows at once (no glide).
-const fitTabs = () => { fitTabRunBtn(); placeTabInk(true); markCutTabNames(); };
+// Not while another page hides the strip: with no width to measure, Run would unfold there and fold again, frame by
+// frame, as the editor comes back.
+const fitTabs = () => { if (!$('#tabs').clientWidth) return; fitTabRunBtn(); placeTabInk(true); markCutTabNames(); };
 new ResizeObserver(() => { if (!sashDragging()) fitTabs(); }).observe($('#tabs'));
 addEventListener('sashdragend', fitTabs);
 // A squeezed tab name is clipped with a fade rather than an ellipsis: an ellipsis drops whole letters, leaving a gap
@@ -739,7 +741,7 @@ async function saveBuffers(list: EditorBuffer[]): Promise<boolean> {
   for (const b of list.filter(asks)) saved.push(await saveFile(b.path));
   return saved.every(Boolean);
 }
-/* ----- Auto save (Settings → General → Editor) ----- */
+/* ----- Auto save (Settings → General) ----- */
 // 'delay' saves a second after typing stops; 'focus' saves when the window loses focus or another tab is picked.
 // Both also save on leaving the window. Untitled files (nowhere to go yet), files changed on disk (that needs a
 // choice) and files an agent is editing are left for a manual save.

@@ -22,7 +22,7 @@
   const input = el<HTMLTextAreaElement>('twInput'), killBtn = el<HTMLButtonElement>('twKill');
   const quietly = (p: Promise<unknown>) => { p.catch(() => { /* the window is closing */ }); };
 
-  /* ----- Theme and font size: the main window's (Settings → Appearance), kept in step while both are open ----- */
+  /* ----- Theme and font size: the main window's (Settings → Look), kept in step while both are open ----- */
   const read = <T>(key: string, fallback: T): T => {
     try { const v = localStorage.getItem(key); return v == null ? fallback : JSON.parse(v) as T; } catch { return fallback; }
   };
@@ -34,7 +34,7 @@
     else delete document.documentElement.dataset.backdrop;
     const size = Math.min(24, Math.max(10, Number(read<number>('breeze.codeSize', 13)) || 13));
     document.documentElement.style.setProperty('--code-size', `${size}px`);
-    // The code font id (Settings → Appearance): its family name, with the bundled font behind it.
+    // The code font id (Settings → Look): its family name, with the bundled font behind it.
     const fonts: Record<string, string> = {
       'jetbrains-mono': '"JetBrains Mono"', 'fira-code': '"Fira Code"', 'cascadia-code': '"Cascadia Code"',
       'geist-mono': '"Geist Mono"', 'source-code-pro': '"Source Code Pro"',

@@ -55,11 +55,14 @@
       "!node_modules/@github/copilot-darwin-*/**",
       "!node_modules/@github/copilot-linux-*/**",
       "!node_modules/@github/copilot-language-server-*/**",
-      "!node_modules/@microsoft/copilot-sdk-*/**"
+      "!node_modules/@microsoft/copilot-sdk-*/**",
+      "!node_modules/@transcribe-cpp/{darwin,linux}-*/**",
+      "!node_modules/@transcribe-cpp/**/ggml-vulkan.dll"
     ],
     "asarUnpack": [
       "runtime/**",
-      "node_modules/@github/copilot-language-server/**"
+      "node_modules/@github/copilot-language-server/**",
+      "node_modules/@transcribe-cpp/**"
     ],
     "win": {
       "target": [
@@ -117,6 +120,7 @@
     "emmet": "^2.4.11",
     "lib0": "^0.2.120",
     "morphicons": "^2.0.0",
+    "transcribe-cpp": "^0.6.0",
     "y-protocols": "^1.0.7",
     "yjs": "^13.6.33"
   }

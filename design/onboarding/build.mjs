@@ -34,7 +34,7 @@ const app = [
   cut(read('breeze/power.ts'), 'function decorVisible', '\n}\n') + '\n}',
   cut(steps, 'const STEP = {', '// While setup is up, the window buttons'),
   cut(steps, 'const initialsOf', 'function renderUser'),
-  cut(steps, 'const onboardSignin', 'function addAccount'), cut(steps, 'api.auth.onEvent(', '\n// Hover icons'),
+  cut(steps, 'const onboardSignin', 'function openSignIn'), cut(steps, 'api.auth.onEvent(', '\n// Hover icons'),
   cut(setup, 'const CLAUDE_ALIAS_LABELS', '\n'), cut(setup, 'function versionLabel', 'function cliAgentHtml'),
   cut(setup, 'function toolInstall', '// The install buttons in Settings'),
   cut(langs, 'const svg16', 'const page = ('), `const ICONS = {\n${['git', 'node', 'py', 'rust', 'cpp', 'java', 'cs'].map(k => line(cut(langs, "const ICONS", "\n};"), `  ${k}: `)).join('')}\n};`,

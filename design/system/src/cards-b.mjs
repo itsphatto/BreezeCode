@@ -124,7 +124,7 @@ card('AgentBoard', 'Agent Board', 560, `Up to eight chats working at the same ti
 - Boxes share the page evenly: one fills it, two sit side by side, up to eight in two rows.
 - Drag a chat from the left panel onto the board, or press the empty spot. The boxes make room.
 - Boxes keep working when you leave, and the status line says how many.
-- New boxes greet you with one line and put the prompt in the middle.`, ['2.1', '30.2', '30.3', '30.6', '30.8'],
+- New boxes greet you with one line and put the prompt in the middle.`, ['2.1', '30.1', '30.2', '30.3', '30.6', '30.8'],
 `<div class="app full frame" style="height:520px">${title()}${rail('Board')}<aside class="side"><header>Chats ${ib('plus', 'New chat', 'sm')}</header><div class="group">my-website</div>${list([row('Fix the contact form', { sel: 1, tail: '<span class="spin"></span>' }), row('Write the tests', { sel: 0, tail: '<span class="dot on" title="Finished, not seen"></span>' })], 'my-website')}<div class="group">recipe-app</div>${list([row('Import recipes', { sel: 0, end: 'Mon' })], 'recipe-app')}</aside><main class="board"><div class="boxed"><div class="apart">${who('claude', 'Claude')}${tag('Working')}</div><div class="step"><span class="spin"></span><span class="shimmer">Editing form.ts</span></div></div><div class="boxed"><div class="apart">${who('codex', 'Codex')}${tag('Done', 'ok')}</div><p class="muted">Added 3 tests. All of them pass.</p></div><div class="boxed"><div class="apart">${who('gemini', 'Gemini')}${tag('Waiting', 'warn')}</div><p class="muted">Needs mail.ts, which Codex owns.</p></div><div class="spot"><b>Add an agent</b><span>Pick one, or drop a chat here.</span>${b('Pick an agent', 'sm')}</div></main><div class="statusline"><button>${i('layoutGrid')}1 working</button></div></div>`, 1100);
 
 card('BoardBox', 'Agent Board', 380, `One chat on the board.
@@ -246,10 +246,10 @@ card('BreakTimer', 'Settings', 210, `Reminds you to rest.
 card('AboutPage', 'Settings', 290, `Versions, build tools, language help and shortcuts.
 
 - Anything missing has its Install button in the row.
-- Run setup again, the tour and the release notes are here too.
+- Run setup again and the release notes are here too.
 - Memory use opens a list of what each part of the app takes, biggest first.
 - Developer tools appear here once unlocked.`, ['5.11', '4.8'],
-`<div class="cols"><div>${set('Breeze Code 1.2.8', b("What's new", 'sm'), 'Up to date')}${set('Keyboard shortcuts', b('Open', 'sm'))}${set('Setup and tour', b('Run again', 'sm'))}${set('Memory use', b('Show', 'sm'), '612 MB now')}</div><div>${set('Node.js', tag('Ready', 'ok as-btn'), 'Version 24.2')}${set('Python', b('Install', 'sm'), 'Not found')}${set('TypeScript help', tag('Ready', 'ok as-btn'))}</div></div>`);
+`<div class="cols"><div>${set('Breeze Code 1.2.8', b("What's new", 'sm'), 'Up to date')}${set('Keyboard shortcuts', b('Open', 'sm'))}${set('Setup', b('Run again', 'sm'))}${set('Memory use', b('Show', 'sm'), '612 MB now')}</div><div>${set('Node.js', tag('Ready', 'ok as-btn'), 'Version 24.2')}${set('Python', b('Install', 'sm'), 'Not found')}${set('TypeScript help', tag('Ready', 'ok as-btn'))}</div></div>`);
 
 /* ---------- Outside the window ---------- */
 card('TrayMenu', 'Outside the window', 250, `What you see when the window is closed or behind others.

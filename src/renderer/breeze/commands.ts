@@ -1,8 +1,8 @@
 /* ================= Commands, menu bar & shortcuts ================= */
 interface MenuItem {
-  label?: string; icon?: string; remove?: () => void; act?: string; run?: () => void; key?: string; sep?: boolean; checked?: () => boolean; enabled?: () => boolean; native?: boolean;
+  label?: string; icon?: string; forget?: () => void; act?: string; run?: () => void; key?: string; sep?: boolean; checked?: () => boolean; enabled?: () => boolean; native?: boolean;
+  // forget: a × that takes the row off its list at once (nothing is deleted).
   keyFrom?: string;           // shows the key of that command, which does this job when it applies; has none of its own
-  header?: User;              // a "who is signed in" row
   sub?: () => MenuItem[];     // opens a submenu on hover
   subClass?: string;          // custom css class for submenu
   clickRuns?: boolean;        // with `sub`: a click runs the item, hovering still opens the submenu
@@ -207,7 +207,7 @@ const commands: Record<string, () => unknown> = {
   'go.forward': () => background(goNav(1)),
   'help.keys': showShortcuts,
   'help.setup': () => backToOnboarding(STEP.agent),
-  'account.signIn': addAccount,
+  'account.signIn': openSignIn,
   'account.signOut': signOut,
   'mode.ide': () => enterIde(),
   'mode.box': () => openBoard(), // old bindings and saved settings land on the Agent Board
@@ -328,13 +328,15 @@ async function openRecentPicker(): Promise<void> {
   openModal(`<h3>Open recent</h3><div class="qo-list">${rows.join('')}</div>`,
     m => $$('[data-r]', m).forEach(el => el.onclick = () => { closeModal(); void openRecentFolder(el.dataset.r as string); }), undefined, 'top');
 }
-async function closeFolderCmd(): Promise<void> {
-  if (!rootInfo || !(await confirmDiscard())) return;
-  if (!(await api.fs.closeFolder())) return; // hosting a session, and chose to stay
+// True once the folder is closed; false when it was kept.
+async function closeFolderCmd(): Promise<boolean> {
+  if (!rootInfo || !(await confirmDiscard())) return false;
+  if (!(await api.fs.closeFolder())) return false; // hosting a session, and chose to stay
   store.del(hotExitKey());
   flushChats();
   resetWorkspace();
   renderTree(); renderTabs(); renderEditor();
+  return true;
 }
 // Before leaving a folder: save, discard or cancel any unsaved files.
 function confirmDiscard(): Promise<boolean> {
@@ -508,19 +510,17 @@ const MENUS: Menu[] = [
     name: 'Help', items: [
       { label: 'Settings', act: 'settings.open', key: 'Ctrl+,' },
       { label: 'Keyboard Shortcuts', act: 'help.keys' },
-      { label: 'Show Tutorial', act: 'help.tour' },
       { label: 'Show All Commands', act: 'view.paletteF1', key: 'F1' },
       { label: 'Run Setup Again', act: 'help.setup' },
       { label: 'Memory Usage', act: 'help.memory' },
       { label: 'Show Log File', act: 'help.log' },
-      { label: 'Vibe Mode Feeds', act: 'vibe.feeds' },
       { label: 'Sound Effects', act: 'sound.toggle', checked: () => sfx.on },
       { sep: true },
       { label: 'Home', act: 'app.home' },
       { label: 'Breeze Code', act: 'mode.ide' },
       { label: 'Agent Board', act: 'view.board' },
       { sep: true },
-      { label: 'Add Account', act: 'account.signIn' },
+      { label: 'Sign In', act: 'account.signIn', enabled: () => !user },
       { label: 'Sign Out', act: 'account.signOut', enabled: () => !!user },
     ]
   },
@@ -543,7 +543,7 @@ const canonKey = (combo: string): string => {
 };
 const keymap = new Map<string, string>();
 
-/* ----- Key binds: the menu shortcuts, changed in Settings → Controls ----- */
+/* ----- Key binds: the menu shortcuts, changed in Settings → Keys ----- */
 // The menus' own keys ('' for a command without one), kept before any change. Native ones (copy, paste, undo…)
 // belong to the editor and stay put.
 const DEFAULT_KEYS = new Map<string, string>();
@@ -751,11 +751,6 @@ function dropMenu(m: HTMLElement, below: number, above: number): void {
   m.style.top = `${down ? below : Math.max(8, above - h)}px`;
   m.classList.toggle('up', !down);
 }
-// A non-clickable row showing who is signed in.
-function menuHeaderHtml(u: User): string {
-  const detail = [u.email ?? u.login, u.provider].filter(Boolean).join(' · ');
-  return `<div class="menu-label">${avatarHtml(u, '')}<span class="who"><b>${esc(u.name)}</b><small>${esc(detail)}</small></span></div>`;
-}
 function menuSliderHtml(sl: MenuSlider, i: number): string {
   const dots = sl.steps.map((_s, k) => `<i data-style="--at:${k / (sl.steps.length - 1)}"></i>`).join('');
   const reset = sl.reset ? `<button type="button" class="ms-reset" aria-label="Reset ${escAttr(sl.label)}">${svgIcon('rotateCcw', 13)}</button>` : '';
@@ -878,7 +873,6 @@ function bindMenuSlider(row: HTMLElement, sl: MenuSlider): void {
 }
 function menuItemHtml(it: MenuItem, i: number): string {
   if (it.sep) return `<div class="menu-sep" data-style="--i:${i}"></div>`;
-  if (it.header) return menuHeaderHtml(it.header);
   if (it.slider) return menuSliderHtml(it.slider, i);
   if (it.search) return `<div class="menu-search"${it.searchFirst ? ' data-keep' : ''} data-style="--i:${i}"><input class="input" data-mse="${i}" aria-label="${escAttr(it.label ?? 'Search')}" placeholder="${escAttr(it.label ?? 'Search')}" spellcheck="false" autocomplete="off"></div>`;
   const cls =['menu-item', it.checked?.() ? 'checked' : '', it.sub ? 'has-sub' : '', i === kbIdx ? 'kb' : ''].filter(Boolean).join(' ');
@@ -886,9 +880,9 @@ function menuItemHtml(it: MenuItem, i: number): string {
   const key = it.key ? `<span class="key">${esc(it.key)}</span>` : '';
   const popup = it.sub ? ' aria-haspopup="menu"' : '';
   const label = it.icon ? `<span class="mi-ico-label">${it.icon}<span>${esc(it.label ?? '')}</span></span>` : `<span>${esc(it.label ?? '')}</span>`;
-  const del = it.remove ? holdDelHtml(it.label ?? '', 'data-mi-del', 'span', 'minus') : '';
+  const del = it.forget ? `<span class="mi-forget" data-mi-forget title="Remove from this list">${svgIcon('x', 12)}</span>` : '';
   const tick = it.checked?.() ? `<span class="menu-check">${svgIcon('check', 12)}</span>` : '';
-  return `<button class="${cls}${it.remove ? ' has-del' : ''}" role="menuitem" data-mi="${i}" data-style="--i:${i}"${disabled}${popup}>${tick}${label}${key}${del}</button>`;
+  return `<button class="${cls}" role="menuitem" data-mi="${i}" data-style="--i:${i}"${disabled}${popup}>${tick}${label}${key}${del}</button>`;
 }
 // Builds a menu element at (x, y), kept inside the window.
 function renderMenu(x: number, y: number, items: MenuItem[], cls = 'menu', depth = 0): HTMLElement {
@@ -917,8 +911,8 @@ function renderMenu(x: number, y: number, items: MenuItem[], cls = 'menu', depth
     const it = items[Number(b.dataset.mi)];
     b.onmousedown = e => e.preventDefault(); // keep focus (and the selection) in the editor
     b.onclick = () => (it.sub && !it.clickRuns ? openSubmenu(b, it) : activateMenuItem(it));
-    const del = b.querySelector<HTMLElement>('[data-mi-del]');
-    if (del && it.remove) { const remove = it.remove; holdToDelete(del, () => { closeMenu(); remove(); }); }
+    const off = b.querySelector<HTMLElement>('[data-mi-forget]');
+    if (off && it.forget) { const forget = it.forget; off.onclick = e => { e.stopPropagation(); closeMenu(); forget(); }; }
     b.addEventListener('pointerenter', () => showMenuTip(b));
     // Submenus open on hover at every level; hovering a plain row closes any deeper ones.
     if (cls === 'menu' || it.sub) b.onmouseenter = e => menuAim(b, e, () => (it.sub ? openSubmenu(b, it) : closeSubmenu(depth + 1)));
@@ -931,6 +925,8 @@ function renderMenu(x: number, y: number, items: MenuItem[], cls = 'menu', depth
     input.oninput = () => {
       closeSubmenu(depth + 1);
       keepSearch = true;
+      const rowsOf = (menu: HTMLElement) => menu.querySelector<HTMLElement>('.menu-scroll') ?? menu;
+      const from = m.getBoundingClientRect(), morph = morphRows(rowsOf(m), el => el.textContent || el.className);
       let next: HTMLElement;
       try { next = renderMenu(m.offsetLeft, m.offsetTop, [...items.slice(0, at + 1), ...items[at].search!(input.value.trim())], cls, depth); }
       finally { keepSearch = false; }
@@ -940,6 +936,12 @@ function renderMenu(x: number, y: number, items: MenuItem[], cls = 'menu', depth
       next.style.animation = 'none';
       if (kbMenu === m) useKbMenu(next, -1);
       m.remove();
+      morph(rowsOf(next));
+      const w = next.offsetWidth, h = next.offsetHeight;
+      if (Math.abs(from.width - w) >= 1 || Math.abs(from.height - h) >= 1) {
+        const frame = { boxSizing: 'border-box', overflow: 'clip', minWidth: '0', maxHeight: 'none' };
+        next.animate([{ ...frame, width: `${from.width}px`, height: `${from.height}px` }, { ...frame, width: `${w}px`, height: `${h}px` }], { duration: 420, easing: SPRING });
+      }
       const field = next.querySelector<HTMLInputElement>('[data-mse]')!;
       field.value = input.value;
       field.focus();
@@ -1101,7 +1103,7 @@ function closeSubmenu(depth = 1): void {
 function showMenu(x: number, y: number, items: MenuItem[], viaKeyboard: boolean): void {
   sfx.play('menu');
   menuItems = items;
-  kbIdx = viaKeyboard ? items.findIndex(it => !it.sep && !it.header && !it.slider) : -1;
+  kbIdx = viaKeyboard ? items.findIndex(it => !it.sep && !it.slider) : -1;
   $('#menuRoot').innerHTML = '';
   menuOwner = popOwner();
   const m = renderMenu(x, y, items);
@@ -1147,7 +1149,7 @@ document.addEventListener('mousedown', e => {
       closeMenu();
       return;
     }
-    if (!target.closest('.menu, .menubar, #settingsBtn, #homeSettings, .avatars, .dd-btn, #chatHistory, #chatMore, [data-act="git.more"]')) {
+    if (!target.closest('.menu, .menubar, #settingsBtn, #homeSettings, .dd-btn, #chatHistory, #chatMore, [data-act="git.more"]')) {
       closeMenu();
     }
   }
@@ -1178,7 +1180,7 @@ function moveKbSelection(down: boolean): void {
   // The keys pick up from the row under the pointer, unless they have moved since the pointer last did (.kb-nav).
   const hovered = m && !m.classList.contains('kb-nav') ? m.querySelector<HTMLElement>('[data-mi]:hover') : null;
   if (hovered) kbIdx = Number(hovered.dataset.mi);
-  const usable = items.map((it, i) => (!it.sep && !it.header && !it.slider && !it.search && (!it.enabled || it.enabled()) ? i : -1)).filter(i => i !== -1);
+  const usable = items.map((it, i) => (!it.sep && !it.slider && !it.search && (!it.enabled || it.enabled()) ? i : -1)).filter(i => i !== -1);
   // The next usable row past kbIdx, wrapping; kbIdx itself may be unusable (a hovered disabled row) or -1 (none yet).
   kbIdx = (down ? usable.find(i => i > kbIdx) ?? usable[0] : [...usable].reverse().find(i => i < kbIdx) ?? usable[usable.length - 1]) ?? -1;
   markKbRow();
@@ -1269,11 +1271,10 @@ document.addEventListener('keydown', e => {
   if (keymap.get(comboOf(e)) === 'win.reload') { e.preventDefault(); run('win.reload'); return; }
   if (menuKeys(e)) return;
   if (e.key === 'Escape') {
-    if (vibeOn) { exitVibe(); return; }
     if (modalOpen()) { closeModal(); return; }
     if (findOpen) { closeFind(); activeText()?.ta.focus(); return; }
   }
-  if (modalOpen() || vibeOn) return;
+  if (modalOpen()) return;
   if ($('#ide').classList.contains('hidden')) {
     if (debugPageShowing()) debugPageKey(e);
     else if (boardPageShowing()) debugPageKey(e, BOARD_PAGE_ACTS);

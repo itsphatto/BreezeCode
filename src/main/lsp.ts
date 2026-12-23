@@ -6,6 +6,7 @@ import * as path from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import type { ChildProcess } from 'node:child_process';
+import { onDisk } from './toolchains';
 
 // The parts of the Language Server Protocol that Breeze reads. A server may leave any optional field out.
 export interface Position { line: number; character: number }
@@ -616,7 +617,8 @@ function findOnPath(names: string[], pathValue: unknown, platform: string = proc
     for (const dir of dirs) {
       for (const ext of exts) {
         const p = path.join(dir, name + ext);
-        try { if (fs.statSync(p).isFile()) return p; } catch { /* not here */ }
+        if (!onDisk(p)) continue;
+        try { if (fs.statSync(p).isFile()) return p; } catch { /* a link to nothing */ }
       }
     }
   }

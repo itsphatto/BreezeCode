@@ -48,6 +48,8 @@ export class Room {
   }
 
   get hasHost(): boolean { return this.host !== null; }
+  /** Who is hosting right now (null while the host is away). */
+  get hostUser(): User | null { return this.host ? this.peers.get(this.host)?.user ?? null : null; }
   get size(): number { return this.peers.size; }
   roleOf(peer: string): Role | undefined { return this.peers.get(peer)?.role; }
   isAdmitted(peer: string): boolean { return !!this.peers.get(peer)?.admitted; }

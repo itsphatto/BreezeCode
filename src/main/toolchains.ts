@@ -116,6 +116,24 @@ async function gccEnv(root: string, { exists, run, P }: { exists: (p: string) =>
   return { GCC_EXEC_PREFIX: short.replaceAll('\\', '/') + '/' };
 }
 
+// Is there something at `p`? Answered from its folder's listing, kept for a couple of seconds: asking the disk about each
+// of some 50 programs in each PATH folder was thousands of calls, which held the main process for a quarter of a second.
+const listings = new Map<string, Set<string> | null>();
+const LISTINGS_MS = 2000;
+const fold = (name: string) => (process.platform === 'linux' ? name : name.toLowerCase());
+function onDisk(p: string): boolean {
+  const dir = path.dirname(p);
+  let names = listings.get(dir);
+  if (names === undefined) {
+    if (!listings.size) setTimeout(() => listings.clear(), LISTINGS_MS).unref();
+    try { names = new Set(fs.readdirSync(dir).map(fold)); }
+    catch (e) { names = /^(ENOENT|ENOTDIR)$/.test((e as NodeJS.ErrnoException).code ?? '') ? new Set() : null; }
+    listings.set(dir, names);
+  }
+  if (names) return names.has(fold(path.basename(p)));
+  try { fs.lstatSync(p); return true; } catch { return false; } // a folder that can't be listed can still hold it
+}
+
 async function findTools(o: FindOptions): Promise<Tools> {
   const { platform, pathValue, env, exists, glob, run } = o;
   const win = platform === 'win32';
@@ -820,6 +838,26 @@ function runSteps(steps: Step[], { spawn, env, onStart, onData, onChild, onDone 
 // electron-builder unpacks those files next to it (asarUnpack in package.json). In development nothing changes.
 const unpacked = (p: string) => p.replace(/([\\/])app\.asar(?=[\\/])/, '$1app.asar.unpacked');
 
+// The answer of a slow `look`, starting with the one an earlier run saved. get(true) looks again, and until that is done
+// everyone else gets the answer there is. After forget() (something was installed) nobody gets an older one.
+function remembered<T>(look: () => Promise<T>, load: () => T | null, save: (found: T) => void): { get(again?: boolean): Promise<T>; forget(): void } {
+  let last: Promise<T> | null = null, newest: Promise<T> | null = null, first = true;
+  return {
+    get(again = false) {
+      const saved = first ? load() : null;
+      first = false;
+      if (saved) last = Promise.resolve(saved);
+      if (last && !again) return last;
+      const p = look();
+      newest = p;
+      last ??= p;
+      p.then(found => { if (newest === p) { last = p; save(found); } }, () => { if (last === p) last = null; }); // a failed look isn't kept
+      return p;
+    },
+    forget() { last = newest = null; first = false; listings.clear(); },
+  };
+}
+
 function ensureBuildIgnored(rootDir: string): void {
   const file = path.join(rootDir, '.gitignore');
   if (!fs.existsSync(file)) return;
@@ -828,4 +866,4 @@ function ensureBuildIgnored(rootDir: string): void {
   fs.appendFileSync(file, (text === '' || text.endsWith('\n') ? '' : '\n') + 'build/\n');
 }
 
-export { LANG_KINDS, nodeSupportsTs, jsxBuild, JSX_PKG_SCRIPT, JSX_HOOK, findTools, gccEnv, freshPath, toolEnv, runPlan, debugPlan, runSteps, ensureBuildIgnored, mergePath, installHint, installCmd, installUrl, unpacked };
+export { LANG_KINDS, nodeSupportsTs, jsxBuild, JSX_PKG_SCRIPT, JSX_HOOK, findTools, onDisk, gccEnv, freshPath, toolEnv, runPlan, debugPlan, runSteps, ensureBuildIgnored, mergePath, installHint, installCmd, installUrl, unpacked, remembered };

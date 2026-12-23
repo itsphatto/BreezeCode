@@ -203,9 +203,24 @@ async function abortConflict({ run, hooksDir, repoDir, session }: { run: GitRun;
   await removeWorktree(git, repoDir, session.dir, session.number);
 }
 
+// Whether every worktree the repository has registered is still there, so `git worktree prune` has nothing to drop. This
+// runs each time a folder opens, and starting git (with a look at the repository first) costs far more than these reads.
+// False when it can't tell: git decides then. A network path is never touched here, as the repository chose it.
+function worktreesThere(repoDir: string): boolean {
+  const dir = path.join(repoDir, '.git', 'worktrees');
+  try {
+    if (!fs.statSync(path.join(repoDir, '.git')).isDirectory()) return false; // a worktree or submodule: registered elsewhere
+    return !fs.existsSync(dir) || fs.readdirSync(dir).every(name => {
+      const at = fs.readFileSync(path.join(dir, name, 'gitdir'), 'utf8').trim();
+      return path.isAbsolute(at) && !/^[\\/]{2}/.test(at) && fs.existsSync(at);
+    });
+  } catch { return false; }
+}
+
 async function pruneConflicts({ run, hooksDir, repoDir, worktreesDir }: { run: GitRun; hooksDir: string; repoDir: string; worktreesDir: string }): Promise<void> {
   const git = hooksOff(run, hooksDir);
-  await git(repoDir, ['worktree', 'prune']).catch(swallow);
+  const prune = async () => { if (!worktreesThere(repoDir)) await git(repoDir, ['worktree', 'prune']).catch(swallow); };
+  await prune();
   const prefix = hashOf(repoDir) + '-';
   let names: string[] = [];
   try { names = fs.readdirSync(worktreesDir); } catch { return; }
@@ -214,7 +229,7 @@ async function pruneConflicts({ run, hooksDir, repoDir, worktreesDir }: { run: G
     try { fs.rmSync(path.join(worktreesDir, name), { recursive: true, force: true }); } catch {} // one locked folder must not stop the rest
   }
   // Those folders may still have been registered with git; now they are gone, drop the registrations.
-  await git(repoDir, ['worktree', 'prune']).catch(swallow);
+  await prune();
 }
 
 export { startConflict, finishConflict, abortConflict, pruneConflicts };

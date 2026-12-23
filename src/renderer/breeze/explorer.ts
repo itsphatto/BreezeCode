@@ -69,7 +69,7 @@ function toggleGenerated(): void {
   store.set('breeze.showGenerated', showGenerated);
   renderTreeAnimated();
 }
-// Off by default: hovering a row in the file tree shows no path tip. Settings → General → Explorer turns it on.
+// Off by default: hovering a row in the file tree shows no path tip. Settings → General → Layout turns it on.
 let showPathTips = store.get<boolean>('breeze.showPathTips', false);
 function togglePathTips(): void {
   showPathTips = !showPathTips;

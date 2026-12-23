@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { findTools, freshPath, toolEnv, runPlan, runSteps, ensureBuildIgnored, mergePath, installHint, installCmd, installUrl, unpacked } = require('../src/main/toolchains');
+const { findTools, onDisk, freshPath, toolEnv, runPlan, runSteps, ensureBuildIgnored, mergePath, installHint, installCmd, installUrl, unpacked, remembered } = require('../src/main/toolchains');
 
 const H = 'C:\\app\\runtime\\breeze_stdio.h';
 const T = (p, name, version = '1.0') => ({ path: p, name, version });
@@ -850,3 +850,46 @@ test('runPlan and debugPlan build C with the compiler env', () => {
   assert.deepEqual(debugPlan('C:\\p\\a.rs', { ...t, rustc: T('C:\\r\\rustc.exe', 'rustc') }, 'win32', hd).steps[0].env, env);
 });
 
+test('looking for tools again keeps nobody waiting, and after an install no older answer comes back', async () => {
+  const looks = [], saved = [];
+  const found = remembered(() => new Promise((done, fail) => looks.push({ done, fail })), () => 'kept', x => saved.push(x));
+  assert.equal(await found.get(), 'kept');
+  const again = found.get(true);
+  assert.equal(await found.get(), 'kept'); // while it looks
+  looks[0].done('new');
+  assert.equal(await again, 'new');
+  assert.equal(await found.get(), 'new');
+  // The look under way when something is installed knows nothing of it.
+  const before = found.get(true);
+  found.forget();
+  const after = found.get();
+  looks[1].done('old');
+  await before;
+  looks[2].done('installed');
+  assert.deepEqual([await after, await found.get(), saved], ['installed', 'installed', ['new', 'installed']]);
+  // A look that failed isn't kept: a later one tries again, and a failed second look leaves the answer there was.
+  found.forget();
+  const bad = found.get();
+  looks[3].fail(new Error('no'));
+  await assert.rejects(bad);
+  const retry = found.get();
+  looks[4].done('back');
+  assert.equal(await retry, 'back');
+  const worse = found.get(true);
+  looks[5].fail(new Error('no'));
+  await assert.rejects(worse);
+  assert.equal(await found.get(), 'back');
+});
+
+test('onDisk finds files and folders by their folder\'s listing, in any case on Windows', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'breeze-disk-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'Node.exe'), '');
+  fs.mkdirSync(path.join(dir, 'bin'));
+  assert.ok(onDisk(path.join(dir, 'Node.exe')));
+  assert.ok(onDisk(path.join(dir, 'bin')));
+  assert.equal(onDisk(path.join(dir, 'node.EXE')), fs.existsSync(path.join(dir, 'node.EXE')));
+  assert.ok(!onDisk(path.join(dir, 'python.exe')));
+  assert.ok(!onDisk(path.join(dir, 'gone', 'python.exe'))); // no such folder
+  assert.ok(!onDisk(path.join(dir, 'Node.exe', 'x'))); // a file is no folder
+});

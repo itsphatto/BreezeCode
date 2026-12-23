@@ -61,6 +61,13 @@ function showReleaseNotes(n: ReleaseNotes, onClose?: () => void): void {
   }, onClose);
 }
 
+// Settings → About → What's new: the same notes, whenever they are asked for.
+async function openReleaseNotes(): Promise<void> {
+  const notes = await notesApi().notes?.().catch(() => null);
+  if (notes) showReleaseNotes(notes);
+  else toastError("Couldn't load what's new: GitHub didn't answer. To fix: check your internet connection, then try again.");
+}
+
 // Called once start-up has settled and the window is showing. The text only appears once the notes are in hand.
 async function offerWhatsNew(): Promise<void> {
   const current = api.version;

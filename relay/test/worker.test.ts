@@ -54,6 +54,25 @@ test('a socket that never signs in is dropped', async t => {
   assert.equal(o.alarm, null);
 });
 
+test('an invite can be looked up without joining: 404 before the session starts and after it ends', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1000 });
+  const { s, connect, hello } = object();
+  const look = () => s.fetch(new Request('https://r/s/x?look=1'));
+  assert.equal((await look()).status, 404);
+  const { ws } = await connect('host');
+  await hello(ws, 'ploy');
+  const sent = ws.sent.length;
+  assert.deepEqual(await (await look()).json(), { host: { name: 'ploy', avatar: '' } });
+  assert.equal(ws.sent.length, sent); // the host isn't told
+  ws.close(1000);
+  await s.webSocketClose(ws as never);
+  assert.deepEqual(await (await look()).json(), { host: null }); // it may be back within a minute
+  t.mock.timers.setTime(70_000);
+  await s.alarm();
+  s['room'].hostKey = null; // the object is dropped once its storage is empty
+  assert.equal((await look()).status, 404);
+});
+
 test('only so many sockets may wait to sign in', async () => {
   const { connect } = object();
   for (let i = 0; i < 16; i++) assert.equal((await connect('guest')).status, 101);

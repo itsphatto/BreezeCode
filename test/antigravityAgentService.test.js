@@ -224,6 +224,16 @@ test('AntigravityAgentService reads model ids from `agy models`, else uses its d
   assert.deepEqual(AntigravityAgentService.getAvailableModels('no-such-agy-binary'), DEFAULT_MODELS);
 });
 
+test('usableModel: a pick agy no longer offers gives way to its list, unless agy gave no list', () => {
+  const f = AntigravityAgentService.usableModel, list = ['new-high', 'new-low'];
+  assert.equal(f('new-low', list), 'new-low');
+  assert.equal(f(null, list), 'new-high');
+  assert.equal(f('claude-sonnet-4-6', list), 'new-high');
+  assert.equal(f('gone', list, 'new-low'), 'new-low');
+  assert.equal(f('gone', list, undefined), 'new-high');
+  assert.equal(f('new-high', AntigravityAgentService.DEFAULT_MODELS), 'new-high');
+});
+
 test('Parsing: handles agy native stream-json events (init, step_update, result)', () => {
   const service = new AntigravityAgentService();
   const outputs = [];

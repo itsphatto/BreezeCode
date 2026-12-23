@@ -105,7 +105,7 @@ function toHex(c: Rgba, like: string): string {
 }
 
 /* ----- The picker ----- */
-// One picker for every place that edits a hex colour: the editor's swatches and Settings → Appearance. What it edits is
+// One picker for every place that edits a hex colour: the editor's swatches and Settings → Look. What it edits is
 // behind `PickerIo`: `live` gets each new colour while it is dragged (false: the thing it edits is gone, so it closes),
 // `commit` runs on release, `leave` when Enter or Escape hands focus back, and `alpha: false` leaves the opacity bar out.
 interface PickerIo { live(next: string): boolean; commit(): void; leave?(): void; alpha?: boolean; from?: HTMLElement }
