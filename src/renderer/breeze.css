@@ -14545,7 +14545,8 @@ html::view-transition-new(term-panel):only-child {
 }
 
 .br-del.holding::before {
-  animation: holdFill 5s var(--spring) forwards;
+  /* Match the delete timer exactly: progress must not ease ahead of the hold. */
+  animation: holdFill 5s linear forwards;
 }
 
 .br-del .ico-svg {
