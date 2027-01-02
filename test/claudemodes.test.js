@@ -34,6 +34,12 @@ test('with both modes off nothing changes, and fast mode is a setting, not a fla
   assert.ok(!fast.args.includes('--fast-mode'));
 });
 
+test('Opus runs as 5.5 while fast mode is on, which 5.6 does not have', () => {
+  const model = state => { const { args } = argsFor(state, 'build'); return args[args.indexOf('--model') + 1]; };
+  assert.equal(model({ claudeModel: 'opus', claudeFast: true }), 'claude-opus-5-5');
+  assert.equal(model({ claudeModel: 'opus' }), 'opus');
+});
+
 test('ultracode puts its line in front of the note, in a new process and in one kept open', () => {
   const note = state => load(cut('const STEPS_NOTE', '// `breezeUrl`: this run'), 'claudeNote', { loadState: () => state }).claudeNote();
   assert.match(note({ claudeUltracode: true }), /^<breeze>The user turned on ultracode.*start a workflow.*update_steps.*<\/breeze>$/);

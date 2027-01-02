@@ -9,7 +9,7 @@ type Price = [input: number, cacheWrite: number, cacheRead: number, output: numb
 const PRICES: [RegExp, Price][] = [
   [/^claude-(fable|mythos)-5-1\b/, [10, 12.5, 0.25, 50]],
   [/^claude-(fable|mythos)-5\b/, [10, 12.5, 1, 50]],
-  [/^claude-opus-5-5\b/, [4, 5, 0.2, 20]],
+  [/^claude-opus-5-[56]\b/, [4, 5, 0.2, 20]],
   [/^claude-opus-(5|4-[5-8])\b/, [5, 6.25, 0.5, 25]],
   [/^claude-opus-4(-[01])?\b/, [15, 18.75, 1.5, 75]],
   [/^claude-sonnet-5-5\b/, [2, 2.5, 0.1, 10]],
@@ -30,7 +30,7 @@ const PRICES: [RegExp, Price][] = [
 const HAIKU_LONG: { over: number; price: Price } = { over: 100_000, price: [0.5, 0.625, 0.05, 2.5] };
 // Claude Code can log the short names it was started with.
 // A bare 'fable' is assumed to be claude-fable-5-1; change it if logs show another version.
-const ALIASES: Record<string, string> = { fable: 'claude-fable-5-1', opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5' };
+const ALIASES: Record<string, string> = { fable: 'claude-fable-5-1', opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5' };
 
 function priceOf(model: unknown): Price | null {
   const id = String(model || '').toLowerCase().trim();
