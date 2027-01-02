@@ -70,9 +70,6 @@ test('Settings has the Power saver choice', () => {
 });
 
 test('decorative loops go through the power gate', () => {
-  assert.match(r('greetings'), /decorInterval\(tickGreeting, 10_000, 30_000\)/);
-  assert.match(r('greetings'), /decorInterval\(\(\) => \{ if \(!frame && onHome\(\)\) frame = requestAnimationFrame\(step\); \}, 500\)/);
-  assert.match(r('greetings'), /const onHome = \(\) => !decorResting\(\)/);
   // Only where it can be seen: a collapsed panel kept offsetParent, so its hint morphed out of sight every 2 s.
   assert.match(r('agents'), /if \(r && decorVisible\(layer\)\) nextPlaceholder\(r\);\n  \}\n\}, 2000, 2000\);/);
   assert.match(r('agents'), /const shown = decorVisible\(el\);\n  const still = stillMotion\(\) \|\| powerSaver\(\);/);

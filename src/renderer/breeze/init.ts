@@ -31,7 +31,6 @@ async function boot(): Promise<void> {
   applyLayout();
   showView(layout.view);
   renderTree(); renderTabs(); renderEditor(); renderAgents(); renderPreview(); emptyChat(); renderScm(); renderBranch(); bindToasts(); initTooltip();
-  hoverGlide($('#homeChatRows'), '[data-home-chat]'); // around the list, whose redraws would wipe the highlight
   void holdStartup(refreshGit());
   renderDetection();
   if (appState.discord) { renderDiscord('off', 'Connecting to Discord'); queueDiscord(); }
@@ -53,7 +52,7 @@ async function boot(): Promise<void> {
   else if (reloadedIde || (lastIde && info)) enterIde(); // a folder from the command line won above
   if (early) (document.activeElement as HTMLElement | null)?.blur(); // a key pressed as Breeze starts mustn't land in a file
   renderTree(); renderScm();
-  if (step === STEP.home) renderHome(false); // goStep already brought it in
+  if (step === STEP.home) renderHome(); // goStep already brought it in
   // Wait for what the startup above set going, then for every picture on screen (logos, avatar) to be decoded.
   // Work started by that work (a git refresh queuing another) is caught by looping until nothing new was added.
   for (let seen = 0; startupWaits && seen < startupWaits.length;) {
@@ -178,10 +177,9 @@ async function replayLaunch(): Promise<void> {
         const ready = await Promise.race([Promise.all([started, document.fonts.ready]).then(() => true), wait(1200)]);
         unseen = false;
         if (!ready) document.documentElement.setAttribute('data-launching', '');
-        const opened = await api.win.launchShow().catch(() => false);
+        await api.win.launchShow().catch(() => false);
         await started;
         reveal();
-        if (opened) holdGreeting()(); // a reload just shows it
         return;
       }
       await started;
@@ -195,9 +193,7 @@ async function replayLaunch(): Promise<void> {
       driftOf('.ob-sky').forEach(a => { a.currentTime = now; });
       // The welcome fades in showing only the parked logo, lined up with the splash's; it morphs once the fade is done.
       const morph = parkLogo();
-      // Home's greeting is held until the window is in full view, then types in (once: a later visit just shows it).
-      let greet = () => {};
-      if (!morph) { reveal(); greet = holdGreeting(); }
+      if (!morph) reveal();
       // Let the welcome's first frame (its newly shown logo and text) paint before the fade starts, not during it.
       await settleFrames(500);
       // The sky's drift holds still through the fade: under Home's glass cards every moving frame re-blurs them all.
@@ -205,10 +201,9 @@ async function replayLaunch(): Promise<void> {
       await api.win.launchFade().catch(() => undefined);
       document.documentElement.removeAttribute('data-handoff');
       if (morph) { reveal(); morph.play(); }
-      greet();
     })().finally(launched);
   } else {
     // Browser: the whole intro plays in the page.
-    void liftLaunch(launch).then(() => { holdGreeting()(); launched(); });
+    void liftLaunch(launch).then(launched);
   }
 }

@@ -62,7 +62,7 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **1.2.1** Five steps: Welcome, Your name, Account, Tools, Home. Progress dots sit at the bottom.
 - [ ] **1.2.2** Dots before the current one are clickable (and answer Enter and Space) and go back to that step.
 - [ ] **1.2.3** Dots hide when the window is too short for them, and go away on Home.
-- [ ] **1.2.4** Moving between steps morphs pieces into each other: buttons, text box, card and logo travel and cross-fade. Going forward, heading letters hop in one by one. Going back, parts fade in.
+- [ ] **1.2.4** Moving between steps morphs pieces into each other: buttons, text box and card travel and cross-fade. Going forward, heading letters hop in one by one. Going back, parts fade in.
 - [ ] **1.2.5** The leaving step fades out in place and can't be focused or clicked.
 - [ ] **1.2.6** Second clicks of a double-click are swallowed on these screens.
 - [ ] **1.2.7** Reduced motion: the new step just fades in.
@@ -93,9 +93,9 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **1.5.11** Panel height changes glide instead of jumping.
 
 ## 1.6 Setup: Agent and build tools
-- [ ] **1.6.1** "Who's coding with you?": a row of logos, the chosen one lit. The button names it ("Continue with Claude"). An agent that isn't installed turns the button into "Get NAME" and becomes the main one once it is found.
-- [ ] **1.6.2** "Got everything you need?": **You have** and **You can get**, side by side. "Looking for your tools" shows during the first scan, and **Scan again** if one fails.
-- [ ] **1.6.3** Clicking gray tools lights them up; "Get Java and continue" installs what is picked in terminals of its own and goes on. **Continue without it** (or **them**) installs nothing.
+- [ ] **1.6.1** "Pick a favorite to start with": a row of logos, the chosen one lit. The button names it ("Continue with Claude"). An agent that isn't installed turns the button into a green "Get NAME" and becomes the main one once it is found.
+- [ ] **1.6.2** "Got everything you need?": every build tool and language server Settings lists, under **You have** and **You can get**, side by side. The list scrolls in a short window. "Looking for your tools" shows during the first scan, and **Scan again** if one fails.
+- [ ] **1.6.3** Clicking gray tools lights them up; a green "Get Java and continue" installs what is picked in terminals of its own and goes on. **Continue without it** (or **them**) installs nothing.
 - [ ] **1.6.4** **Continue** goes to Home.
 
 # 2. Home
@@ -104,7 +104,7 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **2.1.1** Title bar: logo, What's new, Update, **Settings**. No left rail. Signing in and out is in Settings.
 - [ ] **2.1.2** The sky, the same in dark and light: greeting, prompt box, six start buttons, folders. Its prompt box is white in the light theme.
 - [ ] **2.1.5** Under it, open chats on the left, contributions (or tokens a day) and agent usage on the right (stacked in a narrow window). Everything starts and ends at the sky's edges.
-- [ ] **2.1.3** At the bottom: **Tools**, **Second brain** and "© 2026 Breeze Code".
+- [ ] **2.1.3** At the bottom: **Tools**, **Second brain** and "© 2026–2027 Breeze Code".
 - [ ] **2.1.4** **Second brain** opens that of the folder the prompt box names, on the Agent Board page; with no folder it asks for one.
 
 ## 2.2 Home: Start
@@ -1562,10 +1562,10 @@ Breeze Code 1.2.8: what the app does, read from the source on 2026-12-19. Every 
 - [ ] **39.1.3** Glass isn't offered on Linux.
 
 ## 39.2 Colours
-- [ ] **39.2.1** Dark: page #1d1d1f, surfaces #232325, #2a2a2c, #323234, text #f5f5f7, secondary #aaaaaa.
-- [ ] **39.2.2** High contrast: page #000, surfaces #0b0b0d, #131316, #1c1c21.
-- [ ] **39.2.3** Light: page #ffffff, surfaces #fafafa, #f2f2f2, #ebebeb, text #26231e.
-- [ ] **39.2.4** Accent blue: #0a6cd8 dark, #0a62c9 light.
+- [ ] **39.2.1** Dark: page #191d25, surfaces #1f232b, #262a32, #2e323b, text #f4f5f7, secondary #a9aeb7.
+- [ ] **39.2.2** High contrast: page #000, surfaces #080b12, #0f131b, #181d24.
+- [ ] **39.2.3** Light: page #ffffff, surfaces #f9fafc, #f0f2f6, #e9ebef, text #171b23.
+- [ ] **39.2.4** Accent blue: #005eff in every theme.
 - [ ] **39.2.5** Signature "sky": a light blue to deep blue to violet gradient, the same in every theme.
 - [ ] **39.2.6** Green for success, amber for warning, red for error; agents and sites have their own tints.
 

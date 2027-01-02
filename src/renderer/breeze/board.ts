@@ -104,7 +104,8 @@ function leaveBoard(): void {
   showIde();
   renderBoardStatus();
 }
-$('#boardLogoHome').onclick = () => { goHome(); renderBoardStatus(); };
+$('#boardLogoHome').onclick = $('#boardToHome').onclick = () => { goHome(); renderBoardStatus(); };
+$('#homeToBoard').onclick = returnToBoard;
 
 /* ----- "No Folder": the board without a project ----- */
 // Home's "No folder", and the board button or Ctrl+Shift+B with no folder open. The board opens in "No Folder"
@@ -1339,10 +1340,9 @@ async function boardFolderChats(folder: string): Promise<BrainChat[]> {
    Breeze; deleting one only hides it here (the agent's own log is never changed). */
 const LOG_NAMES_KEY = 'breeze.board.logNames', LOG_HIDDEN_KEY = 'breeze.board.logHidden';
 let boardLogs: ChatEntry[] = [];
-let boardLogsRead = false; // the first read is done (or failed): until then Home can't say there are no chats
 const LOG_AGENT: Record<string, string> = { claude: 'Claude Code', codex: 'Codex' };
 function loadBoardLogs(): void {
-  if (typeof api.agent.chatLogs !== 'function') { boardLogsRead = true; return; }
+  if (typeof api.agent.chatLogs !== 'function') return;
   // Home reads the Recent list itself; the board does here, as the app can start on it (canOpenChat).
   const recent = api.fs.recent().catch(() => null);
   background(api.agent.chatLogs().then(async list => {
@@ -1356,10 +1356,9 @@ function loadBoardLogs(): void {
     // Read while the board swaps in: listed once it has (a redraw mid-swap re-laid out every row in its frames).
     afterScreenSwap(() => {
       if (boardPageShowing()) renderBoardSide();
-      else homeChatsSoon();
       checkBoardFolders();
     });
-  }).finally(() => { if (!boardLogsRead) { boardLogsRead = true; homeChatsSoon(); } }));
+  }));
 }
 /* A folder in the side bar that was deleted on disk is left out of it (its chats stay saved, so a drive that comes
    back brings them back); one that was renamed is followed: its chats, second brain and sessions move to the new
@@ -1379,7 +1378,7 @@ function checkBoardFolders(): void {
     for (const [from, to] of r.moved) moveFolderStorage(from, to);
     goneFolders = new Set(r.gone.map(folderKey));
     if (r.moved.length) loadBoardLogs(); // the logs name the old folder: listed again under the new one
-    if (boardPageShowing()) renderBoardSide(); else homeChatsSoon();
+    if (boardPageShowing()) renderBoardSide();
   }).finally(() => { folderCheckBusy = false; }));
 }
 window.addEventListener('focus', () => { if (boardPageShowing() && Date.now() - folderCheckedAt > 3000) checkBoardFolders(); });

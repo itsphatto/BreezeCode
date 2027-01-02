@@ -103,7 +103,7 @@ function blocks(lines: string[]): string {
   return out.join('\n');
 }
 
-const DARK = '--bg:#1d1d1f;--fg:#e6e6e8;--muted:#9b9ba1;--line:#3a3a3f;--code:#2a2a2e;--link:#6ea0ff;--ink:255,255,255;color-scheme:dark';
+const DARK = '--bg:#191d25;--fg:#e4e6ea;--muted:#979ca5;--line:#363b43;--code:#262b33;--link:#7aa5ff;--ink:255,255,255;color-scheme:dark';
 const STYLE = `<style>
 :root{color-scheme:light;--bg:#fff;--fg:#1f2328;--muted:#59636e;--line:#d1d9e0;--code:#f6f8fa;--link:#0969da;--ink:0,0,0}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){${DARK}}}

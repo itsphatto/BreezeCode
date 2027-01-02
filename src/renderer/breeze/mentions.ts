@@ -595,10 +595,8 @@ document.addEventListener('paste', (e: ClipboardEvent) => {
   if (!own && inField && dt.getData('text/plain')) return;
   const shown = (c: Composer) => !!c.box.offsetParent;
   let c = own ?? composers.find(shown);
-  if (!c) { // nothing on screen: open the Agents panel in the IDE, else Home's box
-    if (!$('#ide').classList.contains('hidden')) { if (!layout.agentsOpen) commands['view.toggleAgents'](); c = composers.find(x => x.surface === SURFACES.ide); }
-    else { showHomeView('session'); c = composers.find(shown); }
-  }
+  // Nothing on screen: the Agents panel opens in the IDE.
+  if (!c && !$('#ide').classList.contains('hidden')) { if (!layout.agentsOpen) commands['view.toggleAgents'](); c = composers.find(x => x.surface === SURFACES.ide); }
   if (!c) return;
   e.preventDefault();
   c.attach(files);

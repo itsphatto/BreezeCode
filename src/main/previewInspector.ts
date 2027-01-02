@@ -14,7 +14,7 @@ function previewInspector(): void {
   if (flag.__breezeInspector) return;
   flag.__breezeInspector = true;
 
-  const BLUE = '#0a6cd8';
+  const BLUE = '#005eff';
   let host: HTMLElement | null = null, box: HTMLElement | null = null, label: HTMLElement | null = null, target: Element | null = null, hover = false, pinned = false;
 
   function mount() {
@@ -22,7 +22,7 @@ function previewInspector(): void {
     host.style.cssText = 'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483647';
     const shadow = host.attachShadow({ mode: 'closed' });
     shadow.innerHTML = `<style>
-      .box{position:fixed;box-sizing:border-box;border:1px solid rgba(10,108,216,.55);background:rgba(10,108,216,.06);border-radius:2px;
+      .box{position:fixed;box-sizing:border-box;border:1px solid rgba(0,94,255,.55);background:rgba(0,94,255,.06);border-radius:2px;
         transition:background .2s ease-out,border-color .2s ease-out}
       .label{position:fixed;max-width:calc(100vw - 8px);padding:0 5px;border-radius:3px;background:${BLUE};color:#fff;
         font:600 10px/16px ui-monospace,SFMono-Regular,Consolas,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -32,7 +32,7 @@ function previewInspector(): void {
       /* A fast glide that settles softly: the box starts quickly toward the next element and eases into place. */
       .box.morph{transition:left .18s cubic-bezier(.16,1,.3,1),top .18s cubic-bezier(.16,1,.3,1),width .18s cubic-bezier(.16,1,.3,1),height .18s cubic-bezier(.16,1,.3,1),background .2s ease-out,border-color .2s ease-out}
       .label.morph{transition:left .18s cubic-bezier(.16,1,.3,1),top .18s cubic-bezier(.16,1,.3,1)}
-      .box.pinned{border-color:rgba(10,108,216,.9);background:rgba(10,108,216,.16)}
+      .box.pinned{border-color:rgba(0,94,255,.9);background:rgba(0,94,255,.16)}
       .box.editing{border:1px dashed ${BLUE};background:transparent}
       @media (prefers-reduced-motion:reduce){.box,.morph{transition:none!important}}
     </style><div class="box"></div><div class="label"></div>`;

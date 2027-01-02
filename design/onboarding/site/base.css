@@ -59,12 +59,11 @@
   --font-display: Unbounded, var(--font-ui);
   --font-code: "Google Sans Code", "Google Sans", Consolas, monospace;
   --r: 10px;
-  /* Frosted glass shared by every popup: menus, dialogs, toasts, the find bar and Vibe Mode. */
+  /* Frosted glass shared by every popup: menus, dialogs, toasts and the find bar. */
   --glass: rgba(42, 42, 44, .6);
   --glass-strong: rgba(35, 35, 37, .74);
   --glass-line: rgba(255, 255, 255, .1);
   --glass-blur: blur(22px) saturate(160%);
-  --settings-blur: blur(28px) saturate(160%);
   /* Ink is the colour of hover washes and hairlines, as an "r, g, b" triple for rgba(var(--ink), alpha):
      white over the dark themes, black over the light one. */
   --ink: 255, 255, 255;
