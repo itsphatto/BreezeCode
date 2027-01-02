@@ -25,6 +25,8 @@ runtime/breeze-engine.exe
 runtime/breeze-engine
 runtime/breeze-hands.exe
 runtime/breeze-hands
+runtime/BreezeDebugHook/bin/
+runtime/BreezeDebugHook/obj/
 
 # Logs
 *.log
@@ -43,6 +45,12 @@ desktop.ini
 **/.impeccable/config.local.json
 .claude/
 DemoVideo/
+
+# Generated previews and mockup pictures
+/.tmp-preview/
+/agent-board.png
+design/home/*.png
+design/settings/ideas/out/
 
 # Source videos: far over GitHub's 100 MB file limit. The app and site use the compressed copies
 # (assets/screens/chaophraya-loop.mp4, BreezeCode-Web/assets/Background/pattaya-bay.mp4).

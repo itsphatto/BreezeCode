@@ -986,6 +986,7 @@ const ICONS: Record<string, string> = {
   proto: badge('#4285f4', '#ffffff', 'PB', 5.4),
   terraform: svg16('<path d="M6 2.3 9.6 4.4v4.2L6 6.5zM10.2 4.4l3.6-2.1v4.2l-3.6 2.1zM2.2 0.1 5.6 2.1v4.2L2.2 4.3zM6 7 9.6 9.1v4.2L6 11.2z" fill="#7b42bc"/>'),
   notebook: svg16('<rect x="2.5" y="1.5" width="11" height="13" rx="1.5" fill="#f37626" fill-opacity=".16" stroke="#f37626" stroke-width="1.2"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3" stroke="#f37626" stroke-width="1.1" stroke-linecap="round"/><path d="M2.5 4h-1M2.5 8h-1M2.5 12h-1" stroke="#f37626" stroke-width="1.2" stroke-linecap="round"/>'),
+  groovy: badge('#4298b8', '#ffffff', 'GR', 5.4),
   gradle: svg16('<path d="M13.6 4.2c-.8-.8-2.1-.8-2.9 0l.6.6c.4-.3 1-.3 1.3.1.5.5.2 1.4-.6 2.2C10 8.8 6.6 5.2 2 7.5c-.6.3-.3 1.6.5 2.4l.9-.6.8 1v2.2h1.5v-1.6c1 .3 2.2.3 3.2 0v1.6h1.5V10c1.5-.9 2.8-2.4 3.4-4 .3-.7.2-1.4-.2-1.8z" fill="#02303a" stroke="#5ecbd3" stroke-width=".9" stroke-linejoin="round"/>'),
   cmake: svg16('<path d="M8 1.5 14.5 14H1.5z" fill="#064f8c" fill-opacity=".25"/><path d="M8 1.5 1.5 14l6.5-4z" fill="#064f8c"/><path d="M8 1.5V10l6.5 4z" fill="#3eae2b"/><path d="M8 10 1.5 14h13z" fill="#e72429"/>'),
   vim: svg16('<path d="M8 1.3 14.7 8 8 14.7 1.3 8z" fill="#019833"/><path d="M4.5 5h3l-.4.5v4L10 5.5h-.6l.4-.5h2l-.4.5-4.6 6h-1V5.5H5z" fill="#fff"/>'),

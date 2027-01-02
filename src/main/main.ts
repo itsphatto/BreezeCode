@@ -42,6 +42,7 @@ import { toolVerdict } from './deviceguard';
 import type { ToolReply, McpTool } from './breezemcp';
 import * as core from './agentcore';
 import { MemoryStore, scopeOf } from './agentmemory';
+import { noteFile, placeOf, recentItems, type RecentFiles } from './recentfiles';
 import { noteOpened, readMarker, movedPath, moveRecent, copyClaudeSessions, copyClaudeSession, moveLlmSessions } from './projectmove';
 import { BrainStore, claudeCompactSummary, codexCompactions, droppedReplies, summaryKey, summaryChunks, summarizePrompt, SUMMARY_MAX_CHUNKS, BRAIN_TOOL_DEFS, BRAIN_DIR, formatSearch } from './secondbrain';
 import type { ChatText } from './secondbrain';
@@ -252,9 +253,11 @@ function placeLaunch(target: { abs: string; isDir: boolean }, current: string | 
 }
 async function openLaunch(current: string | null, currentSolo: boolean) {
   if (!launch) return null;
-  const { dir, file, solo: alone } = placeLaunch(launch, current, currentSolo);
+  const { dir, file, solo: alone } = placeLaunch(launch, current, currentSolo), { abs } = launch;
   launch = null;
-  return { ...(await setRoot(dir, alone)), open: file, launched: true };
+  const info = await setRoot(dir, alone);
+  if (file) saveState({ recentFiles: noteFile(loadState().recentFiles, abs) });
+  return { ...info, open: file, launched: true };
 }
 
 // A second copy would fight the first over those caches ("Unable to move the cache: Access is denied"),
@@ -329,7 +332,7 @@ app.whenReady().then(() => {
 /* ================= Persisted main-process state ================= */
 const statePath = () => path.join(app.getPath('userData'), 'breeze-state.json');
 // What breeze-state.json keeps between runs. Other keys (window and sign-in settings) live beside these.
-interface AppState { lastRoot: string | null; recent: string[]; recentAt?: Record<string, number | null>; [key: string]: any }
+interface AppState { lastRoot: string | null; recent: string[]; recentAt?: Record<string, number | null>; recentFiles?: RecentFiles; [key: string]: any }
 // Read from disk once, then kept in memory: it was read and parsed on each of dozens of calls. Only this process writes
 // it (saveState updates the copy too). Callers get their own copy, so changing what they got never changes the cache.
 let stateCache: AppState | null = null;
@@ -542,7 +545,7 @@ function createWindow() {
     show: false, // shown once the page is ready (win:launchShow), or at the launch hand-off
     title: 'Breeze Code',
     icon: isWin ? undefined : APP_ICON, // showTaskbarIcon sets it there, from a file already the right size
-    backgroundColor: '#1d1d1f',
+    backgroundColor: '#191d25',
     titleBarStyle: 'hidden', // the page draws its own window buttons (platform.ts); macOS keeps its traffic lights
     trafficLightPosition: { x: 14, y: 15 }, // macOS: centred in the 45px title bar
     webPreferences: {
@@ -580,7 +583,7 @@ function createWindow() {
         action: 'allow',
         overrideBrowserWindowOptions: {
           width: 900, height: 560, minWidth: 420, minHeight: 240,
-          title: 'Terminal - Breeze Code', icon: APP_ICON, backgroundColor: '#1d1d1f', autoHideMenuBar: true,
+          title: 'Terminal - Breeze Code', icon: APP_ICON, backgroundColor: '#191d25', autoHideMenuBar: true,
           titleBarStyle: 'hidden', // the IDE draws its window buttons into the terminal's header (layout.ts)
         },
       };
@@ -825,8 +828,8 @@ async function setRoot(dir: string, alone = false, asked = false) {
   const saved = loadState();
   const noFolder = isNoFolder(dir);
   const recent = noFolder ? (saved.recent || []) : [dir, ...(saved.recent || []).filter((r: string) => r !== dir)].slice(0, 10);
-  // When each recent folder was last opened, for the Home screen's "2h ago".
-  const recentAt = Object.fromEntries(recent.map((r: string) => [r, r === dir ? Date.now() : saved.recentAt?.[r] ?? null]));
+  // When each recent folder was last opened; 0 when it only ever opened for a file in it (recentItems).
+  const recentAt = Object.fromEntries(recent.map((r: string) => [r, r === dir && !alone ? Date.now() : saved.recentAt?.[r] ?? (r === dir ? 0 : null)]));
   saveState({ lastRoot: dir, lastSolo: alone, recent, recentAt });
   startWatching();
   // Worktrees a crash left behind from resolving a pull request's conflicts in this folder.
@@ -856,7 +859,7 @@ function followMove(dir: string): string[] {
       for (const t of agentCore.list()) { const p = movedPath(t.project, from, dir); if (p) { t.project = p; n++; } }
       if (n) saveTasks(agentCore.list());
     });
-    step('recent folders', () => { const s2 = loadState(); saveState(moveRecent(s2.recent || [], s2.recentAt, from, dir)); });
+    step('recent folders', () => { const s2 = loadState(); saveState({ ...moveRecent(s2.recent || [], s2.recentAt, from, dir), recentFiles: Object.fromEntries(Object.entries(s2.recentFiles ?? {}).map(([f, at]) => [movedPath(f, from, dir) ?? f, at])) }); });
   }
   return moved;
 }
@@ -1056,11 +1059,16 @@ handle('fs:createFolder', async () => {
 
 // Opens one file. Inside the open project it opens there; anywhere else its folder becomes the project, as when a
 // file is opened from Explorer.
+async function openOneFile(abs: string, asked = false) {
+  const { dir, file, solo: alone } = placeLaunch({ abs, isDir: false }, root, solo);
+  const info = await setRoot(dir, alone, asked);
+  saveState({ recentFiles: noteFile(loadState().recentFiles, abs) });
+  return { ...info, open: file, launched: true };
+}
 handle('fs:openFile', async () => {
   const r = await dialog.showOpenDialog(win!, { properties: ['openFile'] });
   if (r.canceled || !r.filePaths[0]) return null;
-  const { dir, file, solo: alone } = placeLaunch({ abs: r.filePaths[0], isDir: false }, root, solo);
-  return { ...(await setRoot(dir, alone)), open: file, launched: true };
+  return openOneFile(r.filePaths[0]);
 });
 
 // Saves a file written in an untitled tab: asks where (the name it was given comes filled in), writes its text there
@@ -1072,12 +1080,12 @@ handle('fs:newFile', async (_e, name, text) => {
     properties: ['createDirectory', 'showOverwriteConfirmation'],
   });
   if (r.canceled || !r.filePath) return null;
-  const { dir, file, solo: alone } = placeLaunch({ abs: r.filePath, isDir: false }, root, solo);
+  const { dir } = placeLaunch({ abs: r.filePath, isDir: false }, root, solo);
   if (!(await mayLeaveFolder(dir))) return null;
   const body = String(text ?? '');
   if (isDocFile(r.filePath)) await fsp.writeFile(r.filePath, body.trim() ? textToDocFile(r.filePath, body, null) : blankDocFile(r.filePath));
   else await fsp.writeFile(r.filePath, body, 'utf8');
-  return { ...(await setRoot(dir, alone, true)), open: file, launched: true };
+  return openOneFile(r.filePath, true);
 });
 
 handle('fs:restore', async () => {
@@ -1102,16 +1110,19 @@ handle('fs:closeFolder', async () => {
 handle('fs:openNoFolder', () => setRoot(noFolderDir()));
 
 // Async: a recent folder on a sleeping network drive or an unplugged disk made the sync check hang the whole main process.
-handle('fs:recent', async () => {
-  const st = loadState();
-  return Promise.all((st.recent || []).filter(p => !isNoFolder(p)).map(async p => ({ path: p, name: path.basename(p), openedAt: st.recentAt?.[p] ?? null, missing: !(await fsp.access(p).then(() => true, () => false)) })));
+// `files`: Home's list, with the single files opened too, by when they were.
+handle('fs:recent', async (_e, files) => {
+  const st = loadState(), folders = (st.recent || []).filter(p => !isNoFolder(p));
+  const list = files === true ? recentItems(folders, st.recentAt, st.recentFiles) : folders.map(p => ({ path: p, openedAt: st.recentAt?.[p] ?? null }));
+  return Promise.all(list.map(async r => ({ ...r, name: path.basename(r.path) || r.path, place: placeOf(r.path, os.homedir()), missing: !(await fsp.access(r.path).then(() => true, () => false)) })));
 });
 
 handle('fs:forgetRecent', (_e, dir) => {
   const st = loadState();
-  const recentAt = { ...st.recentAt };
+  const recentAt = { ...st.recentAt }, recentFiles = { ...st.recentFiles };
   delete recentAt[dir];
-  saveState({ recent: (st.recent || []).filter(r => r !== dir), recentAt });
+  delete recentFiles[dir];
+  saveState({ recent: (st.recent || []).filter(r => r !== dir), recentAt, recentFiles });
 });
 
 // The folder clones go into: the one picked last, else Documents. `pick` asks for another.
@@ -1171,8 +1182,11 @@ handle('fs:clone', async (_e, url) => {
 
 handle('fs:openRecent', async (_e, dir) => {
   if (typeof dir === 'string' && isNoFolder(dir)) return setRoot(noFolderDir()); // a "No Folder" chat opened from another folder's board
-  if (!(loadState().recent || []).includes(dir)) throw new Error('Unknown folder');
-  return setRoot(dir);
+  const st = loadState();
+  const file = typeof dir === 'string' && Object.hasOwn(st.recentFiles ?? {}, dir);
+  if (!file && !(st.recent || []).includes(dir)) throw new Error('Unknown folder');
+  if (!(await fsp.access(dir).then(() => true, () => false))) throw new Error(`${path.basename(dir)} was moved or deleted`);
+  return file ? openOneFile(dir) : setRoot(dir);
 });
 
 handle('fs:readDir', async (_e, rel) => {
@@ -2742,7 +2756,7 @@ handle('win:showLog', () => {
 // File → Exit while a chat's agent works closes the window instead: Breeze quits once it's done (hideToTray).
 handle('win:quit', () => (chatsWorking() && win ? win.close() : app.quit()));
 // The window's own background follows Settings → Look.
-const THEME_BG: Record<string, string> = { dark: '#1d1d1f', contrast: '#000000', light: '#ffffff' };
+const THEME_BG: Record<string, string> = { dark: '#191d25', contrast: '#000000', light: '#ffffff' };
 let themeBg = THEME_BG.light, glassOn = false, themeName = 'light';
 // The system's frosted material is tinted light or dark by the OS theme; while Glass is on it follows Breeze's theme.
 const tintGlass = () => { nativeTheme.themeSource = glassOn ? (themeName === 'light' ? 'light' : 'dark') : 'system'; };
@@ -7322,8 +7336,8 @@ function googleRedirectPage(ok: boolean): string {
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
 <style>
-  :root { color-scheme: light; --bg: #ffffff; --raised: #ffffff; --line-hi: #d0d0d0; --line-strong: #858585; --text: #141414; --text-2: #505050;
-    --blue: #005eff; --blue-hover: #004ee0; --on-blue: #ffffff; --tone: ${ok ? '#0f7a41' : '#c9272d'}; --tone-soft: ${ok ? '#e6f5ec' : '#fdecec'};
+  :root { color-scheme: light; --bg: #ffffff; --raised: #ffffff; --line-hi: #cdd0d6; --line-strong: #81858e; --text: #171b23; --text-2: #4c5058;
+    --blue: #005eff; --blue-hover: #0052e0; --on-blue: #ffffff; --tone: ${ok ? '#0f7a41' : '#c9272d'}; --tone-soft: ${ok ? '#e6f5ec' : '#fdecec'};
     --shadow-pop: 0 16px 40px -14px rgba(0,0,0,.24); --sky-fade: 1; }
   * { box-sizing: border-box; corner-shape: squircle; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; color: var(--text); font: 400 13px/20px "Instrument Sans", "Google Sans", "Segoe UI", system-ui, sans-serif;

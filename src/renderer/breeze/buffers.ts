@@ -181,7 +181,7 @@ function blankBuffer(path: string, text = ''): EditorBuffer | null {
   return b;
 }
 
-// An empty text tab for a new file from Home: named, but not on disk until saving asks where to put it.
+// An empty text tab for a new file from Home: not on disk until saving asks for its name and place.
 let untitledCount = 0;
 function untitledBuffer(name: string): EditorBuffer {
   const path = `${UNTITLED_DIR}${++untitledCount}/${name}`;

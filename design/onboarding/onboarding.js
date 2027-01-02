@@ -31,7 +31,8 @@ const DETECTED = () => ({
     toolRow('cc', 'C/C++', '15.2.0'), toolRow('python', 'Python', '3.14.0'),
     toolRow('java', 'Java', null, 'winget install EclipseAdoptium.Temurin.25.JDK'), toolRow('maven', 'Maven', null, 'winget install Apache.Maven'),
     toolRow('dotnet', 'C#', null, 'winget install Microsoft.DotNet.SDK.10'),
-  ],
+  ].concat(Object.entries(OB_TOOLS).filter(([id]) => !/^(git|node|rust|cargo|cc|python|java|maven|dotnet)$/.test(id)) // the rest aren't on it
+    .map(([id, t]) => toolRow(id, t.name, null, `winget install ${t.name}`))),
 });
 let scan = null;
 function detectTools() {

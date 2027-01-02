@@ -74,7 +74,7 @@ function wbLabel(o: WbObj, bx: number, by: number, bw: number, bh: number, middl
   const total = ls.length * fs * 1.3;
   const top = middle ? by + (bh - total) / 2 : by + 8;
   const x = middle ? bx + bw / 2 : bx + 8;
-  return `<text font-family="${WB_FONT}" font-size="${fs}" fill="${o.t === 'note' ? '#1d1d1f' : o.c}"${middle ? ' text-anchor="middle"' : ''}>${ls.map((l, i) => `<tspan x="${x}" y="${top + fs * (0.95 + i * 1.3)}">${wbEsc(l) || ' '}</tspan>`).join('')}</text>`;
+  return `<text font-family="${WB_FONT}" font-size="${fs}" fill="${o.t === 'note' ? '#191d25' : o.c}"${middle ? ' text-anchor="middle"' : ''}>${ls.map((l, i) => `<tspan x="${x}" y="${top + fs * (0.95 + i * 1.3)}">${wbEsc(l) || ' '}</tspan>`).join('')}</text>`;
 }
 // One object as SVG. `img` is the picture's data URL for an export; the live view passes null and sets it afterwards,
 // so a large picture isn't parsed again on every redraw. `hit` adds the wide invisible line that makes a thin stroke easy to click.
@@ -208,7 +208,7 @@ function wbMake(raw: Record<string, unknown>): WbObj | null {
   if (!['pen', 'line', 'arrow', 'rect', 'ellipse', 'diamond', 'text', 'note', 'image'].includes(t)) return null;
   const x = wbNum(raw.x, 0), y = wbNum(raw.y, 0);
   const o: WbObj = { id: wbId(), t, x, y, w: Math.max(4, wbNum(raw.w, t === 'note' ? 180 : 140)), h: Math.max(4, wbNum(raw.h, t === 'note' ? 140 : 90)),
-    c: wbColor(raw.stroke, '#1d1d1f'), f: wbColor(raw.fill, t === 'note' ? WB_NOTE : 'none'), sw: wbClamp(wbNum(raw.strokeWidth, 3), 1, 40) };
+    c: wbColor(raw.stroke, '#191d25'), f: wbColor(raw.fill, t === 'note' ? WB_NOTE : 'none'), sw: wbClamp(wbNum(raw.strokeWidth, 3), 1, 40) };
   if (typeof raw.text === 'string') o.s = raw.text.slice(0, 2000);
   if (raw.fontSize != null) o.fs = wbClamp(wbNum(raw.fontSize, 20), 6, 200);
   if (typeof raw.opacity === 'number') o.op = wbClamp(raw.opacity, 0.05, 1);
@@ -255,7 +255,7 @@ class Whiteboard {
   private zoom = 1;
   private tool: WbTool = 'select';
   private sel = new Set<string>();
-  private c = '#1d1d1f';
+  private c = '#191d25';
   private fill = '#ffd54a';
   private fillOn = false;
   private width = 1;
@@ -422,13 +422,13 @@ class Whiteboard {
     const picked = this.doc.objs.filter(o => this.sel.has(o.id));
     for (const o of picked) {
       const b = wbBox(o);
-      out += `<rect x="${b.x - s(4)}" y="${b.y - s(4)}" width="${b.w + s(8)}" height="${b.h + s(8)}" fill="none" stroke="#0a6cd8" stroke-width="${s(1.5)}" stroke-dasharray="${s(5)} ${s(4)}"/>`;
+      out += `<rect x="${b.x - s(4)}" y="${b.y - s(4)}" width="${b.w + s(8)}" height="${b.h + s(8)}" fill="none" stroke="#005eff" stroke-width="${s(1.5)}" stroke-dasharray="${s(5)} ${s(4)}"/>`;
     }
     if (picked.length === 1) {
       const b = wbBox(picked[0]);
-      out += `<rect data-handle="1" x="${b.x + b.w - s(6)}" y="${b.y + b.h - s(6)}" width="${s(12)}" height="${s(12)}" rx="${s(3)}" fill="#fff" stroke="#0a6cd8" stroke-width="${s(1.5)}" pointer-events="all"/>`;
+      out += `<rect data-handle="1" x="${b.x + b.w - s(6)}" y="${b.y + b.h - s(6)}" width="${s(12)}" height="${s(12)}" rx="${s(3)}" fill="#fff" stroke="#005eff" stroke-width="${s(1.5)}" pointer-events="all"/>`;
     }
-    if (marquee) out += `<rect x="${marquee.x}" y="${marquee.y}" width="${marquee.w}" height="${marquee.h}" fill="rgba(10,108,216,.08)" stroke="#0a6cd8" stroke-width="${s(1)}"/>`;
+    if (marquee) out += `<rect x="${marquee.x}" y="${marquee.y}" width="${marquee.w}" height="${marquee.h}" fill="rgba(0,94,255,.08)" stroke="#005eff" stroke-width="${s(1)}"/>`;
     this.ui.innerHTML = out;
   }
   private paintBar(): void {
@@ -572,7 +572,7 @@ class Whiteboard {
     e.width = `${Math.max(inside ? b.w : b.w + 60, 60) * z}px`; e.height = `${Math.max(b.h, (o.fs ?? 18) * 1.5) * z}px`;
     e.fontSize = `${(o.fs ?? (o.t === 'text' ? 20 : 18)) * z}px`;
     e.textAlign = inside && o.t !== 'note' ? 'center' : 'left';
-    e.color = o.t === 'note' ? '#1d1d1f' : o.c;
+    e.color = o.t === 'note' ? '#191d25' : o.c;
   }
   private closeEdit(): void {
     const o = this.editing;
@@ -618,7 +618,7 @@ class Whiteboard {
       this.doc.snap();
       const o: WbObj = tool === 'text'
         ? { id: wbId(), t: 'text', x: start[0], y: start[1], w: 8, h: 26, c: this.c, f: 'none', sw: 1, s: '', fs: 20 }
-        : { id: wbId(), t: 'note', x: start[0] - 90, y: start[1] - 70, w: 180, h: 140, c: '#1d1d1f', f: this.fillOn ? this.fill : WB_NOTE, sw: 1, s: '', fs: 18 };
+        : { id: wbId(), t: 'note', x: start[0] - 90, y: start[1] - 70, w: 180, h: 140, c: '#191d25', f: this.fillOn ? this.fill : WB_NOTE, sw: 1, s: '', fs: 18 };
       this.doc.objs.push(o); this.patch(o);
       this.tool = 'select'; this.paintBar();
       this.openEdit(o);

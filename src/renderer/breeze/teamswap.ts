@@ -36,7 +36,7 @@ function dressCrewHand(hand: CrewHand, agent: string): void {
   hand.who = who;
   const [colour, to] = AGENT_INK[who] ?? AGENT_INK.local;
   hand.tag.textContent = agent ? agentNameOf(agent) : 'Agent';
-  hand.tag.style.background = `linear-gradient(90deg, ${colour}, ${to})`;
+  hand.tag.style.background = colour;
   const dpr = devicePixelRatio || 1, g = hand.arrow.getContext('2d') as CanvasRenderingContext2D;
   hand.arrow.width = 20 * dpr; // also clears it
   hand.arrow.height = 24 * dpr;

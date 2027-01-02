@@ -193,7 +193,6 @@ function tabNeedsYou(t: AgentTabState): boolean {
 }
 // Repaints the chat menu's dot as a chat starts or stops needing you.
 function refreshNeedsYou(tab: AgentTabState): void {
-  if (typeof homeChatsSoon === 'function') homeChatsSoon();
   if (isBoardSurface(tab.surfaceName)) { if (typeof paintBoardTabRow === 'function') paintBoardTabRow(tab); return; }
   if (surfaceTabs[tab.surfaceName]?.includes(tab)) paintChatMore(SURFACES[tab.surfaceName]);
 }
@@ -204,7 +203,6 @@ function hasAnyActiveRun(): boolean {
   return false;
 }
 function refreshTabBusy(tab: AgentTabState): void {
-  if (typeof homeChatsSoon === 'function') homeChatsSoon();
   const s = SURFACES[tab.surfaceName];
   if (tab.id === activeTabId[tab.surfaceName]) updateTabBusyState(s, tab);
   paintChatMore(s);
@@ -265,13 +263,13 @@ function paintChatMore(s: Surface): void {
 }
 
 // Swaps a name for a text box: Enter or clicking away keeps what was typed, Escape the old name (done gets null).
-function renameInline(el: HTMLElement, value: string, done: (name: string | null) => void): void {
+function renameInline(el: HTMLElement, value: string, done: (name: string | null) => void, label = 'Chat name'): void {
   const input = document.createElement('input');
   input.className = 'rename-input';
   input.value = value;
   input.maxLength = 64;
   input.spellcheck = false;
-  input.setAttribute('aria-label', 'Chat name');
+  input.setAttribute('aria-label', label);
   el.style.display = 'none';
   el.after(input);
   settleIn(input);
@@ -291,7 +289,7 @@ function renameInline(el: HTMLElement, value: string, done: (name: string | null
     else if (e.key === 'Escape') { e.preventDefault(); end(false); }
   });
   input.addEventListener('blur', () => end(true));
-  for (const ev of ['click', 'dblclick', 'mousedown', 'contextmenu']) input.addEventListener(ev, e => e.stopPropagation());
+  for (const ev of ['click', 'dblclick', 'pointerdown', 'mousedown', 'contextmenu']) input.addEventListener(ev, e => e.stopPropagation());
   input.focus();
   input.select();
 }
