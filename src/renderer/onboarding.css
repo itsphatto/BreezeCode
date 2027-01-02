@@ -9,23 +9,23 @@
 .onboard .ob-setup {
   color-scheme: light;
   --bg: #ffffff;
-  --bg-2: #f0f2f6;
-  --bg-3: #e9ebef;
-  --raised-hover: #e4e6ea;
-  --raised: #f0f2f6;
-  --thumb: #c5c8cd;
+  --bg-2: #f2f2f2;
+  --bg-3: #ebebeb;
+  --raised-hover: #e6e6e6;
+  --raised: #f2f2f2;
+  --thumb: #c8c8c8;
   --line-hi: rgba(0, 0, 0, .16);
   --line-strong: #a89f8a;
-  --text: #171b23;
-  --text-2: #4c5058;
-  --text-3: #5c6068;
+  --text: #26231e;
+  --text-2: #57514a;
+  --text-3: #5c554b;
   --blue: #005eff;
-  --blue-hover: #0052e0;
-  --blue-text: #0052e0;
+  --blue-hover: #004ee0;
+  --blue-text: #0057b8;
   --ok: #126832;
-  --ok-soft: #eceef2;
+  --ok-soft: #e3f3e8;
   --err: #c42b1c;
-  --err-soft: #eaecef;
+  --err-soft: #fbe6e4;
   --hover: rgb(0 0 0 / .06);
   --ease-out: cubic-bezier(.23, 1, .32, 1);
   display: grid;
@@ -83,6 +83,12 @@
   outline: none;
 }
 
+/* The swirl (launch.css). */
+.ob-logo {
+  width: 44px;
+  height: 39px;
+}
+
 .ob-hero,
 .ob-title {
   margin: 0;
@@ -120,12 +126,15 @@
   text-align: center;
 }
 
-/* The swirl (launch.css), on the welcome only. */
 .ob-setup[data-step="0"] .ob-logo {
   width: 106px;
   height: 92px;
   margin-bottom: 13px;
   will-change: transform; /* the same layer in flight and at rest, so it doesn't shift a fraction of a pixel on landing */
+}
+
+.onboard .ob-setup:not([data-step="0"], [data-step="1"]) .ob-logo {
+  background: var(--text);
 }
 
 /* ---------- a step's column ---------- */
@@ -168,7 +177,7 @@
   text-align: center;
 }
 
-.ob-setup:is([data-step="2"], .tools) :is(#obAccount, .ob-start:not(.ob-guest)) {
+.ob-setup:is([data-step="2"], .tools) :is(.ob-words, #obAccount, .ob-start:not(.ob-guest)) {
   justify-self: stretch;
 }
 
@@ -176,6 +185,10 @@
   font-size: 28px;
   line-height: 36px;
   letter-spacing: -.02em;
+}
+
+.ob-setup:is([data-step="2"], .tools) .ob-logo {
+  translate: 0 -10px;
 }
 
 /* Terms: the drawn checkbox, a rounded outline that unwinds into a tick when checked (restored from before 97faf08). */
@@ -228,7 +241,7 @@
   fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke: #8e939c;
+  stroke: #8d93a0;
   stroke-width: 1.6;
   transition: stroke .3s;
 }
@@ -275,11 +288,6 @@
   border-color: transparent;
   background: var(--text);
   color: var(--bg);
-}
-
-/* It says "Get": the press installs something. */
-.onboard .ob-setup.tools .ob-start.ob-get {
-  background: var(--ok);
 }
 
 .ob-setup[data-step="2"] .ob-btn[data-signin="Google"] {
@@ -651,12 +659,6 @@
 }
 
 /* ---------- agent and build tools ---------- */
-/* Like the logos under it, a heading may be wider than the column: one line where the window has room. */
-.tools .ob-words {
-  width: max-content;
-  max-width: calc(100vw - 62px);
-}
-
 .ob-tool-list {
   display: grid;
   gap: 13px;
@@ -677,7 +679,8 @@
   color: var(--text-2);
 }
 
-.ob-logos {
+.ob-logos,
+.ob-groups {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -687,46 +690,13 @@
   gap: 9px 14px;
 }
 
-/* Every tool Settings lists: a wide step, its button as wide as the other steps'. The list scrolls, so the button stays in view. */
-.ob-setup[data-step="4"] .ob-sheet {
-  width: min(980px, calc(100vw - 62px));
-}
-
-.onboard .ob-setup[data-step="4"] .ob-start {
-  max-width: 440px;
-  margin-inline: auto;
-}
-
-#obToolList {
-  width: 100%;
-}
-
 .ob-groups {
-  --cell: 88px;
-  display: flex;
-  justify-content: center;
-  width: 100%;
-  max-height: max(160px, calc(100vh - 263px));
-  overflow: hidden auto;
+  gap: 18px 0;
 }
 
 .ob-group {
   display: grid;
-  align-content: start;
   gap: 5px;
-  flex: 1;
-  min-width: 0;
-}
-
-/* Whole columns for its share of the tools, so both sides come out about as tall. */
-.ob-group:not(:last-child) {
-  flex: none;
-  width: round(up, 100% * attr(data-part type(<number>), .25), var(--cell));
-}
-
-.ob-group .ob-logos {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, var(--cell));
 }
 
 .ob-group + .ob-group {
@@ -759,7 +729,6 @@
 }
 
 #obAgentList .ob-pick {
-  will-change: transform; /* always its own layer: promoted only while held down, OpenCode's straight edges jumped a pixel */
   place-items: center;
   width: 52px;
   min-width: 0;

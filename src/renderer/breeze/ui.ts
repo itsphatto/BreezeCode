@@ -243,55 +243,6 @@ function hoverGlide(box: HTMLElement, rows: string, skip = ':disabled'): void {
   box.addEventListener('pointerleave', leave);
   box.addEventListener('scroll', leave, { capture: true, passive: true }); // the rows moved out from under it
 }
-// The same highlight for every other list of rows, which are redrawn while the pointer is on them: one listener, and the
-// block is the list's own ::before ([data-glide] in breeze.css). Each pair is the rows, then the list they glide in.
-const GLIDE_LISTS: [rows: string, list: string][] = [
-  ['.tree-item:not(.tree-edit)', '#tree'], ['.home-list button', '.home-list'], ['.set-item', '.set-nav-list'],
-  ['button.set-agent', '.set-agents'], ['.qo-item:not(.cmd-row)', '.qo-list'], ['.scm-row', '.scm-list'],
-  ['.sub-row', '.sub-list'], [':is(.collab-tree summary, .collab-file)', '.collab-tree'],
-  // Rows right inside their list.
-  [':is(.commit, .commit-detail .file, .outline-row, .skill-row, .result-line, .fh-row, .review-file, .re-file, .dbg-row, .pr-row, .bb-item, .brain-row, .ppl-row)', ''],
-];
-function rowGlide(): void {
-  let row: HTMLElement | null = null, box: HTMLElement | null = null;
-  const leave = () => {
-    const was = box;
-    row = box = null;
-    if (!was) return;
-    was.dataset.glide = 'out';
-    // Gone once faded: back in before then, it glides; later, it appears in place.
-    setTimeout(() => { if (was.dataset.glide === 'out') delete was.dataset.glide; }, 160);
-  };
-  document.addEventListener('pointerover', e => {
-    const t = e.target as Element;
-    let to: HTMLElement | null = null, list: HTMLElement | null = null;
-    for (const [rows, inside] of GLIDE_LISTS) {
-      to = t.closest<HTMLElement>(rows);
-      if (to) { list = (inside && to.closest<HTMLElement>(inside)) || to.parentElement; break; }
-    }
-    if (to && to === row) return;
-    if (!to || !list || to.matches(':disabled')) {
-      if (!to && row?.isConnected && box?.contains(t)) return; // in the gap between rows: it stays where it is
-      leave();
-      return;
-    }
-    if (list !== box) leave();
-    row = to; box = list;
-    list.dataset.glide = 'on'; // first, as it makes the list the one the rows are measured from
-    // By layout, not on screen, as rows may still be moving in; that is in whole pixels, so a row at rest takes its exact place.
-    const cs = getComputedStyle(to), at = to.getBoundingClientRect(), from = list.getBoundingClientRect(), edge = parseFloat(cs.borderTopWidth);
-    let x = 0, y = 0;
-    for (let el: HTMLElement | null = to; el && el !== list; el = el.offsetParent as HTMLElement | null) { x += el.offsetLeft; y += el.offsetTop; }
-    const exact = at.top - from.top - list.clientTop + list.scrollTop;
-    if (Math.abs(exact - y) < 1) y = exact;
-    // Inside the border, which the Explorer's rows keep clear.
-    const place = { x: `${x + to.clientLeft}px`, y: `${y + edge}px`, w: `${to.clientWidth}px`, h: `${parseFloat(cs.height) - 2 * edge}px`, r: cs.borderRadius, c: cs.getPropertyValue('corner-shape') };
-    for (const [k, v] of Object.entries(place)) list.style.setProperty(`--glide-${k}`, v);
-  });
-  document.documentElement.addEventListener('pointerleave', leave);
-  document.addEventListener('dragstart', leave);
-}
-rowGlide();
 function staggerModal(m: HTMLElement): void {
   const settings = m.querySelector('.settings-modal');
   // Row by row, as a dropdown's rows come in, not the side list in one block.

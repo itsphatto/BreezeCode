@@ -162,7 +162,6 @@
 
 :root {
   color-scheme: dark;
-  /* No gray here is neutral: each black, gray and near-white carries a little of --blue's hue (OKLCH 262, chroma .016 and under). */
   /* Signature accent, the same in every theme. --sig-accent is the full
      sky for surfaces; --sig-band is its colours in a row whose ends match, for strips that slide and wrap. */
   --sig-accent:
@@ -171,16 +170,16 @@
     radial-gradient(45% 40% at 18% 92%, #7a5cff 0%, rgba(122, 92, 255, 0) 70%),
     linear-gradient(125deg, #8fc3ff 0%, #2f6bff 34%, #1f4dff 55%, #3d7bff 78%, #9cc9f7 100%);
   --sig-band: linear-gradient(90deg, #8fc3ff 0%, #2f6bff 22%, #1f4dff 42%, #7a5cff 58%, #3d7bff 78%, #8fc3ff 100%);
-  --blue: #005eff; /* the brand blue, in every theme; white on it reads 5.1:1 */
-  --blue-soft: rgba(0, 94, 255, .14);
-  --bg: #191d25;
-  --bg-1: #1f232b;
-  --bg-2: #262a32;
-  --bg-3: #2e323b;
+  --blue: #0a6cd8; /* white on it reads 4.65:1; #007AFF only reached 3.69 */
+  --blue-soft: rgba(0, 122, 255, .14);
+  --bg: #1d1d1f;
+  --bg-1: #232325;
+  --bg-2: #2a2a2c;
+  --bg-3: #323234;
   --line: rgba(255, 255, 255, .12); /* the prompt box edge, strong enough to read on near-black */
-  --text: #f4f5f7;
-  --text-2: #a9aeb7;
-  --text-3: #9ca1aa;
+  --text: #f5f5f7;
+  --text-2: #aaaaaa;
+  --text-3: #9a9a9f;
   --ok: #22c55e;
   --warn: #f59e0b;
   --err: #ef4444;
@@ -191,22 +190,22 @@
   --font-code: "Google Sans Code", "Google Sans", Consolas, monospace;
   --r: 10px;
   /* Frosted glass shared by every popup: menus, dialogs, toasts and the find bar. */
-  --glass: rgba(38, 42, 50, .6);
-  --glass-strong: rgba(31, 35, 43, .74);
+  --glass: rgba(42, 42, 44, .6);
+  --glass-strong: rgba(35, 35, 37, .74);
   --glass-line: rgba(255, 255, 255, .1);
   --glass-blur: blur(22px) saturate(160%);
   /* Ink is the colour of hover washes and hairlines, as an "r, g, b" triple for rgba(var(--ink), alpha):
      white over the dark themes, black over the light one. */
   --ink: 255, 255, 255;
-  --blue-text: #7aa5ff; /* --blue's hue, light enough to read 4.5:1 on --bg-3 */
-  --text-soft: #c9ccd2;
+  --blue-text: #7b9bd5; /* the darker #5981ca read 3.3:1 on --bg-3; this keeps its hue and holds 4.5:1 */
+  --text-soft: #cccccc;
   --line-hi: rgba(255, 255, 255, .2);
-  --line-strong: #767b83;
-  --code-text: #d2d5da;
+  --line-strong: #636366;
+  --code-text: #d4d4d8;
   --hover-dim: rgba(0, 0, 0, .25);
-  --err-text: #fc7575; /* error words and icons; --err is for marks and fills */
+  --err-text: #f87171; /* error words and icons; --err is for marks and fills */
   --success-text: #86efac; /* done words and ticks; --ok is for marks and fills */
-  --on-blue: #ffffff; /* words and icons on blue and danger fills, in every theme */
+  --on-blue: #f5f5f7; /* words and icons on blue and danger fills, in every theme */
   --danger-fill: #c42b1c; /* deeper than --err, so its white label reads 5.2:1 */
   /* A guest's picture: the gray silhouette (.avatar.guest), a touch dimmer on the dark themes so it doesn't glare. */
   --guest-bg: #9fa5ae;
@@ -222,34 +221,34 @@
 /* High Contrast Dark: the original true-black palette. */
 :root[data-theme="contrast"] {
   --bg: #000;
-  --bg-1: #080b12;
-  --bg-2: #0f131b;
-  --bg-3: #181d24;
-  --line: #22272f;
-  --text-2: #a2a7b0;
-  --text-3: #9499a2;
-  --glass: rgba(25, 29, 36, .6);
-  --glass-strong: rgba(21, 25, 32, .74);
-  --line-hi: #363b43;
-  --line-strong: #737780;
+  --bg-1: #0b0b0d;
+  --bg-2: #131316;
+  --bg-3: #1c1c21;
+  --line: #26262c;
+  --text-2: #a1a1aa;
+  --text-3: #8a8a94;
+  --glass: rgba(28, 28, 34, .6);
+  --glass-strong: rgba(24, 24, 30, .74);
+  --line-hi: #3a3a40;
+  --line-strong: #52525b;
 }
 
-/* Light: white paper and blue-black ink. Every text colour keeps 4.5:1 on the darkest paper (--bg-3). */
+/* Light: warm paper and brown-black ink. Every text colour keeps 4.5:1 on the darkest paper (--bg-3). */
 :root[data-theme="light"] {
   color-scheme: light;
   --guest-bg: #bfc4cb;
   --guest-fg: #f3f4f6;
-  --blue: #005eff;
-  --blue-soft: rgba(0, 94, 255, .1);
+  --blue: #0a62c9;
+  --blue-soft: rgba(10, 98, 201, .1);
   --bg: #ffffff;
-  --bg-1: #f9fafc;
-  --bg-2: #f0f2f6;
-  --bg-3: #e9ebef;
+  --bg-1: #fafafa;
+  --bg-2: #f2f2f2;
+  --bg-3: #ebebeb;
   --line: rgba(0, 0, 0, .1);
-  --text: #171b23;
-  --text-2: #4c5058;
-  --text-3: #5c6068;
-  /* Deepened for the darker paper (#e9ebef --bg-3) so each still reads 4.5:1 as text. */
+  --text: #26231e;
+  --text-2: #57514a;
+  --text-3: #5c554b;
+  /* Deepened for the darker paper (#ebebeb --bg-3) so each still reads 4.5:1 as text. */
   --ok: #126832;
   --warn: #944306;
   --err: #c42b1c;
@@ -259,20 +258,20 @@
   --c-builder: #035f8f;
   /* Paper isn't see-through: popups are solid sheets, not frosted glass. */
   --glass: rgba(255, 255, 255, .97);
-  --glass-strong: rgba(249, 250, 252, .98);
+  --glass-strong: rgba(250, 250, 250, .98);
   --glass-blur: none;
   --glass-line: rgba(0, 0, 0, .1);
   /* No paper grain: the brown noise tinted every surface beige, so the page is exactly --bg (#ffffff) and the bars and
-     side panels exactly --bg-1 (#f9fafc). The rules under "Paper grain" below still read this and now paint nothing. */
+     side panels exactly --bg-1 (#fafafa). The rules under "Paper grain" below still read this and now paint nothing. */
   --paper-grain: none;
-  --paper-shadow: 0 1px 2px rgba(53, 58, 66, .08), 0 14px 36px rgba(53, 58, 66, .14);
-  --hover-dim: rgba(53, 58, 66, .22); /* stronger than the dark theme's: a light page needs more to show a hover */
-  --ink: 23, 27, 35;
-  --blue-text: #0052e0;
-  --text-soft: #333840;
+  --paper-shadow: 0 1px 2px rgba(70, 55, 30, .08), 0 14px 36px rgba(70, 55, 30, .14);
+  --hover-dim: rgba(70, 55, 30, .22); /* stronger than the dark theme's: a light page needs more to show a hover */
+  --ink: 38, 35, 30;
+  --blue-text: #0057b8;
+  --text-soft: #3b3731;
   --line-hi: rgba(0, 0, 0, .16);
-  --line-strong: #90949d;
-  --code-text: #171b23;
+  --line-strong: #a89f8a;
+  --code-text: #26231e;
 }
 
 /* ---------- backdrops (Settings → Look → Background; settings.ts sets data-backdrop on <html>) ----------
@@ -284,27 +283,27 @@
 :root[data-theme="light"][data-backdrop="glass"] { --bd-a: 52%; } /* dark ink needs a paler sheet to read on the frosted blur */
 :root[data-backdrop="image"] { --bd-a: calc(100% - var(--bd-o, .4) * 50%); } /* the more picture, the more see-through (95% … 50% solid) */
 :root[data-backdrop] {
-  --bg: color-mix(in srgb, #191d25 var(--bd-a), transparent);
-  --bg-1: color-mix(in srgb, #1f232b var(--bd-a), transparent);
-  --bg-2: color-mix(in srgb, #262a32 var(--bd-a), transparent);
-  --bg-3: color-mix(in srgb, #2e323b var(--bd-a), transparent);
+  --bg: color-mix(in srgb, #1d1d1f var(--bd-a), transparent);
+  --bg-1: color-mix(in srgb, #232325 var(--bd-a), transparent);
+  --bg-2: color-mix(in srgb, #2a2a2c var(--bd-a), transparent);
+  --bg-3: color-mix(in srgb, #323234 var(--bd-a), transparent);
 }
 :root[data-theme="contrast"][data-backdrop] {
   --bg: color-mix(in srgb, #000 var(--bd-a), transparent);
-  --bg-1: color-mix(in srgb, #080b12 var(--bd-a), transparent);
-  --bg-2: color-mix(in srgb, #0f131b var(--bd-a), transparent);
-  --bg-3: color-mix(in srgb, #181d24 var(--bd-a), transparent);
+  --bg-1: color-mix(in srgb, #0b0b0d var(--bd-a), transparent);
+  --bg-2: color-mix(in srgb, #131316 var(--bd-a), transparent);
+  --bg-3: color-mix(in srgb, #1c1c21 var(--bd-a), transparent);
 }
 :root[data-theme="light"][data-backdrop] {
   --bg: color-mix(in srgb, #ffffff var(--bd-a), transparent);
-  --bg-1: color-mix(in srgb, #f9fafc var(--bd-a), transparent);
-  --bg-2: color-mix(in srgb, #f0f2f6 var(--bd-a), transparent);
-  --bg-3: color-mix(in srgb, #e9ebef var(--bd-a), transparent);
+  --bg-1: color-mix(in srgb, #fafafa var(--bd-a), transparent);
+  --bg-2: color-mix(in srgb, #f2f2f2 var(--bd-a), transparent);
+  --bg-3: color-mix(in srgb, #ebebeb var(--bd-a), transparent);
 }
 /* The canvas under a picture is the theme's own solid colour; under Glass it is nothing, so the system material shows. */
 :root[data-backdrop] body { background: transparent; }
 :root[data-backdrop="glass"] { background: transparent; }
-:root[data-backdrop="image"] { background: #191d25; }
+:root[data-backdrop="image"] { background: #1d1d1f; }
 :root[data-theme="contrast"][data-backdrop="image"] { background: #000; }
 :root[data-theme="light"][data-backdrop="image"] { background: #ffffff; }
 /* Home takes the backdrop like the IDE does: its sky is hidden and its panel turns see-through. The setup steps never do. */
@@ -327,8 +326,8 @@
 :root[data-backdrop]:not([data-theme="light"]) :is(.modal),
 :root[data-backdrop]:not([data-theme="light"]) :is(.ext-pop),
 :root[data-backdrop]:not([data-theme="light"]) :is(.breeze-tooltip) {
-  --glass: rgba(38, 42, 50, .9);
-  --glass-strong: rgba(38, 42, 50, .9);
+  --glass: rgba(42, 42, 44, .9);
+  --glass-strong: rgba(42, 42, 44, .9);
 }
 :root[data-theme="contrast"][data-backdrop] :is(.menu),
 :root[data-theme="contrast"][data-backdrop] :is(.menu-tip),
@@ -342,8 +341,8 @@
 :root[data-theme="contrast"][data-backdrop] :is(.modal),
 :root[data-theme="contrast"][data-backdrop] :is(.ext-pop),
 :root[data-theme="contrast"][data-backdrop] :is(.breeze-tooltip) {
-  --glass: rgba(25, 29, 36, .9);
-  --glass-strong: rgba(25, 29, 36, .9);
+  --glass: rgba(28, 28, 34, .9);
+  --glass-strong: rgba(28, 28, 34, .9);
 }
 :root[data-theme="light"][data-backdrop] :is(.menu),
 :root[data-theme="light"][data-backdrop] :is(.menu-tip),
@@ -373,7 +372,7 @@
   background: var(--glass-strong);
 }
 /* Turning a backdrop on or off (applyBackdrop, settings.ts): the theme's solid colour behind every surface, faded. */
-:root { --bd-solid: #191d25; }
+:root { --bd-solid: #1d1d1f; }
 :root[data-theme="contrast"] { --bd-solid: #000; }
 :root[data-theme="light"] { --bd-solid: #ffffff; }
 body.bd-fade::before {
@@ -667,7 +666,7 @@ body.menu-up :focus-visible:not(#menuRoot *) {
 .tint-ink-local { --tint: #94a3b8; }
 
 .tint-openrouter {
-  --tint: #a3e635;
+  --tint: #94a3b8;
 }
 
 .tint-deepseek,
@@ -863,7 +862,7 @@ body.menu-up :focus-visible:not(#menuRoot *) {
 .icon-btn.toggle.on {
   background: var(--blue-soft);
   color: var(--blue-text);
-  outline: 1px solid rgba(0, 94, 255, .5);
+  outline: 1px solid rgba(0, 122, 255, .5);
 }
 
 .icon-btn.flip svg {
@@ -926,9 +925,23 @@ body.menu-up :focus-visible:not(#menuRoot *) {
   filter: invert(1);
 }
 
+/* New Year's Day: fireworks go up over Home's sky, behind its cards (holiday code in greetings.ts). */
+.home-fireworks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.onboard:not(:has(.home-step:not(.hidden))) .home-fireworks {
+  display: none;
+}
+
 /* The backdrop stays put when a short window scrolls the step over it; absolute, it scrolled away and left a bare strip.
    shortcut: April Fools' filter on .onboard makes it their containing block again, so they still scroll that day. */
-.onboard > :is(.ob-sky) {
+.onboard > :is(.ob-sky),
+.onboard > :is(.home-fireworks) {
   position: fixed;
 }
 
@@ -1035,7 +1048,7 @@ textarea:focus-visible {
 
 .pill.blue {
   color: var(--blue-text);
-  border-color: rgba(0, 94, 255, .45);
+  border-color: rgba(0, 122, 255, .45);
   background: var(--blue-soft);
 }
 
@@ -1105,7 +1118,7 @@ textarea:focus-visible {
   place-items: center;
   font-weight: 700;
   font-size: 12px;
-  color: #191d25;
+  color: #1d1d1f;
 }
 
 .agent-opt.missing .mark {
@@ -1185,7 +1198,7 @@ textarea:focus-visible {
 }
 
 .agent-opt .get:hover {
-  color: var(--blue-text);
+  color: #93baff;
   text-decoration: none !important;
 }
 
@@ -1437,7 +1450,7 @@ textarea:focus-visible {
 }
 
 /* Beside Settings: its words sit 8px from the gear's button. */
-.board-bar .whatsnew-link {
+:is(.home-bar, .board-bar) .whatsnew-link {
   margin-right: -10px;
 }
 
@@ -1459,7 +1472,7 @@ textarea:focus-visible {
   font-weight: 600;
   border: 2px solid var(--bg-1);
   margin-left: -6px;
-  color: #191d25;
+  color: #1d1d1f;
 }
 
 /* A guest's picture: the gray silhouette from onboarding.ts (GUEST_FACE), its shoulders cut off by the circle. */
@@ -1544,7 +1557,7 @@ textarea:focus-visible {
 
 /* Dropdowns and context menus: a thinner frosted sheet than the other popups. Light theme stays near solid. */
 :root:not([data-theme="light"]) .menu {
-  background-color: rgba(32, 36, 44, .55);
+  background-color: rgba(36, 36, 38, .55);
   -webkit-backdrop-filter: blur(28px) saturate(170%);
   backdrop-filter: blur(28px) saturate(170%);
 }
@@ -1656,40 +1669,6 @@ textarea:focus-visible {
   transition: opacity .16s ease, scale .33s var(--spring),
     top .33s var(--spring), height .33s var(--spring),
     left .33s var(--spring), width .33s var(--spring);
-}
-
-/* The same highlight for every other list (rowGlide, ui.ts). It is the list's ::before and not an element, so a redraw
-   of the rows leaves it alone. :where() lets a list that is already placed keep its own position. */
-:where([data-glide]) {
-  position: relative;
-  isolation: isolate;
-}
-
-[data-glide]::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  top: var(--glide-y);
-  left: var(--glide-x);
-  width: var(--glide-w);
-  height: var(--glide-h);
-  border-radius: var(--glide-r);
-  corner-shape: var(--glide-c);
-  background: rgba(var(--ink), .1);
-  pointer-events: none;
-  transition: opacity .16s ease, scale .33s var(--spring),
-    top .33s var(--spring), height .33s var(--spring),
-    left .33s var(--spring), width .33s var(--spring);
-
-  @starting-style {
-    opacity: 0;
-    scale: .94;
-  }
-}
-
-[data-glide="out"]::before {
-  opacity: 0;
-  scale: .94;
 }
 
 .menu > .hover-glide {
@@ -2382,6 +2361,7 @@ body.resizing-h iframe {
 }
 
 .outline-row:hover {
+  background: var(--bg-3);
   color: var(--text);
 }
 
@@ -2416,7 +2396,7 @@ body.resizing-h iframe {
   height: 16px;
   border-radius: 4px;
   background: var(--tint, var(--bg-3));
-  color: #191d25;
+  color: #1d1d1f;
   font-size: 10px;
   font-weight: 700;
 }
@@ -2573,8 +2553,9 @@ body.resizing-h iframe {
   cursor: pointer;
 }
 
+.skill-row:hover,
 .skill-row:focus-visible {
-  background: rgba(var(--ink), .1);
+  background: var(--bg-3);
   outline: none;
 }
 
@@ -2919,6 +2900,12 @@ pre.skill-view-body {
   height: 16px;
 }
 
+.skel-list .home-logo {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+}
+
 .skel-list .tag {
   width: 56px;
 }
@@ -2956,11 +2943,12 @@ pre.skill-view-body {
 }
 
 .tree-item:hover {
+  background: var(--bg-3);
   color: var(--text);
 }
 
 .tree-item.on {
-  background: rgba(var(--ink), .1);
+  background: var(--blue-soft);
   color: var(--text);
 }
 
@@ -2975,13 +2963,14 @@ pre.skill-view-body {
   outline: none;
 }
 
-#tree > :first-child {
-  margin-top: var(--tree-above, 0);
-}
-
+#tree::before,
 #tree::after {
   content: '';
   display: block;
+  height: var(--tree-above, 0);
+}
+
+#tree::after {
   height: var(--tree-below, 0);
 }
 
@@ -2990,16 +2979,9 @@ pre.skill-view-body {
   outline-offset: -1px;
 }
 
-/* New files with no folder open line up with the Recent folders under them, close to the row's edge. */
-#newFiles .chev {
-  display: none;
-}
-
-:is(#newFiles, #recentList) .tree-item {
-  padding-left: 4px;
-}
-
-/* Renaming in place: agent tabs, chats and debugger values all draw this one box. */
+/* The in-place name box for a new entry or a rename. */
+/* Renaming in place: Explorer rows, agent tabs, chats and debugger values all draw this one box. */
+.tree-input,
 .rename-input,
 .dbg-edit {
   height: 20px;
@@ -3011,36 +2993,13 @@ pre.skill-view-body {
   font: inherit;
 }
 
-.tree-input,
-.tab > .rename-input {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  outline: none;
-  user-select: text;
-}
-
-/* In the Explorer and on a file's tab the name is typed over where it stands, with no box: the row's highlight shows
-   which one. */
 .tree-input {
   flex: 1;
   min-width: 0;
-  height: 20px;
   margin: -1px 0;
-}
-
-.tab > .rename-input {
-  flex: none;
-  width: auto;
-  min-width: 3ch;
-  max-width: 240px;
-  field-sizing: content;
-}
-
-.tree-item:has(.tree-input) {
-  background: rgba(var(--ink), .1);
+  outline: none;
+  user-select: text;
+  transform-origin: left center; /* a rename's box widens out of the name */
 }
 
 .tree-item:has(.tree-input),
@@ -3189,7 +3148,7 @@ svg.ico-svg:active {
   font-size: 10px;
   padding: 0 6px;
   border-radius: 4px;
-  color: #191d25;
+  color: #1d1d1f;
 }
 
 .center {
@@ -4028,7 +3987,7 @@ body.preview-full #winControls {
   height: 18px;
   border-radius: 9px;
   font: 600 11px/18px var(--font-ui, system-ui);
-  color: #080b12;
+  color: #fff;
   white-space: nowrap;
   box-shadow: 0 1px 3px rgba(0, 0, 0, .3);
 }
@@ -4065,7 +4024,7 @@ body.preview-full #winControls {
 .code-sel {
   position: absolute;
   height: var(--code-line, 21px);
-  background: rgba(0, 94, 255, .4);
+  background: rgba(0, 122, 255, .4);
   pointer-events: none;
 }
 
@@ -4099,7 +4058,7 @@ body.preview-full #winControls {
   padding: 1px 6px;
   border-radius: 4px 4px 4px 0;
   background: var(--who);
-  color: #080b12;
+  color: #fff;
   font: 600 11px/16px var(--font-ui);
   white-space: nowrap;
   transition: opacity .3s cubic-bezier(.2, .8, .2, 1);
@@ -4217,7 +4176,7 @@ body.preview-full #winControls {
 .big-sel {
   position: absolute;
   height: var(--big-line, 21px);
-  background: rgba(0, 94, 255, .4);
+  background: rgba(0, 122, 255, .4);
   pointer-events: none;
 }
 
@@ -4511,7 +4470,7 @@ body.preview-full #winControls {
 }
 
 .tk-tag {
-  color: var(--syn-kw, #74bbf7);
+  color: var(--syn-kw, #569cd6);
 }
 
 .tk-attr {
@@ -4524,19 +4483,19 @@ body.preview-full #winControls {
 .tk-strike { text-decoration: line-through; }
 
 .tk-str {
-  color: var(--syn-str, #e5a78d);
+  color: var(--syn-str, #ce9178);
 }
 
-/* Comments in every language: a quiet grey that still reads 4.5:1, so the code around them stands out. */
+/* Comments in every language: a faint grey that reads on every theme, so the code around them stands out. */
 .tk-com {
-  color: #939aa7;
+  color: rgb(140 140 140 / .55);
   font-style: italic;
 }
 
 /* The three colours Settings → Look can change: --syn-kw (keywords, tags, attributes), --syn-str (strings) and
    --syn-num (numbers, properties). Set from script on :root; with none set these are the theme's own colours. */
 .tk-kw {
-  color: var(--syn-kw, #e09fdb);
+  color: var(--syn-kw, #c586c0);
 }
 
 .tk-prop {
@@ -4544,7 +4503,7 @@ body.preview-full #winControls {
 }
 
 .tk-num {
-  color: var(--syn-num, #ff9a75);
+  color: var(--syn-num, #ef7b4f);
 }
 
 /* Matches the side bar headings: sentence case in Instrument Sans. */
@@ -4664,8 +4623,8 @@ body.preview-full #winControls {
 }
 
 :root[data-theme="light"] .terminal {
-  --term-red: #b21b1b;
-  --term-green: #126832;
+  --term-red: #b91c1c;
+  --term-green: #137036;
   --term-yellow: #a8380a;
   --term-magenta: #6d28d9;
   --term-cyan: #0369a1;
@@ -5449,9 +5408,9 @@ body.term-popout > .terminal.show-ports .ports-pane {
 }
 
 .term-line input::selection {
-  background: rgba(0, 94, 255, 0.45);
-  color: #f4f5f7;
-  -webkit-text-fill-color: #f4f5f7;
+  background: rgba(59, 130, 246, 0.45);
+  color: #f5f5f7;
+  -webkit-text-fill-color: #f5f5f7;
 }
 
 /* ---------- agent panel ---------- */
@@ -5492,7 +5451,7 @@ body.term-popout > .terminal.show-ports .ports-pane {
   display: grid;
   place-items: center;
   font-weight: 700;
-  color: #191d25;
+  color: #1d1d1f;
   font-size: 12px;
 }
 
@@ -5791,8 +5750,8 @@ body.term-popout > .terminal.show-ports .ports-pane {
 
 .card.ask,
 .card.relay {
-  border-color: rgba(0, 94, 255, .5);
-  background: linear-gradient(180deg, rgba(0, 94, 255, .12), rgba(0, 94, 255, .03));
+  border-color: rgba(0, 122, 255, .5);
+  background: linear-gradient(180deg, rgba(0, 122, 255, .12), rgba(0, 122, 255, .03));
 }
 
 .card.approve {
@@ -6120,7 +6079,7 @@ button.chat-img-cap {
 
 button.chat-img-cap:hover,
 button.chat-img-cap:focus-visible {
-  color: var(--blue-text);
+  color: var(--blue);
   text-decoration: underline;
 }
 
@@ -6242,13 +6201,11 @@ button.chat-img-cap:focus-visible {
   margin: 4px -6px 0;
 }
 
+.sub-row:hover,
 .sub-row:focus-visible,
 .sub-toggle:hover,
 .sub-toggle:focus-visible {
-  background: rgba(var(--ink), .1);
-}
-
-:is(.sub-row, .sub-toggle):is(:hover, :focus-visible) {
+  background: var(--bg-2);
   color: var(--text);
 }
 
@@ -7393,6 +7350,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
 }
 
 .result-line:hover {
+  background: var(--bg-3);
   color: var(--text);
 }
 
@@ -7443,20 +7401,25 @@ textarea:not(:placeholder-shown) + .ph-rot {
   color: var(--blue-text);
   font-size: 11px;
   font-weight: 500;
-  background: rgba(0, 94, 255, .15);
+  background: rgba(59, 130, 246, .15);
   padding: 2px 6px;
   border-radius: 4px;
   margin-left: auto;
 }
 
 .qo-item:hover:not(.on) {
+  background: var(--bg-3);
   color: var(--text);
 }
 
 .qo-item.on {
-  background: rgba(var(--ink), .1);
-  color: var(--text);
+  background: var(--blue-soft);
+  color: var(--blue-bright, #93c5fd);
   font-weight: 500;
+}
+
+.qo-item.on:hover {
+  background: rgba(59, 130, 246, .25);
 }
 
 .qo-item small {
@@ -7469,7 +7432,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
 /* Letters the Command Palette matched. */
 .qo-item mark {
   background: none;
-  color: var(--blue-text);
+  color: var(--blue-bright, #93c5fd);
   font-weight: 700;
 }
 
@@ -7506,8 +7469,12 @@ textarea:not(:placeholder-shown) + .ph-rot {
   outline-offset: -1px;
 }
 
+.commit:hover {
+  background: var(--bg-3);
+}
+
 .commit.on {
-  background: rgba(var(--ink), .1);
+  background: var(--blue-soft);
 }
 
 .commit .msgline {
@@ -7547,7 +7514,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
   padding: 0 6px;
   border-radius: 4px;
   font-weight: 600;
-  color: #191d25;
+  color: #1d1d1f;
 }
 
 .commit-detail {
@@ -8309,7 +8276,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
 }
 
 .agent.working {
-  border-color: rgba(0, 94, 255, .45);
+  border-color: rgba(0, 122, 255, .45);
 }
 
 .agent.waiting {
@@ -8915,14 +8882,15 @@ textarea:not(:placeholder-shown) + .ph-rot {
 
 .scm .commit:hover,
 .commit:hover {
+  background-color: var(--bg-3) !important;
   color: var(--text) !important;
   outline-color: rgba(var(--ink), 0.14) !important;
 }
 
 .scm .commit.on,
 .commit.on {
-  background-color: rgba(var(--ink), .1) !important;
-  outline-color: rgba(var(--ink), 0.14) !important;
+  background-color: var(--blue-soft) !important;
+  outline-color: rgba(59, 130, 246, 0.35) !important;
 }
 
 .scm .commit svg,
@@ -9099,6 +9067,10 @@ textarea:not(:placeholder-shown) + .ph-rot {
   font: 12px var(--font-ui), "Instrument Sans", sans-serif;
 }
 
+.commit-detail .file:hover {
+  background: var(--bg-3);
+}
+
 .commit-detail .file .fp {
   flex: 1;
   min-width: 0;
@@ -9199,7 +9171,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
 
 .dl.hunk {
   color: var(--blue-text);
-  background: rgba(0, 94, 255, .08);
+  background: rgba(0, 122, 255, .08);
 }
 
 /* Explorer → Git History: one file's commits. */
@@ -9226,8 +9198,9 @@ textarea:not(:placeholder-shown) + .ph-rot {
   cursor: pointer;
 }
 
+.fh-row:hover,
 .fh-row:focus-visible {
-  background: rgba(var(--ink), .1);
+  background: var(--bg-2);
 }
 
 .fh-hash {
@@ -9629,11 +9602,12 @@ textarea:not(:placeholder-shown) + .ph-rot {
 }
 
 .review-file:hover {
+  background: var(--bg-3);
   color: var(--text);
 }
 
 .review-file[aria-selected="true"] {
-  background: rgba(var(--ink), .1);
+  background: var(--blue-soft);
   color: var(--text);
 }
 
@@ -9713,6 +9687,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
 }
 
 .re-file:hover {
+  background: var(--bg-3);
   color: var(--text);
 }
 
@@ -9882,11 +9857,11 @@ textarea:not(:placeholder-shown) + .ph-rot {
 }
 
 /* ================= Home: one page ================= */
-/* A title bar, then a column of 1000px: the start list beside what was opened last, over the GitHub calendar or the tokens
-   a day. An agent's usage (from Settings) takes their place. */
+/* A title bar, the sky with the greeting, the prompt box, the start buttons and the folders, then the chats on the left
+   and the calendar and usage on the right. An agent's usage takes their place, the sky shrunk to a strip above it. */
 .ob-step.home-step {
   display: grid;
-  grid-template-rows: 52px minmax(0, 1fr);
+  grid-template-rows: 45px minmax(0, 1fr);
   width: 100%;
   height: 100vh;
   padding: 0;
@@ -9896,24 +9871,25 @@ textarea:not(:placeholder-shown) + .ph-rot {
 }
 
 /* The light theme gives all of setup a dark palette (it sits on the sky); Home takes the light theme's own back. */
-:root[data-theme="light"] .onboard .ob-step.home-step {
+:root[data-theme="light"] .onboard .ob-step.home-step,
+:root[data-theme="light"] .onboard .home-ask .composer-box {
   color-scheme: light;
   --bg: #ffffff;
-  --bg-1: #f9fafc;
-  --bg-2: #f0f2f6;
-  --bg-3: #e9ebef;
+  --bg-1: #fafafa;
+  --bg-2: #f2f2f2;
+  --bg-3: #ebebeb;
   --line: rgba(0, 0, 0, .1);
-  --text: #171b23;
-  --text-2: #4c5058;
-  --text-3: #5c6068;
-  --blue-text: #0052e0;
-  --text-soft: #2f333c;
+  --text: #1c1c1c;
+  --text-2: #555;
+  --text-3: #6b6b6b;
+  --blue-text: #0057b8;
+  --text-soft: #333;
   --line-hi: rgba(0, 0, 0, .16);
-  --line-strong: #9ea3ac;
+  --line-strong: #a3a3a3;
   --ink: 0, 0, 0;
   --hover-dim: rgba(0, 0, 0, .2); /* stronger than the dark theme's: a light page needs more to show a hover */
   --glass: rgba(255, 255, 255, .97);
-  --glass-strong: rgba(249, 250, 252, .98);
+  --glass-strong: rgba(250, 250, 250, .98);
   --glass-line: rgba(0, 0, 0, .1);
   --ok: #126832;
   --warn: #944306;
@@ -9921,8 +9897,8 @@ textarea:not(:placeholder-shown) + .ph-rot {
   --err-text: #b21b1b;
 }
 
-/* As tall as every other bar, so the window buttons never move; Home's row keeps 52px for the page under it. */
-.titlebar.home-bar {
+/* Its logo starts where the sky does (.home-layout's padding); room for the window buttons on the right. */
+.home-bar {
   padding-left: 17px;
   padding-right: calc(138px + 10px);
 }
@@ -9932,76 +9908,32 @@ textarea:not(:placeholder-shown) + .ph-rot {
 }
 
 .titlebar.home-bar .whatsnew-link {
-  margin: 0;
   height: 32px;
   font-size: 15px;
 }
 
 .home-bar .update-btn {
-  margin: 0;
   height: 30px;
   font-size: 14px;
 }
 
-#homeSettings {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
-  width: 34px;
+.home-bar .bar-gear {
+  min-width: 34px;
   height: 34px;
   border-radius: 8px;
 }
 
-.board-bar {
+.home-bar .bar-gear svg {
+  width: 23px;
+  height: 23px;
+}
+
+:is(.home-bar, .board-bar) {
   gap: 10px;
 }
 
 .bar-gear {
   color: var(--text);
-}
-
-/* Home or the Agent board: the shown page's half is lit, the other only brightens under the pointer. */
-.page-switch {
-  --pick: rgba(var(--ink), .16);
-  display: flex;
-  gap: 2px;
-  margin-left: 8px;
-  padding: 3px;
-  border-radius: 12px;
-  corner-shape: squircle;
-  background: rgba(var(--ink), .07);
-}
-
-:root[data-theme="light"] .page-switch {
-  --pick: #fff;
-}
-
-.page-switch button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: 9px;
-  corner-shape: squircle;
-  background: none;
-  color: var(--text-2);
-  cursor: pointer;
-  transition: color .15s ease;
-}
-
-.page-switch button:is(:hover, [aria-pressed="true"]) {
-  color: var(--text);
-}
-
-.page-switch button[aria-pressed="true"] {
-  background: var(--pick);
-}
-
-:is(.page-switch button, .home-list button, #homeSettings):focus-visible {
-  outline: 2px solid var(--text-3);
-  outline-offset: 2px;
 }
 
 .home-main {
@@ -10010,150 +9942,39 @@ textarea:not(:placeholder-shown) + .ph-rot {
 }
 
 .home-layout {
-  width: 1000px;
-  margin: 120px auto 24px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 4px 17px 0; /* the sky ends where the window's X does */
   font-size: 15px;
   line-height: 22px;
 }
 
-.home-top {
-  display: grid;
-  grid-template-columns: 272px minmax(0, 1fr);
-  column-gap: 40px;
-}
-
-/* Rows reach 12px past their text on both sides, so the text sits on the page's edges. */
-.home-list {
-  display: flex;
-  flex-direction: column;
-  margin-left: -12px;
-}
-
-.home-list button {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  height: 40px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 11px;
-  corner-shape: squircle;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color .15s ease;
-}
-
-.home-list svg {
-  flex: none;
-  color: var(--text-2);
-}
-
-.home-list button.open {
-  background: rgba(var(--ink), .1);
-}
-
-.home-list button:is(:hover, .open) svg {
-  color: var(--text);
-}
-
-/* Files, folders, then someone else's work. */
-.home-acts button:nth-child(odd):not(:first-child) {
-  margin-top: 18px;
-}
-
-/* The name column is as wide as the longest name, so every place starts on one line just after it. */
-#homeRecent {
-  display: grid;
-  grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr);
-  margin-right: -12px;
-}
-
-#homeRecent button {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  column-gap: 0;
-}
-
-#homeRecent svg {
-  margin-right: 13px;
-}
-
-#homeRecent small {
-  margin-left: 28px;
-  color: var(--text-2);
-  font-size: 14px;
-}
-
-#homeRecent :is(span, small) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.home-view .home-recent h3 {
-  line-height: 40px;
-}
-
-.home-none {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding-left: 12px;
-  color: var(--text-2);
-  line-height: 40px;
-}
-
-/* No chart under them (layHome): the lists sit as far from the switch over them as from the gear under them. */
-.home-main[data-view="session"] .home-layout.mid {
+/* ----- The sky: the same picture in both themes, so what is on it is white in both ----- */
+.home-sky {
+  --text: #fff;
+  --text-2: rgba(255, 255, 255, .92);
+  --text-3: rgba(255, 255, 255, .84);
+  --ink: 255, 255, 255;
+  position: relative;
   display: grid;
   align-content: center;
-  height: calc(100vh - 98px);
-  margin-block: 0;
+  justify-items: center;
+  flex: none;
+  box-sizing: border-box;
+  min-height: 388px;
+  padding: 24px;
+  border-radius: 36px;
+  corner-shape: squircle;
+  background: #4a6cff url(../../assets/brand/LaunchSky.webp) center / cover;
+  color: var(--text);
 }
 
-/* Nothing opened and no tokens used yet: only the start list, bigger in a window tall enough to keep those gaps wide. */
-.home-layout.fresh :is(.home-recent, .home-contrib, .home-tokens) {
-  display: none;
-}
-
-.home-layout.fresh .home-acts {
-  width: max-content;
-}
-
-@media (min-height: 900px) {
-  .home-layout.fresh .home-acts {
-    margin-left: -18px;
-  }
-
-  .home-layout.fresh .home-acts button {
-    gap: 18px;
-    height: 56px;
-    padding: 0 18px;
-    border-radius: 15px;
-    font-size: 20px;
-    line-height: 28px;
-  }
-
-  .home-layout.fresh .home-acts svg {
-    width: 26px;
-    height: 26px;
-  }
-
-  .home-layout.fresh .home-acts button:nth-child(odd):not(:first-child) {
-    margin-top: 22px;
-  }
-}
-
-@media (max-width: 1100px) {
-  .home-layout { width: auto; margin-inline: 72px; }
-  .home-top { grid-template-columns: 200px minmax(0, 1fr); }
-}
-
-@media (max-height: 760px) {
-  .home-layout { margin-top: 20px; }
+.home-sky > * {
+  width: min(860px, 100%);
+  min-width: 0;
 }
 
 /* ----- The boxes under Clone a repository and Join a session, and the invite card in the corner ----- */
@@ -10164,7 +9985,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
 
 .home-pop,
 .home-invite {
-  --sheet: #262a32;
+  --sheet: #2a2a2c;
   --field: rgb(255 255 255 / .06);
   --row: rgb(255 255 255 / .1);
   border: 1px solid var(--line);
@@ -10179,7 +10000,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
 :root[data-theme="light"] :is(.home-pop, .home-invite) {
   --sheet: #fff;
   --field: #fff;
-  --row: #e9ebef;
+  --row: #ebebeb;
 }
 
 :root[data-theme="contrast"] :is(.home-pop, .home-invite) {
@@ -10192,7 +10013,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
   position: fixed;
   inset: auto;
   top: calc(anchor(bottom) + 8px);
-  left: anchor(left);
+  right: anchor(right);
   position-try-fallbacks: flip-block;
   box-sizing: border-box;
   width: min(430px, calc(100vw - 32px));
@@ -10200,7 +10021,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
   padding: 14px;
   opacity: 0;
   transform: scale(.9);
-  transform-origin: 20% 0;
+  transform-origin: 80% 0;
   transition: opacity .12s ease .1s, transform .16s ease-in .08s, display .24s allow-discrete, overlay .24s allow-discrete;
 }
 
@@ -10358,7 +10179,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
 
 .home-invite {
   position: fixed;
-  right: 17px;
+  right: 17px; /* where the sky ends */
   bottom: 17px;
   z-index: 60;
   display: grid;
@@ -10437,6 +10258,334 @@ textarea:not(:placeholder-shown) + .ph-rot {
   background: color-mix(in srgb, var(--text) 85%, var(--sheet));
 }
 
+.home-head {
+  text-align: center;
+}
+
+.home-head h2 {
+  margin: 2px 0 18px;
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 56px;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  color: inherit;
+}
+
+.home-head .lead {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.home-short {
+  display: none;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 34px;
+  letter-spacing: -.035em;
+  white-space: nowrap;
+}
+
+/* The greeting typing itself in at launch (greetings.ts holdGreeting). The clip hides a letter until it rises into
+   its line, with room left for descenders. */
+.gt-w {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+h2 .gt-w {
+  clip-path: inset(-.2em -.2em -.15em);
+}
+
+.gt {
+  display: inline-block;
+}
+
+/* The prompt box: the composer every agent prompt shares (.composer-box.cmp), larger, dark glass on the sky. */
+.home-ask .composer-box.cmp {
+  padding: 12px 12px 10px;
+  border-color: transparent;
+  border-radius: 20px;
+  corner-shape: squircle;
+  background: rgb(18 16 40 / .45);
+  box-shadow: none;
+}
+
+:root[data-theme="light"] .home-ask .composer-box.cmp {
+  --text-3: #555; /* the sky shows through: the hint needs a darker gray to read */
+  background: rgb(255 255 255 / .8);
+  color: var(--text);
+}
+
+:root[data-theme="contrast"] .home-ask .composer-box.cmp {
+  background: #000;
+  border-color: #fff;
+}
+
+/* No ring while typing: the caret shows where you are. */
+.home-ask .composer-box.cmp:focus-within {
+  box-shadow: none !important;
+}
+
+.home-ask textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  max-height: 200px;
+  padding: 4px 6px;
+  border: none;
+  outline: none !important;
+  box-shadow: none !important;
+  resize: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  field-sizing: content;
+}
+
+.home-ask textarea::placeholder {
+  color: var(--text-3);
+}
+
+.home-ask .composer-box.cmp > .cmp-row {
+  margin-top: 4px;
+}
+
+.home-ask .cmp .prompt-model,
+.home-ask .prompt-model .dd-eff {
+  font-size: 14px;
+}
+
+/* The six ways to start: solid white, the easiest thing to find on the sky. */
+.home-start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.home-start-btn {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: 42px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 14px;
+  corner-shape: squircle;
+  background: #fff;
+  color: #161616;
+  font: 600 14.5px/20px var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .15s ease, transform .3s var(--spring);
+}
+
+.home-start-btn:hover {
+  background: #e8e9f4;
+}
+
+.home-start-btn:active {
+  transform: scale(.97);
+}
+
+/* Folders, in one row with the branch at its end. */
+.home-ask > .cmp-meta {
+  gap: 6px;
+  margin-top: 12px;
+  padding: 0;
+  font: 500 14px/20px var(--font-ui);
+  color: #fff;
+}
+
+.home-dirs {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.home-dirs:empty {
+  display: none;
+}
+
+.home-dir {
+  display: flex;
+  min-width: 0;
+  border-radius: 10px;
+  corner-shape: squircle;
+  background: rgb(18 16 40 / .3);
+  transition: background-color .15s ease;
+}
+
+.home-dir:hover {
+  background: rgb(18 16 40 / .46);
+}
+
+.home-dir.busy {
+  opacity: .6;
+  pointer-events: none;
+}
+
+.home-chip,
+.home-ask > .cmp-meta > .cmp-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 220px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  corner-shape: squircle;
+  background: none;
+  color: #fff;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.home-chip {
+  cursor: pointer;
+}
+
+.home-chip > svg {
+  flex: none;
+}
+
+.home-chip .nm {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-chip small {
+  font-size: 13px;
+  opacity: .84;
+}
+
+#homeAskDir {
+  flex: none;
+  background: rgb(18 16 40 / .3);
+  transition: background-color .15s ease;
+}
+
+/* Not a button, so nothing behind it; its text ends where the buttons above do. */
+.home-ask > .cmp-meta > .cmp-branch {
+  flex: none;
+  padding: 0;
+}
+
+.home-ask > .cmp-meta > .cmp-branch.hidden {
+  display: none;
+}
+
+#homeAskDir:is(:hover, .open) {
+  background: rgb(18 16 40 / .46);
+}
+
+:is(.home-start-btn, .home-chip):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* Every agent's limit is on this page already. */
+.home-ask > .cmp-meta > :is(.cmp-ctx, .cmp-ctx-more) {
+  display: none;
+}
+
+/* ----- The strip over an agent's usage: a small title beside the prompt box, on one line ----- */
+.home-main[data-view="agent"] .home-sky {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+  min-height: 84px;
+  padding: 14px 22px 14px 30px;
+  border-radius: 26px;
+}
+
+.home-main[data-view="agent"] .home-sky > * {
+  width: auto;
+}
+
+.home-main[data-view="agent"] .home-ask {
+  justify-self: stretch;
+}
+
+.home-main[data-view="agent"] :is(.home-head h2, .home-head .lead, .home-start, .home-ask > .cmp-meta, .home-foot) {
+  display: none;
+}
+
+.home-main[data-view="agent"] .home-short {
+  display: block;
+}
+
+.home-main[data-view="agent"] .home-ask .composer-box.cmp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 9px 9px 9px 14px;
+  border-radius: 16px;
+}
+
+.home-main[data-view="agent"] .home-ask .composer-attachments {
+  flex-basis: 100%;
+}
+
+.home-main[data-view="agent"] .home-ask textarea {
+  flex: 1 1 200px;
+  width: auto;
+  min-height: 30px;
+}
+
+.home-main[data-view="agent"] .home-ask .cmp-row {
+  margin: 0;
+}
+
+/* The sky grows and shrinks between the two (showHomeView, setup.ts): the picture stretches with its card, and what is
+   on it cross-fades. */
+:root.home-morph .home-sky {
+  view-transition-name: home-sky;
+}
+
+:root.home-morph::view-transition-group(home-sky) {
+  overflow: clip;
+  border-radius: 30px;
+  corner-shape: squircle;
+  animation-duration: .54s;
+  animation-timing-function: var(--spring);
+}
+
+:root.home-morph::view-transition-old(home-sky),
+:root.home-morph::view-transition-new(home-sky) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  animation-duration: .3s;
+}
+
+:root.home-morph::view-transition-old(root),
+:root.home-morph::view-transition-new(root) {
+  animation-duration: .3s;
+}
+
+/* ----- Under the sky ----- */
+.home-view[data-view="session"]:not(.hidden) {
+  display: grid;
+  grid-template-columns: minmax(0, 590fr) minmax(0, 688fr);
+  gap: 24px 64px;
+  padding: 18px 0 12px; /* what is under the sky starts and ends where it does */
+}
+
 .home-view h3 {
   margin: 0;
   color: var(--text);
@@ -10463,12 +10612,88 @@ textarea:not(:placeholder-shown) + .ph-rot {
   color: var(--text);
 }
 
-.home-word:focus-visible {
+:is(.home-word, .home-chat, .home-limit):focus-visible {
   outline: 2px solid var(--text-3);
   outline-offset: 2px;
 }
 
-.board-dot .spinner {
+.home-chats > header {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 2px;
+}
+
+.home-chats > header h3 {
+  flex: 1;
+}
+
+.home-chat-list {
+  position: relative;
+}
+
+.home-chat {
+  position: relative; /* over the highlight */
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: calc(100% + 20px);
+  height: 42px;
+  margin: 0 -10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 11px;
+  corner-shape: squircle;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The pointer's highlight glides between the rows, as in the menus (hoverGlide, ui.ts). */
+.home-chat-list > .hover-glide {
+  border-radius: 11px;
+  corner-shape: squircle;
+  background: rgba(var(--ink), .06);
+}
+
+.home-chat .nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-chat .dir {
+  flex: 0 1 auto;
+  max-width: 34%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+.home-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100px;
+  color: var(--text-2);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.home-state[data-state="needs"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+:is(.home-state, .board-dot) .spinner {
   display: inline-block;
   width: 14px;
   height: 14px;
@@ -10484,20 +10709,135 @@ textarea:not(:placeholder-shown) + .ph-rot {
   background: currentColor;
 }
 
+.home-empty {
+  margin: 8px 0 0;
+  color: var(--text-2);
+}
+
+.home-logo {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  overflow: hidden;
+}
+
+.home-logo .brand-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.home-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 22px;
+  min-width: 0;
+}
+
+.home-limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  align-items: start;
+  gap: 12px 32px;
+}
+
+.home-limit {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-limit .top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+}
+
+.home-limit .home-logo {
+  width: 18px;
+  height: 18px;
+}
+
+.home-limit .nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-meter {
+  display: block;
+  height: 4px;
+  margin-top: 9px;
+  border-radius: 2px;
+  background: rgba(var(--ink), .16);
+  overflow: hidden;
+}
+
+.home-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--text);
+}
+
+.home-limit small {
+  display: block;
+  margin-top: 6px;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-limit:hover small {
+  color: var(--text-2);
+}
+
+.home-foot {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  margin-top: auto;
+  padding: 0 0 12px;
+}
+
 .home-tool {
   gap: 10px;
   height: 40px;
-  color: #c6c9cf;
+  color: #c9c9c9;
   font-size: 15px;
   font-weight: 600;
 }
 
 :root[data-theme="light"] .home-tool {
-  color: #464a52;
+  color: #4a4a4a;
 }
 
 .home-tool:is(:hover, [aria-pressed="true"]) {
   color: var(--text);
+}
+
+.home-copyright {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: 13px;
 }
 
 /* View on GitHub: plain until pointed at. */
@@ -10522,15 +10862,24 @@ textarea:not(:placeholder-shown) + .ph-rot {
   outline-offset: 1px;
 }
 
-/* ----- Under the two lists ----- */
-.home-contrib,
-.home-tokens {
-  margin-top: 52px;
+/* A narrow window stacks them, a short one gives the sky less air; the page scrolls when it has to. */
+@media (max-width: 1080px) {
+  .home-view[data-view="session"]:not(.hidden) { grid-template-columns: minmax(0, 1fr); }
+  .home-head h2 { font-size: 32px; line-height: 44px; }
+}
+
+@media (max-width: 1000px) {
+  .home-main[data-view="agent"] .home-sky { grid-template-columns: minmax(0, 1fr); gap: 10px; padding-inline: 20px; }
+}
+
+@media (max-width: 700px) {
+  .home-chip { padding-inline: 10px; }
+  .home-ask > .cmp-meta { flex-wrap: wrap; }
+  .home-dirs { flex-wrap: wrap; }
 }
 
 @media (max-height: 760px) {
-  .home-contrib,
-  .home-tokens { margin-top: 28px; }
+  .home-main[data-view="session"] .home-sky { min-height: 350px; padding-block: 16px; }
 }
 
 /* No GitHub calendar: tokens a day in its place, about as tall. The whole column is pointed at, not just its bar. */
@@ -10581,7 +10930,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
   font-size: 13px;
 }
 
-/* GitHub contributions: GitHub's own greens, a square a day. */
+/* GitHub contributions, right of the chats: GitHub's own greens, a square a day. */
 .home-contrib {
   --cg-0: #2c2c2e;
   --cg-1: #0e4429;
@@ -10620,7 +10969,6 @@ textarea:not(:placeholder-shown) + .ph-rot {
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
-  margin-right: -9px; /* the last year's text ends where the page does */
 }
 
 .contrib-years:empty {
@@ -10713,7 +11061,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 10px;
+  margin-top: 8px;
   font-size: 13px;
   color: var(--text-2);
 }
@@ -10745,7 +11093,13 @@ textarea:not(:placeholder-shown) + .ph-rot {
 }
 
 /* ---------- Home → Agent: one agent's tokens, and the other agents ---------- */
-/* The tabs, then the numbers beside the chart, straight on the page. */
+/* Under the strip: the tabs, then the numbers beside the chart, straight on the page. */
+.home-view[data-view="agent"] {
+  position: relative;
+  flex: 1;
+  padding: 28px 0 24px;
+}
+
 .home-view .agent-dash {
   width: 100%;
   padding: 0;
@@ -10754,7 +11108,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
 
 .home-view .ad-tabs {
   gap: 8px;
-  margin: 0 0 32px -14px; /* the first tab's logo sits on the page's edge */
+  margin: 0 0 32px;
 }
 
 .home-view .ad-tab {
@@ -10805,8 +11159,8 @@ textarea:not(:placeholder-shown) + .ph-rot {
 }
 
 .home-view .ad-cards {
-  grid-template-columns: 320px minmax(0, 1fr);
-  gap: 72px;
+  grid-template-columns: 350px minmax(0, 1fr);
+  gap: 32px 84px;
 }
 
 .home-view .ad-card {
@@ -10864,8 +11218,8 @@ textarea:not(:placeholder-shown) + .ph-rot {
 }
 
 .home-view .ad-limits {
-  gap: 24px;
-  margin-top: 24px;
+  gap: 22px;
+  margin-top: 26px;
   padding: 0;
   border: 0;
   font-size: 15px;
@@ -10895,7 +11249,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
 }
 
 .home-view .ad-chart header {
-  gap: 16px;
+  gap: 24px;
   margin-bottom: 24px;
 }
 
@@ -10906,7 +11260,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
 
 .home-view .ad-range {
   gap: 2px;
-  margin: 0 -10px 0 0;
+  margin: 0;
   padding: 0;
   border: 0;
   background: none;
@@ -10926,28 +11280,26 @@ textarea:not(:placeholder-shown) + .ph-rot {
 }
 
 .home-view .ad-plot {
-  grid-template-columns: 32px 1fr;
-  gap: 10px;
-  flex-basis: 240px;
+  flex-basis: 260px;
   padding-right: 0;
 }
 
 .home-view .ad-x {
-  margin: 10px 0 0 42px;
+  margin-right: 0;
 }
 
 /* One shade a day, on both of Home's graphs: from grey for a quiet day to white for a busy one (to black on the light
    theme), and blue for the busiest (shadeBar, setup.ts). The kinds are only told in words. */
 :is(.home-view .ad-bar, .token-bars i) {
-  --quiet: #585d65;
+  --quiet: #5c5c60;
   --busy: #fff;
   background: color-mix(in srgb, var(--busy) calc(var(--lvl, 0) * 100%), var(--quiet));
   transition: background-color .4s ease, filter .15s ease;
 }
 
 :root[data-theme="light"] :is(.home-view .ad-bar, .token-bars i) {
-  --quiet: #cdd0d5;
-  --busy: #181c24;
+  --quiet: #cfcfd2;
+  --busy: #1c1c1e;
 }
 
 :is(.home-view .ad-bar, .token-bars i).top {
@@ -10971,13 +11323,11 @@ textarea:not(:placeholder-shown) + .ph-rot {
 }
 
 .home-view .ad-legend {
-  margin: 18px 0 0 42px;
   font-size: 14px;
 }
 
-@media (max-width: 1100px) {
-  .home-view .ad-cards { grid-template-columns: 232px minmax(0, 1fr); gap: 40px; }
-  .home-view .ad-big { font-size: 48px; line-height: 60px; }
+@media (max-width: 1080px) {
+  .home-view .ad-cards { grid-template-columns: minmax(0, 1fr); }
 }
 
 .agent-dash {
@@ -11315,8 +11665,6 @@ textarea:not(:placeholder-shown) + .ph-rot {
   position: relative;
   padding-bottom: 1px;
   clip-path: inset(-40px 0 0); /* the axis: a bar on its way comes up from under it (glideBars) */
-  overflow: clip; /* the bars' feet under the axis don't make the page scroll */
-  overflow-clip-margin: 40px;
   background: repeating-linear-gradient(to bottom, transparent 0 calc(50% - 1px), rgba(var(--ink), .06) calc(50% - 1px) 50%);
 }
 
@@ -11510,7 +11858,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
   display: grid;
   place-items: center;
   background: var(--blue-soft);
-  color: #7aa5ff;
+  color: #6ea0ff;
 }
 
 .start-txt {
@@ -12332,7 +12680,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
 }
 
 .tint-local {
-  --tint: #94a3b8;
+  --tint: #34d399;
 }
 
 .agent-opt .key-row select {
@@ -12714,7 +13062,7 @@ textarea:not(:placeholder-shown) + .ph-rot {
 
 :root[data-theme="light"] :is(.thinking .lbl),
 :root[data-theme="light"] :is(.sub-live .lbl),
-:root[data-theme="light"] :is(.sub-busy:not(._pad)) { --flash: #aaafb8; }
+:root[data-theme="light"] :is(.sub-busy:not(._pad)) { --flash: #b9ada0; }
 
 .thinking .dots {
   display: inline-flex;
@@ -13424,10 +13772,6 @@ textarea:not(:placeholder-shown) + .ph-rot {
   view-transition-name: page-logo;
 }
 
-:root.page-morph .page-vt .page-switch {
-  view-transition-name: page-switch;
-}
-
 :root.page-morph .page-vt > :is(.main, .board-main, .dbg-main) > .activity {
   view-transition-name: page-rail;
 }
@@ -13445,7 +13789,6 @@ textarea:not(:placeholder-shown) + .ph-rot {
 
 :root.page-morph::view-transition-group(page-bar),
 :root.page-morph::view-transition-group(page-logo),
-:root.page-morph::view-transition-group(page-switch),
 :root.page-morph::view-transition-group(page-search),
 :root.page-morph::view-transition-group(page-rail) {
   animation-duration: .48s;
@@ -13534,6 +13877,40 @@ textarea:not(:placeholder-shown) + .ph-rot {
 
 :root.page-morph::view-transition-new(root) {
   animation: fade .2s ease-out .06s both;
+}
+
+/* A chat opened from Home (openFrom, home.ts): the chats page grows out of the row clicked, as a menu does out of its
+   button (.menu.from-button), over Home while its own backdrop fades in. Its rows don't follow one by one as a menu's do: each
+   frame then redraws the whole page (110 fps fell to 32). */
+:root.page-morph.page-pop .page-vt > .board-main {
+  view-transition-name: page-pop;
+}
+
+:root.page-pop:not([data-backdrop]) .page-vt > .board-main {
+  background: var(--bg);
+}
+
+:root.page-morph.page-pop .page-vt:not(._pad) :is(#boardSide, #boardGrid, .home-main) {
+  view-transition-name: none;
+}
+
+:root.page-pop::view-transition-group(page-pop) {
+  overflow: clip;
+}
+
+:root.page-pop::view-transition-new(page-pop) {
+  animation: menuFromButton .51s var(--spring) backwards;
+  transform-origin: var(--pop-at);
+  clip-path: inset(0 round 22px);
+}
+
+:root.page-morph.page-pop::view-transition-old(root) {
+  animation: none;
+}
+
+:root.page-morph.page-pop::view-transition-new(root) {
+  animation: fade .3s ease both;
+  mix-blend-mode: normal;
 }
 
 /* Under Glass or a picture two see-through pages stacked mid-fade let less of the backdrop through (as above): the
@@ -14282,11 +14659,11 @@ button.pill:active, .pill-btn:active {
 .attachment-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 3px 6px 3px 3px; font-size: 11px; color: var(--text-2); max-width: 240px; box-sizing: border-box; overflow: hidden; animation: chipSpringIn .36s var(--spring-bounce) both; cursor: pointer; transition: transform .225s var(--spring), border-color .15s ease, background .15s ease, box-shadow .15s ease; }
 .attachment-chip.folder-chip { border-color: rgba(245, 158, 11, .3); }
 .attachment-chip.folder-chip:hover { border-color: rgba(245, 158, 11, .6); }
-.attachment-thumb { width: 28px; height: 28px; border-radius: 5px; object-fit: cover; border: 1px solid var(--line); background: #191d25; flex-shrink: 0; cursor: pointer; transition: transform .225s var(--spring); }
+.attachment-thumb { width: 28px; height: 28px; border-radius: 5px; object-fit: cover; border: 1px solid var(--line); background: #1d1d1f; flex-shrink: 0; cursor: pointer; transition: transform .225s var(--spring); }
 .attachment-thumb:hover { transform: scale(1.04); }
 .attachment-thumb.attachment-icon { display: inline-flex; align-items: center; justify-content: center; background: var(--bg-3); color: var(--text-2); font-size: 13px; }
 .attachment-thumb.folder-icon { color: #f59e0b; background: #2b1d0c; background: rgba(245, 158, 11, .12); }
-.attachment-thumb.file-icon { color: var(--blue-text); background: var(--bg-3); }
+.attachment-thumb.file-icon { color: var(--blue); background: var(--bg-3); }
 .attachment-name { overflow: hidden; text-overflow: clip; animation: trunc-fade linear both; animation-timeline: scroll(self inline); white-space: nowrap; flex: 1; min-width: 0; }
 .attachment-del { width: 18px; height: 18px; border: none; background: transparent !important; color: var(--text-3); display: grid; place-items: center; padding: 0; font-size: 12px; cursor: pointer; flex-shrink: 0; box-shadow: none !important; outline: none !important; }
 .attachment-del:hover { box-shadow: none !important; transform: scale(1.22); }
@@ -14450,7 +14827,7 @@ button.pill:active, .pill-btn:active {
 .chat-file-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 11px; font-family: var(--font-code); color: var(--text); cursor: pointer; transition: background .15s, border-color .15s, transform .18s var(--spring); }
 .chat-file-chip .ico { display: flex; align-items: center; }
 .chat-file-chip.folder .ico { color: #f59e0b; }
-.chat-file-chip.file .ico { color: var(--blue-text); }
+.chat-file-chip.file .ico { color: var(--blue); }
 .chat-img-wrap { position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); cursor: pointer; background: var(--bg-1); display: inline-block; max-width: 280px; max-height: 220px; transition: border-color .15s, transform .225s var(--spring); }
 .chat-img-wrap:hover { border-color: var(--blue); transform: scale(1.01); }
 .chat-img { display: block; max-width: 100%; max-height: 220px; object-fit: contain; }
@@ -14542,7 +14919,7 @@ button.pill:active, .pill-btn:active {
 
 .agent-chip.on {
   color: var(--blue-text);
-  border-color: rgba(0, 94, 255, .45);
+  border-color: rgba(0, 122, 255, .45);
   background: var(--blue-soft);
 }
 
@@ -14822,10 +15199,10 @@ button.pill:active, .pill-btn:active {
   top: 0; /* ui.ts moves it with `translate` */
   z-index: 999999;
   pointer-events: none;
-  background: rgba(25, 29, 37, 0.94);
+  background: rgba(29, 29, 31, 0.94);
   backdrop-filter: blur(14px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  color: #f4f5f7;
+  color: #f5f5f7;
   padding: 4px 8px;
   border-radius: 6px;
   font: 500 11px/1.35 var(--font-ui);
@@ -14848,18 +15225,18 @@ button.pill:active, .pill-btn:active {
    A dark frame holds the search field and the sections; the page is a lighter sheet set into it. Its controls are
    solid over every background, so it sets its own surfaces here instead of taking the window's see-through ones. */
 .modal.settings-shell {
-  --frame: #0e1219;
-  --sheet: #22262e;
-  --bg: #171b23;
-  --bg-1: #1d2129;
-  --bg-2: #262a32;
-  --bg-3: #30343d;
-  --thumb: #40444c;
-  --line: #41454d;
-  --line-strong: #797d86;
-  --text: #f0f2f6;
-  --text-2: #afb4bd;
-  --text-3: #9da2ab;
+  --frame: #121212;
+  --sheet: #262626;
+  --bg: #1b1b1b;
+  --bg-1: #212121;
+  --bg-2: #2a2a2a;
+  --bg-3: #343434;
+  --thumb: #444;
+  --line: #454545;
+  --line-strong: #7d7d7d;
+  --text: #f2f2f2;
+  --text-2: #b4b4b4;
+  --text-3: #a0a0a0;
   --blue: #005eff;
   --hover: #ffffff0f;
   --press: #ffffff1c;
@@ -14876,31 +15253,31 @@ button.pill:active, .pill-btn:active {
 
 :root[data-theme="contrast"] .modal.settings-shell {
   --frame: #000;
-  --sheet: #080b12;
+  --sheet: #0b0b0d;
   --bg: #000;
   --bg-1: #000;
-  --bg-2: #0f131b;
-  --bg-3: #181d24;
-  --thumb: #363b43;
-  --line: #4f535b;
-  --line-strong: #9da2ab;
-  --text-2: #d2d5da;
-  --text-3: #9da2ab;
+  --bg-2: #131316;
+  --bg-3: #1c1c21;
+  --thumb: #3a3a40;
+  --line: #52525b;
+  --line-strong: #a1a1aa;
+  --text-2: #d4d4d8;
+  --text-3: #a1a1aa;
 }
 
 :root[data-theme="light"] .modal.settings-shell {
-  --frame: #eaecf0;
+  --frame: #ececec;
   --sheet: #fff;
   --bg: #fff;
-  --bg-1: #f6f7f9;
-  --bg-2: #edeff3;
-  --bg-3: #e3e5e9;
+  --bg-1: #f7f7f7;
+  --bg-2: #efefef;
+  --bg-3: #e5e5e5;
   --thumb: #fff;
-  --line: #cdd0d6;
-  --line-strong: #81858e;
-  --text: #171b23;
-  --text-2: #4c5058;
-  --text-3: #5c6068;
+  --line: #d0d0d0;
+  --line-strong: #858585;
+  --text: #141414;
+  --text-2: #505050;
+  --text-3: #636363;
   --hover: #0000000d;
   --press: #00000017;
 }
@@ -14909,9 +15286,9 @@ button.pill:active, .pill-btn:active {
 :root[data-backdrop]:not([data-theme="light"]) .modal.settings-shell {
   --frame: var(--glass-strong);
   --sheet: rgb(255 255 255 / .05);
-  --thumb: #5e636b;
+  --thumb: #626267;
   --line: rgb(255 255 255 / .2);
-  --text-3: #abb0b9;
+  --text-3: #b0b0b0;
 }
 
 :root[data-backdrop]:not([data-theme="light"]) .settings-modal :is(.set-search, .input) {
@@ -15075,6 +15452,7 @@ button.pill:active, .pill-btn:active {
 }
 
 /* The hover highlight grows in from the left instead of snapping on (the board's and Home's lists share it). */
+.set-item::before,
 .box-side-row::before,
 .box-side-chat::before {
   content: "";
@@ -15090,6 +15468,11 @@ button.pill:active, .pill-btn:active {
   transition: opacity .26s cubic-bezier(.16, 1, .3, 1), transform .51s var(--spring);
 }
 
+.set-item::before {
+  background: var(--hover);
+}
+
+.set-item:not(.on):hover::before,
 .box-side-row:hover::before,
 .box-side-chat:hover::before {
   opacity: 1;
@@ -15226,7 +15609,7 @@ button.pill:active, .pill-btn:active {
 /* Scrolling lists fade out at their top and bottom edges while there is more to scroll that way, following the scroll
    position (nothing shows when it all fits). */
 @supports (animation-timeline: scroll()) {
-  :is(#tree, #searchResults, #scm, .box-side-list, .ext-body, .set-pane, .ob-groups) {
+  :is(#tree, #searchResults, #scm, .box-side-list, .ext-body, .set-pane) {
     mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bot)), transparent);
     animation: edgeFadeTop linear both, edgeFadeBot linear both;
     animation-timeline: scroll(self), scroll(self);
@@ -15687,9 +16070,9 @@ button.pill:active, .pill-btn:active {
 
 /* A small picture of the window: title bar, side bar, two lines and a button, in that theme's own colours. */
 .theme-swatch {
-  --sw-bg: #171b23;
-  --sw-side: #262a32;
-  --sw-text: #f0f2f6;
+  --sw-bg: #1b1b1b;
+  --sw-side: #2a2a2a;
+  --sw-text: #f2f2f2;
   display: grid;
   grid-template: 12px 1fr / 14px 1fr 1fr;
   overflow: hidden;
@@ -15700,14 +16083,14 @@ button.pill:active, .pill-btn:active {
 
 .theme-swatch[data-swatch="contrast"] {
   --sw-bg: #000;
-  --sw-side: #181d24;
+  --sw-side: #1c1c21;
   --sw-text: #fff;
 }
 
 .theme-swatch[data-swatch="light"] {
   --sw-bg: #fff;
-  --sw-side: #eaecf0;
-  --sw-text: #171b23;
+  --sw-side: #ececec;
+  --sw-text: #141414;
 }
 
 .theme-swatch i {
@@ -15928,6 +16311,10 @@ button.pill:active, .pill-btn:active {
 button.set-agent {
   cursor: pointer;
   transition: background-color .15s ease;
+}
+
+button.set-agent:hover {
+  background: var(--hover);
 }
 
 button.set-agent[aria-pressed="true"] {
@@ -16185,8 +16572,8 @@ button.set-agent[aria-pressed="true"] {
   --pad: 3px;
   --knob: 20px;
   --stretch: 10px;
-  /* grey → Breeze blue (#005eff is hsl 218 100% 50%) */
-  --checked: hsl(218 calc(8% + var(--complete) * .92%) calc(28% + var(--complete) * .22%));
+  /* grey → Breeze blue (#007AFF is hsl 211 100% 50%) */
+  --checked: hsl(211 calc(8% + var(--complete) * .92%) calc(28% + var(--complete) * .22%));
   position: relative;
   flex: none;
   width: 50px;
@@ -16223,7 +16610,7 @@ button.set-agent[aria-pressed="true"] {
   width: calc(var(--knob) + var(--stretch) * var(--mid));
   height: var(--knob);
   border-radius: 6px;
-  background: #f4f5f7;
+  background: #f5f5f7;
   box-shadow: 0 1px 3px rgba(0, 0, 0, .35), 0 0 0 .5px rgba(0, 0, 0, .08);
   transition: scale .3s var(--spring-bounce);
 }
@@ -16777,7 +17164,7 @@ button.set-agent[aria-pressed="true"] {
   height: 15.5px;
   border-radius: 3px;
   background: var(--tint, var(--bg-3));
-  color: #191d25;
+  color: #1d1d1f;
   font-size: 9px;
   font-weight: 700;
 }
@@ -16907,8 +17294,8 @@ button.set-agent[aria-pressed="true"] {
 
 /* The split card: who does what, and who owns a path more than one agent claimed. */
 .card.team-split {
-  border-color: rgba(0, 94, 255, .45);
-  background: linear-gradient(180deg, rgba(0, 94, 255, .1), rgba(0, 94, 255, .02));
+  border-color: rgba(0, 122, 255, .45);
+  background: linear-gradient(180deg, rgba(0, 122, 255, .1), rgba(0, 122, 255, .02));
 }
 
 .split-cols {
@@ -17121,8 +17508,6 @@ button.set-agent[aria-pressed="true"] {
 
 /* ---------- light theme: colours drawn for a dark page, redrawn darker so they read on the paper ---------- */
 /* Code */
-:root[data-theme="light"] .tk-com { color: #707682; }
-:root[data-theme="light"] .tk-tag { color: var(--syn-kw, #347bb3); }
 :root[data-theme="light"] .tk-attr { color: var(--syn-kw, #6d28d9); }
 :root[data-theme="light"] .tk-str { color: var(--syn-str, #126832); }
 :root[data-theme="light"] .tk-kw { color: var(--syn-kw, #be185d); }
@@ -17171,21 +17556,6 @@ button.set-agent[aria-pressed="true"] {
 :root[data-theme="light"] :is(.start-ico:not(._pad):not(._pad):not(_pad)),
 :root[data-theme="light"] :is(.agent-row .start-txt .sub b),
 :root[data-theme="light"] :is(.agent-opt .get:hover:not(_pad)) { color: var(--blue-text); }
-:root[data-theme="light"] .signin-error { color: #944306; }
-:root[data-theme="light"] :is(.re-add, .box-live-code .ln.changed .no) { color: #126832; }
-:root[data-theme="light"] .ms-mode[aria-pressed="true"].mode-fast { color: #b45309; }
-:root[data-theme="light"] .ms-mode[aria-pressed="true"].mode-ultra { color: #7c3aed; }
-/* The tab's dot for an agent typing in the file: the far end of its cursor's colours (teamswap.ts), which shows on white. */
-:root[data-theme="light"] .dot.tint-ink-claude { --tint: #ea580c; }
-:root[data-theme="light"] .dot.tint-ink-codex { --tint: #0284c7; }
-:root[data-theme="light"] .dot.tint-ink-gemini { --tint: #7c3aed; }
-:root[data-theme="light"] .dot.tint-ink-antigravity { --tint: #db2777; }
-:root[data-theme="light"] .dot.tint-ink-opencode { --tint: #059669; }
-:root[data-theme="light"] .dot.tint-ink-copilot { --tint: #dc2626; }
-:root[data-theme="light"] .dot.tint-ink-openrouter { --tint: #4d7c0f; }
-:root[data-theme="light"] .dot.tint-ink-deepseek { --tint: #4338ca; }
-:root[data-theme="light"] .dot.tint-ink-dsh { --tint: #4338ca; }
-:root[data-theme="light"] .dot.tint-ink-local { --tint: #475569; }
 :root[data-theme="light"] .attachment-thumb.folder-icon { color: #92400e; }
 
 /* Controls: fields keep the soft edge every surface uses; focus darkens it, placeholders read at full text contrast,
@@ -17195,7 +17565,7 @@ button.set-agent[aria-pressed="true"] {
 :root[data-theme="light"] .head-actions { opacity: .85; }
 
 /* Paper grain on the window's big surfaces and popups, under their content. The preview frame is left alone so
-   the user's page keeps its own colours. Popups lift off the page on a shadow in the ink's own blue-black. */
+   the user's page keeps its own colours. Popups lift off the page on a warm shadow instead of a grey one. */
 :root[data-theme="light"] :is(.activity),
 :root[data-theme="light"] :is(.sidebar),
 :root[data-theme="light"] :is(.main),
@@ -17224,7 +17594,7 @@ button.set-agent[aria-pressed="true"] {
 }
 
 /* The wordmarks and the swirl are white images: drawn dark here, except over the sky (onboarding and the launch). */
-/* Home has a plain page of its own, so its wordmark goes dark too. */
+/* Home is off the sky (its own title bar), so its wordmark goes dark too. */
 :root[data-theme="light"] img:is([src$="brand/BreezeCode.png"], [src$="brand/Agent.png"]):not(.onboard *, .launch *),
 :root[data-theme="light"] .idle-logo,
 :root[data-theme="light"] .home-bar .logo img {
@@ -17537,8 +17907,12 @@ html::view-transition-new(root) {
   cursor: pointer;
 }
 
+.dbg-row:hover {
+  background: rgba(var(--ink), .05);
+}
+
 .dbg-row.on {
-  background: rgba(var(--ink), .1);
+  background: var(--blue-soft);
   color: var(--text);
 }
 
@@ -18711,11 +19085,8 @@ html::view-transition-new(scm-side) {
 
 .pr-row:hover,
 .pr-row.on {
+  background: var(--bg-3);
   color: var(--text);
-}
-
-.pr-row.on {
-  background: rgba(var(--ink), .1);
 }
 
 .pr-l1,
@@ -18951,7 +19322,7 @@ html::view-transition-new(scm-side) {
 
 .pr-commit-head:hover,
 .pr-file-head:hover {
-  background: rgba(var(--ink), .1);
+  background: var(--bg-3);
 }
 
 .pr-commit-head .chev,
@@ -19723,7 +20094,7 @@ html::view-transition-new(scm-side) {
 }
 
 .cf-text::selection {
-  background: rgba(0, 94, 255, .35);
+  background: rgba(10, 108, 216, .35);
   color: transparent;
 }
 
@@ -19732,7 +20103,7 @@ html::view-transition-new(scm-side) {
 }
 
 .cf-res:focus-within {
-  border-color: rgba(0, 94, 255, .6);
+  border-color: rgba(10, 108, 216, .6);
 }
 
 .cf-gone {
@@ -20087,16 +20458,16 @@ html::view-transition-new(scm-side) {
 
 /* Near-black with lighter boxes on it (light: grey with white ones), so each chat is its own card without a line. */
 :root:not([data-theme="contrast"], [data-theme="light"], [data-backdrop]) .board {
-  --bg: #090d14;
-  --bg-1: #161a22;
-  --bg-2: #20242c;
-  --bg-3: #282c34;
+  --bg: #0d0d0d;
+  --bg-1: #1a1a1a;
+  --bg-2: #242424;
+  --bg-3: #2c2c2c;
 }
 
 :root[data-theme="light"]:not([data-backdrop]) .board {
-  --bg: #eef0f4;
+  --bg: #f0f0f0;
   --bg-1: #fff;
-  --bg-3: #e0e2e6;
+  --bg-3: #e2e2e2;
 }
 
 :root:not([data-theme="contrast"], [data-backdrop]) .board .board-box:not(.spot-box, .empty-box) {
@@ -20227,7 +20598,7 @@ html::view-transition-new(scm-side) {
 }
 
 :root[data-theme="light"] .board-composer .composer-box {
-  background: #f5f6f8;
+  background: #f6f6f6;
 }
 
 .board-box.fresh .board-composer {
@@ -21180,8 +21551,7 @@ html::view-transition-new(scm-side) {
   transition: background-color .15s ease;
 }
 
-.bb-item:hover, .bb-item.sel { color: var(--text); }
-.bb-item.sel { background: rgba(var(--ink), .1); }
+.bb-item:hover, .bb-item.sel { background: rgba(var(--ink), .06); color: var(--text); }
 .bb-item-name { white-space: nowrap; }
 
 .bb-item-dir {
@@ -21579,7 +21949,7 @@ body > .board-preview.full {
 
 .ext-scrim::before,
 .scrim:has(> .settings-shell)::before {
-  background: rgb(10 14 21 / .5);
+  background: rgb(14 14 14 / .5);
   backdrop-filter: blur(18px);
 }
 
@@ -21609,7 +21979,7 @@ body > .board-preview.full {
   border: 1px solid var(--line);
   border-radius: 28px;
   corner-shape: squircle;
-  background: #22262e;
+  background: #262626;
   box-shadow: var(--edge-shadow);
   pointer-events: none;
 }
@@ -21669,7 +22039,7 @@ body > .board-preview.full {
 }
 
 .ext-tabs button.on {
-  background: #363a43;
+  background: #3a3a3a;
   color: var(--text);
   font-weight: 600;
 }
@@ -21679,11 +22049,11 @@ body > .board-preview.full {
 }
 
 :root[data-theme="light"] .ext-tabs button.on {
-  background: #e2e4e8;
+  background: #e4e4e4;
 }
 
 :root[data-theme="light"] .ext-search {
-  background: #eaecf0;
+  background: #ececee;
 }
 
 :root[data-theme="contrast"]:not([data-backdrop]) .ext-pop::before {
@@ -21700,7 +22070,7 @@ body > .board-preview.full {
   margin-left: auto;
   padding: 0 14px;
   border: 1px solid rgba(var(--ink), .16);
-  background: #3f434b;
+  background: #434345;
   color: var(--text-2);
   cursor: text;
   transition: border-color .15s ease;
@@ -21817,14 +22187,14 @@ body > .board-preview.full {
 
 /* ---------- Second brain (brain.ts): a folder's memory as a graph or a list, in the Agent Board's chats' place ---------- */
 .brain {
-  --brain-fact: #b5bac3;
+  --brain-fact: #b9b9be;
   --brain-decision: #e5534b;
   --brain-task: #e3d46a;
   --brain-file: #6b6bf5;
   --brain-link: rgba(255, 255, 255, .13);
   --brain-link-hi: rgba(255, 255, 255, .6);
-  --brain-ring: #f4f5f7;
-  --brain-label: rgba(244, 245, 247, .72);
+  --brain-ring: #f5f5f7;
+  --brain-label: rgba(245, 245, 247, .72);
   --brain-halo: rgba(255, 214, 102, .9);
   --brain-panel-w: 340px;
   position: relative;
@@ -21843,14 +22213,14 @@ body > .board-preview.full {
   transition: opacity .4s cubic-bezier(.32, .72, 0, 1), transform .4s cubic-bezier(.32, .72, 0, 1);
 }
 :root[data-theme="light"] .brain {
-  --brain-fact: #7e838b;
+  --brain-fact: #8a8178;
   --brain-decision: #c4372f;
   --brain-task: #b39a12;
   --brain-file: #4646d6;
   --brain-link: rgba(0, 0, 0, .13);
   --brain-link-hi: rgba(0, 0, 0, .55);
-  --brain-ring: #191d25;
-  --brain-label: rgba(25, 29, 37, .72);
+  --brain-ring: #1d1d1f;
+  --brain-label: rgba(29, 29, 31, .72);
   --brain-halo: rgba(196, 130, 0, .9);
 }
 .brain.opening, .brain.closing { opacity: 0; transform: scale(.98); }
@@ -21956,7 +22326,8 @@ body > .board-preview.full {
   color: var(--text); font: 13px/1.45 var(--font-ui); cursor: pointer; transition: background .15s ease;
 }
 .brain-row > i { transform: translateY(-1px); }
-.brain-row.on { background: rgba(var(--ink), .1); }
+.brain-row:hover { background: rgba(var(--ink), .06); }
+.brain-row.on { background: var(--blue-soft); }
 .brain-row:focus-visible { outline: 2px solid var(--blue-text); outline-offset: -2px; }
 .brain-row-text { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .brain-row .brain-meta { grid-column: 2; }
@@ -22286,7 +22657,7 @@ body > .board-preview.full {
   left: 0;
   right: 0;
   border-radius: 6px;
-  background: rgba(var(--ink), .1);
+  background: var(--blue-soft);
   pointer-events: none;
   opacity: 0;
   scale: .94;
@@ -22685,6 +23056,10 @@ body > .board-preview.full {
   transition: background-color .15s ease;
 }
 
+.ppl-row:hover {
+  background: var(--bg-3);
+}
+
 .ppl-av {
   flex: none;
   display: grid;
@@ -22846,6 +23221,11 @@ body > .board-preview.full {
   cursor: pointer;
 }
 
+.collab-tree summary:hover,
+.collab-file:hover:not(:disabled) {
+  background: var(--bg-2);
+}
+
 .collab-file:disabled {
   opacity: .5;
   cursor: default;
@@ -22954,7 +23334,7 @@ body > .board-preview.full {
 .wb-sep { width: 1px; height: 16px; margin: 0 4px; background: var(--line); }
 
 .wb-dot { display: block; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--line); }
-.wb-dot-c { background: var(--wb-c, #191d25); }
+.wb-dot-c { background: var(--wb-c, #1d1d1f); }
 .wb-dot-f { background: var(--wb-f, #ffd54a); }
 .wb-size { display: block; width: 16px; border-radius: 2px; background: currentColor; height: var(--wb-w, 4px); }
 

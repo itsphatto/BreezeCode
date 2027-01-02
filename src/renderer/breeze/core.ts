@@ -130,7 +130,7 @@ interface DetectedTool { id: string; name: string; found: boolean; version: stri
 interface Detection { agents: DetectedAgent[]; tools: DetectedTool[]; servers?: DetectedTool[]; platform: string; demo?: boolean; }
 interface Rect { x: number; y: number; width: number; height: number; }
 interface DiscordActivity { details?: string; state?: string; start?: number; icon?: string; lang?: string; dev?: boolean; }
-interface RecentFolder { path: string; name: string; place?: string; file?: boolean; openedAt?: number | null; missing?: boolean; }
+interface RecentFolder { path: string; name: string; openedAt?: number | null; missing?: boolean; }
 interface LiveStatus { available: boolean; running: boolean; url: string; }
 
 // Language server answers (main/lsp.js).
@@ -257,8 +257,8 @@ interface BreezeApi {
     closeFolder(): Promise<boolean>;
     // Which of these folders are gone, and which were renamed (and are now where): the board's side bar follows them.
     checkFolders(paths: string[]): Promise<{ moved: [string, string][]; gone: string[] }>;
-    recent(files?: boolean): Promise<RecentFolder[]>;
-    openRecent(path: string): Promise<RootInfo | LaunchInfo>;
+    recent(): Promise<RecentFolder[]>;
+    openRecent(dir: string): Promise<RootInfo>;
     openNoFolder(): Promise<RootInfo>;
     forgetRecent(dir: string): Promise<void>;
     readDir(rel: string): Promise<DirEntry[]>;

@@ -37,7 +37,7 @@ const app = [
   cut(steps, 'const onboardSignin', 'function openSignIn'), cut(steps, 'api.auth.onEvent(', '\n// Hover icons'),
   cut(setup, 'const CLAUDE_ALIAS_LABELS', '\n'), cut(setup, 'function versionLabel', 'function cliAgentHtml'),
   cut(setup, 'function toolInstall', '// The install buttons in Settings'),
-  cut(langs, 'const svg16', 'const page = ('), `const ICONS = {\n${[...new Set([...cut(setup, 'const OB_TOOLS', '\n};').matchAll(/icon: '(\w+)'/g)].map(m => m[1]))].map(k => line(cut(langs, "const ICONS", "\n};"), `  ${k}: `)).join('')}\n};`,
+  cut(langs, 'const svg16', 'const page = ('), `const ICONS = {\n${['git', 'node', 'py', 'rust', 'cpp', 'java', 'cs'].map(k => line(cut(langs, "const ICONS", "\n};"), `  ${k}: `)).join('')}\n};`,
   cut(setup, "/* ----- Setup's agent and build tools", 'function renderDetection'),
   `const popReady = () => ${cut(read('../main/main.ts'), 'new Promise(done => {\n  const t0 = performance.now();', '`;\nlet splash')};`,
   cut(read('breeze/ui.ts'), 'function settleFrames', 'let modalOnClose'),

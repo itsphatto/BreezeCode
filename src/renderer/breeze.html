@@ -217,6 +217,7 @@
     <div class="drag-strip"></div>
     <div class="ob-sky" aria-hidden="true"></div>
     <div class="ob-bloom" aria-hidden="true"></div>
+    <canvas class="home-fireworks hidden" id="homeFireworks" aria-hidden="true"></canvas>
     <!-- Welcome: a title card that goes on to the name step by itself (init.ts reveal) -->
     <section class="ob-step ob-setup ob-await" data-step="0">
       <span class="ob-logo" aria-hidden="true"></span>
@@ -242,6 +243,7 @@
     <!-- 2 · Account -->
     <section class="ob-step ob-setup hidden" data-step="2" aria-labelledby="accountHeading">
       <div class="ob-sheet">
+        <span class="ob-logo" aria-hidden="true"></span>
         <div class="ob-words">
           <h2 class="ob-title ob-big" id="accountHeading" tabindex="-1">Sign in to Breeze Code</h2>
         </div>
@@ -280,8 +282,9 @@
     <!-- 3 · The main agent, one of a row of logos (setup.ts drawObTools) -->
     <section class="ob-step ob-setup tools hidden" data-step="3" aria-labelledby="agentHeading">
       <div class="ob-sheet">
+        <span class="ob-logo" aria-hidden="true"></span>
         <div class="ob-words">
-          <h2 class="ob-title ob-big" id="agentHeading" tabindex="-1">Pick a favorite to start with</h2>
+          <h2 class="ob-title ob-big" id="agentHeading" tabindex="-1">Who's coding with you?</h2>
         </div>
         <div class="ob-tool-list" id="obAgentList" role="group" aria-labelledby="agentHeading"></div>
         <button class="ob-btn lg ob-start" id="obAgentNext" type="button"><span>Continue</span></button>
@@ -291,6 +294,7 @@
     <!-- 4 · Build tools: the ones already here, and the ones to install (setup.ts drawObTools) -->
     <section class="ob-step ob-setup tools hidden" data-step="4" aria-labelledby="toolsHeading">
       <div class="ob-sheet">
+        <span class="ob-logo" aria-hidden="true"></span>
         <div class="ob-words">
           <h2 class="ob-title ob-big" id="toolsHeading" tabindex="-1">Got everything you need?</h2>
         </div>
@@ -301,57 +305,85 @@
     </section>
 
     <!-- 5 · Home: where every launch lands, and the last step of first-run setup -->
-    <section class="ob-step home-step hidden" data-step="5" aria-label="Home">
+    <section class="ob-step home-step hidden" data-step="5" aria-labelledby="homeTitle">
+      <!-- One page: the sky with the prompt box on top, chats, the calendar and usage under it. -->
       <header class="titlebar home-bar">
         <button class="logo logo-home" id="homeLogo" type="button" title="Home" aria-label="Go to Home"><img src="../../assets/brand/BreezeCode.png" alt=""></button>
-        <!-- Home and the Agent board: the same switch is in the board's title bar. -->
-        <div class="page-switch" role="group" aria-label="Page">
-          <button type="button" id="homeToBoard" title="Agent board" aria-label="Agent board" aria-pressed="false"><svg data-i="hgChat" data-size="20"></svg></button>
-          <button type="button" id="homeToHome" title="Home" aria-label="Home" aria-pressed="true"><svg data-i="hgCode" data-size="20"></svg></button>
-        </div>
         <span class="spacer"></span>
         <button class="whatsnew-link" type="button" data-whatsnew hidden>What’s new</button>
         <button class="update-btn" id="homeUpdateBtn" data-update hidden><span>Update</span></button>
+        <button class="icon-btn bar-gear" type="button" title="Settings" id="homeSettings" aria-label="Settings" aria-haspopup="dialog" aria-expanded="false"><svg width="18" height="18"><use href="#i-gear" /></svg></button>
       </header>
       <main class="home-main" data-view="session">
         <div class="home-layout" id="homeLayout">
-          <div class="home-view" data-view="session">
-            <div class="home-top">
-              <div class="home-list home-acts" role="group" aria-label="Start">
-                <button type="button" id="createFile" title="New file (Ctrl+N)" aria-keyshortcuts="Control+N"><svg data-i="hgFileAdd" data-size="19"></svg><span>New file</span></button>
-                <button type="button" id="pickFile" title="Open file (Ctrl+K)" aria-keyshortcuts="Control+K"><svg data-i="hgFile" data-size="19"></svg><span>Open file</span></button>
-                <button type="button" id="createFolder" title="New folder (Ctrl+Shift+N)" aria-keyshortcuts="Control+Shift+N"><svg data-i="hgFolderAdd" data-size="19"></svg><span>New folder</span></button>
-                <button type="button" id="pickFolder" title="Open folder (Ctrl+O)" aria-keyshortcuts="Control+O"><svg data-i="hgFolder" data-size="19"></svg><span>Open folder</span></button>
-                <button type="button" id="cloneRepo" popovertarget="homeClone"><svg data-i="hgBranch" data-size="19"></svg><span>Clone repository</span></button>
-                <button type="button" id="homeJoin" popovertarget="homeJoinPop"><svg data-i="hgUsers" data-size="19"></svg><span>Join a session</span></button>
-              </div>
-              <!-- The folders and files opened last (renderHomeRecent, home.ts). -->
-              <section class="home-recent" aria-labelledby="homeRecentTitle">
-                <h3 id="homeRecentTitle">Recent</h3>
-                <div class="home-list" id="homeRecent"></div>
-              </section>
-            </div>
-            <!-- Signed in with GitHub: that account's last year of contributions (renderHomeContrib, onboarding.ts). -->
-            <section class="home-contrib hidden" id="homeContrib" aria-labelledby="homeContribTitle">
-              <header><h3 id="homeContribTitle"></h3>
-                <!-- One button per year the account has contributions in, as on a GitHub profile (drawContribYears). -->
-                <div class="contrib-years" id="homeContribYears" role="group" aria-label="Contribution year"></div></header>
-              <div class="contrib-box">
-                <div class="contrib-scroll"><div class="contrib-graph" id="homeContribGraph" role="img"></div></div>
-                <div class="contrib-foot">
-                  <button class="home-link contrib-open" id="homeContribOpen" type="button"><span class="get-label">View on GitHub</span></button>
-                  <span class="contrib-legend" aria-hidden="true">Less<i data-l="0"></i><i data-l="1"></i><i data-l="2"></i><i data-l="3"></i><i data-l="4"></i>More</span>
+          <!-- The sky. With an agent's usage open it is a short strip: a small title beside the same prompt box. -->
+          <section class="home-sky" aria-label="Start">
+            <header class="home-head">
+              <p class="lead" id="homeLead">Pick up where you left off, or start something new.</p>
+              <h2 id="homeTitle" tabindex="-1"><span id="homeGreet">Welcome back</span> <span id="homeName"></span></h2>
+              <p class="home-short">What are we building?</p>
+            </header>
+            <!-- Ask an agent from Home: opens the folder the box names and starts a new chat there (homeask.ts). -->
+            <form class="home-ask" id="homeAsk" autocomplete="off">
+              <div class="composer-box cmp" id="homeAskBox">
+                  <div class="composer-attachments hidden" id="homeAskFiles"></div>
+                  <textarea id="homeAskInput" rows="1" spellcheck="true" aria-label="Message to the agent" placeholder="What should we build?"></textarea>
+                  <div class="row cmp-row">
+                    <button class="icon-btn cmp-plus" type="button" title="Add files, mentions and more" aria-label="Add files, mentions and more" aria-haspopup="menu"><svg data-i="plus" data-size="16"></svg><span class="spinner sm" aria-hidden="true"></span></button><input class="cmp-attach-pick" type="file" multiple hidden>
+                    <span class="flex-1"></span>
+                    <span class="prompt-models" id="homeAskModels"></span>
+                    <button class="icon-btn cmp-mic" type="button" title="Voice typing" aria-label="Voice typing" aria-pressed="false"><svg data-i="mic" data-size="15"></svg><span class="spinner sm" aria-hidden="true"></span></button>
+                    <button type="submit" class="cmp-send" title="Send (Enter)" aria-label="Send"><svg data-i="arrowUp" data-size="15"></svg></button>
+                  </div>
                 </div>
+              <div class="home-start" role="group" aria-label="Start">
+                <button class="home-start-btn" type="button" id="pickFolder" title="Open folder (Ctrl+O)" aria-keyshortcuts="Control+O"><svg data-i="folder" data-size="17"></svg><span>Open folder</span></button>
+                <button class="home-start-btn" type="button" id="pickFile" title="Open file (Ctrl+K)" aria-keyshortcuts="Control+K"><svg data-i="file" data-size="17"></svg><span>Open file</span></button>
+                <button class="home-start-btn" type="button" id="createFile" title="New file (Ctrl+N)" aria-keyshortcuts="Control+N"><svg data-i="filePlus" data-size="17"></svg><span>New file</span></button>
+                <button class="home-start-btn" type="button" id="createFolder" title="New folder (Ctrl+Shift+N)" aria-keyshortcuts="Control+Shift+N"><svg data-i="folderPlus" data-size="17"></svg><span>New folder</span></button>
+                <button class="home-start-btn" type="button" id="cloneRepo" popovertarget="homeClone"><svg data-i="gitBranch" data-size="17"></svg><span>Clone a repository</span></button>
+                <button class="home-start-btn" type="button" id="homeJoin" popovertarget="homeJoinPop"><svg data-i="users" data-size="17"></svg><span>Join a session</span></button>
               </div>
+              <!-- The folders (renderHomeDirs, homeask.ts). -->
+              <div class="cmp-meta">
+                <div class="home-dirs" id="homeRecent" role="group" aria-label="Recent folders"></div>
+                <button type="button" class="home-chip" id="homeAskDir" title="Choose the folder the agent works in" aria-haspopup="menu"><span id="homeAskDirName">Choose a folder</span><svg data-i="chevronDown" data-size="13"></svg></button>
+                <span class="flex-1"></span><span class="cmp-branch hidden"><svg data-i="gitBranch" data-size="13"></svg><span class="cmp-branch-name"></span></span><span class="cmp-ctx hidden" role="meter" aria-label="Usage limit used" aria-valuemin="0" aria-valuemax="100"><span class="cmp-ctx-lbl"></span><span class="cmp-ctx-bar"><i></i></span><span class="cmp-ctx-pct"></span></span>
+              </div>
+            </form>
+          </section>
+          <div class="home-view" data-view="session">
+            <!-- Chats from every folder, the ones at work first (home.ts). -->
+            <section class="home-chats" id="homeChats" aria-labelledby="homeChatsTitle">
+              <header><h3 id="homeChatsTitle">Open chats</h3>
+                <button class="home-word" type="button" id="homeChatSearch" aria-haspopup="menu"><svg data-i="search" data-size="15"></svg><span>Search</span></button></header>
+              <div class="home-chat-list" id="homeChatRows"><div id="homeChatList" role="list"></div></div>
             </section>
-            <!-- No GitHub calendar to show: the tokens every agent used, a bar a day, in its place (drawHomeTokens, home.ts). -->
-            <section class="home-tokens hidden" id="homeTokens" aria-labelledby="homeTokensTitle">
-              <h3 id="homeTokensTitle"></h3>
-              <div class="token-bars" id="homeTokenBars" role="img"></div>
-              <div class="token-days" id="homeTokenDays"></div>
-            </section>
+            <div class="home-side">
+              <!-- Signed in with GitHub: that account's last year of contributions (renderHomeContrib, onboarding.ts). -->
+              <section class="home-contrib hidden" id="homeContrib" aria-labelledby="homeContribTitle">
+                <header><h3 id="homeContribTitle"></h3>
+                  <!-- One button per year the account has contributions in, as on a GitHub profile (drawContribYears). -->
+                  <div class="contrib-years" id="homeContribYears" role="group" aria-label="Contribution year"></div></header>
+                  <div class="contrib-box">
+                    <div class="contrib-scroll"><div class="contrib-graph" id="homeContribGraph" role="img"></div></div>
+                    <div class="contrib-foot">
+                      <button class="home-link contrib-open" id="homeContribOpen" type="button"><span class="get-label">View on GitHub</span></button>
+                      <span class="contrib-legend" aria-hidden="true">Less<i data-l="0"></i><i data-l="1"></i><i data-l="2"></i><i data-l="3"></i><i data-l="4"></i>More</span>
+                    </div>
+                  </div>
+              </section>
+              <!-- No GitHub calendar to show: the tokens every agent used, a bar a day, in its place (drawHomeTokens, home.ts). -->
+              <section class="home-tokens hidden" id="homeTokens" aria-labelledby="homeTokensTitle">
+                <h3 id="homeTokensTitle"></h3>
+                <div class="token-bars" id="homeTokenBars" role="img"></div>
+                <div class="token-days" id="homeTokenDays"></div>
+              </section>
+              <!-- What is left of each agent's plan; a click opens its usage (home.ts). -->
+              <div class="home-limits" id="homeLimits" role="group" aria-label="Agent usage"></div>
+            </div>
           </div>
-          <!-- One agent's token use, opened from Settings (renderAgentDash, setup.ts). -->
+          <!-- One agent's token use, picked in the tabs (agentdash, setup.ts). -->
           <div class="home-view hidden" data-view="agent">
             <div class="agent-dash">
               <div class="ad-tabs" id="adTabs" role="tablist" aria-label="Agents"></div>
@@ -378,9 +410,14 @@
               </div>
             </div>
           </div>
+          <footer class="home-foot">
+            <button class="home-word home-tool" type="button" data-ext-open="skills" aria-haspopup="dialog"><svg data-i="puzzle" data-size="18"></svg><span>Tools</span></button>
+            <button class="home-word home-tool" type="button" id="homeBrain"><svg data-i="brain" data-size="18"></svg><span>Second brain</span></button>
+            <small class="home-copyright">© 2026 Breeze Code</small>
+          </footer>
         </div>
       </main>
-      <!-- What Clone a repository and Join a session open, under their rows (setup.ts). -->
+      <!-- What Clone a repository and Join a session open, under their buttons (setup.ts). Outside the sky, so the theme's own colours apply. -->
       <form class="home-pop" id="homeClone" popover autocomplete="off" aria-label="Clone a repository">
         <label class="home-pop-field"><svg data-i="gitBranch" data-size="17"></svg><input id="homeCloneUrl" type="text" spellcheck="false" autofocus aria-label="Repository link" placeholder="github.com/owner/repo"></label>
         <button class="home-pop-row" type="button" id="homeCloneInto"><svg data-i="folder" data-size="18"></svg><span><b id="homeCloneDir">Documents</b><small>Where it goes</small></span><svg data-i="chevronRight" data-size="17"></svg></button>
@@ -394,7 +431,6 @@
       </form>
       <!-- An invite you copied whose session is still going (offerInvite, home.ts). -->
       <section class="home-invite" id="homeInvite" role="status" hidden></section>
-      <button class="icon-btn bar-gear" type="button" title="Settings" id="homeSettings" aria-label="Settings" aria-haspopup="dialog" aria-expanded="false"><svg width="23" height="23"><use href="#i-gear" /></svg></button>
     </section>
 
   </div>
@@ -715,10 +751,6 @@
     <header class="titlebar board-bar">
       <button class="icon-btn board-side-show" id="boardSideShow" type="button" title="Show chats" aria-controls="boardSide"><svg width="16" height="16"><use href="#i-left" /></svg></button>
       <button class="logo logo-home" id="boardLogoHome" title="Home" aria-label="Go to Home"><img src="../../assets/brand/BreezeCode.png" alt=""></button>
-      <div class="page-switch" role="group" aria-label="Page">
-        <button type="button" title="Agent board" aria-label="Agent board" aria-pressed="true"><svg data-i="hgChat" data-size="20"></svg></button>
-        <button type="button" id="boardToHome" title="Home" aria-label="Home" aria-pressed="false"><svg data-i="hgCode" data-size="20"></svg></button>
-      </div>
       <span class="spacer"></span>
       <!-- The chats side bar (#boardSide) replaced the History button:
       <button class="btn btn-sm board-history" id="boardHistory" type="button" title="Earlier chats in this folder. Pick one to open it in a free box." aria-haspopup="menu"><svg width="13" height="13"><use href="#i-history" /></svg><span>History</span></button> -->
@@ -895,6 +927,7 @@
   <script src="breeze/subchat.js" defer></script>
   <script src="breeze/teams.js" defer></script>
   <script src="breeze/composerui.js" defer></script>
+  <script src="breeze/homeask.js" defer></script>
   <script src="breeze/boardrelay.js" defer></script>
   <script src="breeze/boardlayout.js" defer></script>
   <script src="breeze/board.js" defer></script>

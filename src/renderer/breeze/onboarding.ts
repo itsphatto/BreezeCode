@@ -35,7 +35,9 @@ const userWhoHtml = () => `<div class="who">${avatarHtml(user, '')}<b>${esc(disp
 const nameInput = $<HTMLTextAreaElement>('#obName');
 const termsBox = $<HTMLInputElement>('#obTerms'), accountNext = $<HTMLButtonElement>('#obAccountNext');
 function goStep(n: number): void {
-  const prev = step;
+  // Hidden sections can't be measured, so the logo's old spot is read before they swap (mid-flight: where it is on screen).
+  const prev = step, oldLogo = stepLogo(prev);
+  const from = oldLogo?.getClientRects().length ? oldLogo.getBoundingClientRect() : null;
   $$('.ob-prewarm').forEach(s => { s.classList.remove('ob-prewarm'); s.inert = false; });
   // Clicked on mid-flight: pieces still waiting under their ghosts are shown first, or their copies would be invisible.
   obBtnGhosts.forEach(g => g.remove());
@@ -63,7 +65,7 @@ function goStep(n: number): void {
   // Once set up, Home covers the sky with a panel of its own, so the sky goes (breeze.css).
   $('#onboard').classList.toggle('settled', appState.onboarded);
   syncTitleBar(); // Home's title bar is the theme's, setup's is the sky
-  playStep(prev, n, fromButtons, fromHeading, fromEls, leaving);
+  playStep(prev, n, oldLogo, from, fromButtons, fromHeading, fromEls, leaving);
 }
 $$('[data-next]').forEach(b => b.onclick = () => goStep(step + 1));
 // Home is built while the tools step is up, at idle, so the click that opens it doesn't also have to build it; then it
@@ -198,6 +200,12 @@ function lettersIn(h: HTMLElement, at = 0): void {
   const boxes = letterBoxes(h), dur = OB_D * .5;
   const stagger = boxes.length > 1 ? Math.max(6, (OB_D * 1.05 - at - dur) / (boxes.length - 1)) : 0;
   boxes.forEach((s, i) => obRun(s, LETTER_FRAMES, { duration: dur, delay: at + i * stagger, easing: OB_RISE }));
+}
+// The swirl travels from its old place to the new one, and from one step's size to the next's.
+function glideLogo(logo: HTMLElement, from: DOMRect): void {
+  const to = logo.getBoundingClientRect();
+  const dx = from.left + from.width / 2 - to.left - to.width / 2, dy = from.top + from.height / 2 - to.top - to.height / 2;
+  obRun(logo, [{ transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})` }, { transform: 'none' }], { duration: OB_D, easing: OB_EASE });
 }
 /* ----- The step's pieces grow out of the last step's: the sign-in choices merge
    back into one. A ghost per new piece carries a copy of the old piece to the
@@ -416,7 +424,8 @@ function morphPieces(from: ButtonShot[], to: HTMLElement[], text = false): HTMLE
 // What a step is made of, for its parts to come in one by one: nothing fades a group that a travelling piece sits in.
 const OB_GROUPS = '.ob-sheet, .ob-words, form, #obAccount, #obSignin, .ob-choices';
 const stepParts = (c: Element): Element[] => c.matches(OB_GROUPS) ? [...c.children].flatMap(stepParts) : [c];
-function playStep(prev: number, n: number, fromButtons: ButtonShot[] = [], fromHeading: ButtonShot[] = [], fromEls: HTMLElement[] = [], leaving: HTMLElement | null = null): void {
+function playStep(prev: number, n: number, oldLogo: HTMLElement | null, from: DOMRect | null,
+  fromButtons: ButtonShot[] = [], fromHeading: ButtonShot[] = [], fromEls: HTMLElement[] = [], leaving: HTMLElement | null = null): void {
   const el = stepEl(n), logo = stepLogo(n);
   const settled = () => {
     $('#onboard').classList.remove('ob-flying');
@@ -435,9 +444,10 @@ function playStep(prev: number, n: number, fromButtons: ButtonShot[] = [], fromH
       // Reduced motion: the new screen fades in, nothing travels.
       if (n !== STEP.home) [...el.children].forEach(c => obAnim(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease' }));
     } else {
-      // The leaving step's pieces that ghosts carry are hidden in it.
+      // The leaving step's pieces that ghosts carry are hidden in it (and its logo, if this step has one to glide to).
       const carried = [...fromEls];
-      if (logo) fadeAt(logo, OB_D * .2); // back on the welcome, the one step with a logo
+      if (logo && oldLogo && from) { glideLogo(logo, from); if (leaving?.contains(oldLogo)) carried.push(oldLogo); }
+      else if (logo) fadeAt(logo, OB_D * .2); // no logo on the screen it came from
       const heading = stepHeading(n);
       if (heading) {
         const back = fromHeading.length > 0, oldHeading = stepHeading(prev);
@@ -453,6 +463,7 @@ function playStep(prev: number, n: number, fromButtons: ButtonShot[] = [], fromH
         // on one clock with a gentle start (Home's first frame is a heavy one; a late frame mustn't jump far).
         obRun(el, [{ opacity: 0 }, { opacity: 1 }], { duration: OB_D * .72, easing: OB_FADE });
         obRun($('.home-main', el), [{ transform: 'translateY(16px) scale(.985)' }, { transform: 'none' }], { duration: OB_D * .72, easing: OB_EASE });
+        obRun($('.home-head', el), [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: OB_D * .62, delay: 90, easing: OB_EASE });
       }
       instantly(carried, () => carried.forEach(e => e.classList.add('ob-held')));
       if (leaving) {
@@ -574,9 +585,9 @@ nameInput.addEventListener('keydown', e => {
 // like the IDE's, so they keep the theme's colours there.
 function syncTitleBar(): void {
   const ob = $('#onboard');
-  const on = !ob.classList.contains('hidden') && !ob.classList.contains('screen-out') && !ob.classList.contains('screen-prep');
-  const home = !$('.home-step').classList.contains('hidden');
-  document.documentElement.classList.toggle('clear-bar', on && !home);
+  const on = !ob.classList.contains('hidden') && !ob.classList.contains('screen-out') && !ob.classList.contains('screen-prep')
+    && $('.home-step').classList.contains('hidden');
+  document.documentElement.classList.toggle('clear-bar', on);
 }
 new MutationObserver(syncTitleBar).observe($('#onboard'), { attributes: true, attributeFilter: ['class'] });
 syncTitleBar();
@@ -604,9 +615,20 @@ function avatarHtml(u: User | null, title: string): string {
 function renderUser(): void {
   const title = user ? `${user.name} · ${user.provider}` : 'Not signed in';
   $('#userChip').textContent = user ? `● ${user.name} · ${user.provider}` : 'Not signed in';
-  renderHomeContrib();
+  renderHomeGreeting();
   renderConnected();
 }
+function renderHomeGreeting(): void {
+  const who = displayName(), first = who?.split(/\s+/)[0];
+  // Signed out there is no one to welcome back, so it invites them in instead.
+  $('#homeGreet').textContent = (!appState.onboarded ? 'Ready when you are' : first ? 'Welcome back' : 'Welcome to Breeze') + (first ? ',' : '');
+  $('#homeLead').textContent = !appState.onboarded ? 'Open a folder, or just ask.'
+    : first ? timeGreeting()
+    : 'Sign in from Settings to bring your name and picture along, or just open a project.';
+  $('#homeName').textContent = first ?? '';
+  renderHomeContrib();
+}
+
 /* ----- Home: the GitHub account's contribution graph ----- */
 // Shown only while the signed-in account is a GitHub one. Asked for once per account (main keeps it ten minutes);
 // another account hides it until its own answer lands.

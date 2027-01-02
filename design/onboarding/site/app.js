@@ -20,6 +20,7 @@ const BRAND_ICONS                         = {
   antigravity: 'antigravity.png',
   opencode: 'opencode.svg',
   copilot: 'githubcopilot_white.png', // light theme swaps in githubcopilot.png (breeze.css)
+  instagram: 'instagram.png', facebook: 'facebook.png',
   local: 'ollama.svg',
   ollama: 'ollama.svg',
   gemini: 'gemini.svg',
@@ -103,9 +104,7 @@ function pairLetters(a          , b          )           {
 }
 // `width: false` keeps the box at its new width from the start (a heading in a centred row: easing its width slides
 // the row and rewraps the new words mid-morph); the old letters then start from where they stood on screen.
-// `apart: true` for a line whose words slide past each other: the old letters leave together first, and the new ones come
-// in once the kept ones have made room, so none is drawn over another.
-function morphText(el             , text        , layout             , { width = true, apart = false } = {})       {
+function morphText(el             , text        , layout             , { width = true } = {})       {
   stopTextMorph(el);
   if (el.textContent === text) return;
   // Out of sight it is a plain swap. Under the power saver a fade (one layer on the compositor) stands in for the
@@ -130,10 +129,6 @@ function morphText(el             , text        , layout             , { width =
   // also slide with the box as it eases; from the left, only the letters' own moves carry them.
   el.style.width = plain.width;
   el.style.textAlign = 'left';
-  // One line stays one line: wider letters wrapped the last word while the box was still easing open, and it flew in
-  // from the line below.
-  const { whiteSpace: wrapWas } = el.style;
-  if (land.every(c => Math.abs(c.y - land[0].y) < 1)) el.style.whiteSpace = 'nowrap';
   // The new text as letters, a word to a nowrap span, so they can move on their own and lines still break at spaces.
   // Letters that stay side by side move in one piece: drawn one by one their spacing differs a hair from the plain text.
   const old = before.map(c => c.ch), from = pairLetters(old, land.map(c => c.ch)), kept = new Set(from);
@@ -160,7 +155,7 @@ function morphText(el             , text        , layout             , { width =
   const anims              = [], ghosts                = [], soft = 'blur(4px)';
   const move = { duration: MORPH_MS, easing: MORPH_MOVE };
   // Letters that leave roll up and out, new ones roll up in from below, left to right a beat apart (capped for long text).
-  const roll = (i        ) => (apart ? 0 : Math.min(i, 24) * 12);
+  const roll = (i        ) => Math.min(i, 24) * 12;
   // Each letter sits at its landing spot until the plain text takes over at the end. They travel by left/top, not a
   // transform: a letter moved by a transform keeps the picture Chrome drew of it where it started, so it came to rest
   // up to a pixel off and popped into place when its animation ended.
@@ -168,7 +163,7 @@ function morphText(el             , text        , layout             , { width =
     const k = from[j], x = land[j].x - after[j].x, y = land[j].y - after[j].y;
     c.style.left = `${x}px`; c.style.top = `${y}px`;
     if (k >= 0) anims.push(c.animate([{ left: `${before[k].x - after[j].x}px`, top: `${before[k].y - after[j].y}px` }, { left: `${x}px`, top: `${y}px` }], move));
-    else anims.push(c.animate([{ opacity: 0, filter: soft, top: `calc(${y}px + .8em)` }, { opacity: 1, filter: 'blur(0)', top: `${y}px` }], { duration: MORPH_MS, delay: MORPH_MS * (apart ? .55 : .15) + roll(j), easing: MORPH_EASE, fill: 'backwards' }));
+    else anims.push(c.animate([{ opacity: 0, filter: soft, top: `calc(${y}px + .8em)` }, { opacity: 1, filter: 'blur(0)', top: `${y}px` }], { duration: MORPH_MS, delay: MORPH_MS * .15 + roll(j), easing: MORPH_EASE, fill: 'backwards' }));
   });
   // Letters that leave: a copy where each stood, blurring away.
   before.forEach((b, i) => {
@@ -183,7 +178,7 @@ function morphText(el             , text        , layout             , { width =
     const p = r.getBoundingClientRect();
     g.style.left = `${2 * b.x - (p.left - o.left)}px`; g.style.top = `${2 * b.y - (p.top - o.top)}px`;
     ghosts.push(g);
-    anims.push(g.animate([{ opacity: 1, filter: 'blur(0)', transform: 'none' }, { opacity: 0, filter: soft, transform: 'translateY(-.8em)' }], { duration: MORPH_MS * (apart ? .4 : .6), delay: roll(i), easing: MORPH_EASE, fill: 'both' }));
+    anims.push(g.animate([{ opacity: 1, filter: 'blur(0)', transform: 'none' }, { opacity: 0, filter: soft, transform: 'translateY(-.8em)' }], { duration: MORPH_MS * .6, delay: roll(i), easing: MORPH_EASE, fill: 'both' }));
   });
   if (width && Math.abs(w1 - w0) > .5) anims.push(el.animate([{ width: `${w0}px` }, { width: `${w1}px` }], move));
   let done = false;
@@ -196,7 +191,6 @@ function morphText(el             , text        , layout             , { width =
     el.style.height = heightWas;
     el.style.width = widthWas;
     el.style.textAlign = alignWas;
-    el.style.whiteSpace = wrapWas;
     el.textContent = text;
     if (textMorphs.get(el) === end) textMorphs.delete(el);
   };
@@ -220,7 +214,9 @@ const userWhoHtml = () => `<div class="who">${avatarHtml(user, '')}<b>${esc(disp
 const nameInput = $                     ('#obName');
 const termsBox = $                  ('#obTerms'), accountNext = $                   ('#obAccountNext');
 function goStep(n        )       {
-  const prev = step;
+  // Hidden sections can't be measured, so the logo's old spot is read before they swap (mid-flight: where it is on screen).
+  const prev = step, oldLogo = stepLogo(prev);
+  const from = oldLogo?.getClientRects().length ? oldLogo.getBoundingClientRect() : null;
   $$('.ob-prewarm').forEach(s => { s.classList.remove('ob-prewarm'); s.inert = false; });
   // Clicked on mid-flight: pieces still waiting under their ghosts are shown first, or their copies would be invisible.
   obBtnGhosts.forEach(g => g.remove());
@@ -245,10 +241,11 @@ function goStep(n        )       {
   // step shows; a scan landing mid-flight re-centred the whole step in one frame.
   if (n === STEP.name || n === STEP.agent || n === STEP.tools) detectTools().catch(() => { /* the step shows the error */ });
   if (n === STEP.home && Date.now() - homeReadyAt > 15_000) renderHome();
+  if (n === STEP.home) setTimeout(() => maybeStartTour(), 1500); // the tutorial, once (tour.ts)
   // Once set up, Home covers the sky with a panel of its own, so the sky goes (breeze.css).
   $('#onboard').classList.toggle('settled', appState.onboarded);
   syncTitleBar(); // Home's title bar is the theme's, setup's is the sky
-  playStep(prev, n, fromButtons, fromHeading, fromEls, leaving);
+  playStep(prev, n, oldLogo, from, fromButtons, fromHeading, fromEls, leaving);
 }
 $$('[data-next]').forEach(b => b.onclick = () => goStep(step + 1));
 // Home is built while the tools step is up, at idle, so the click that opens it doesn't also have to build it; then it
@@ -383,6 +380,12 @@ function lettersIn(h             , at = 0)       {
   const boxes = letterBoxes(h), dur = OB_D * .5;
   const stagger = boxes.length > 1 ? Math.max(6, (OB_D * 1.05 - at - dur) / (boxes.length - 1)) : 0;
   boxes.forEach((s, i) => obRun(s, LETTER_FRAMES, { duration: dur, delay: at + i * stagger, easing: OB_RISE }));
+}
+// The swirl travels from its old place to the new one, and from one step's size to the next's.
+function glideLogo(logo             , from         )       {
+  const to = logo.getBoundingClientRect();
+  const dx = from.left + from.width / 2 - to.left - to.width / 2, dy = from.top + from.height / 2 - to.top - to.height / 2;
+  obRun(logo, [{ transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})` }, { transform: 'none' }], { duration: OB_D, easing: OB_EASE });
 }
 /* ----- The step's pieces grow out of the last step's: the sign-in choices merge
    back into one. A ghost per new piece carries a copy of the old piece to the
@@ -601,7 +604,8 @@ function morphPieces(from              , to               , text = false)       
 // What a step is made of, for its parts to come in one by one: nothing fades a group that a travelling piece sits in.
 const OB_GROUPS = '.ob-sheet, .ob-words, form, #obAccount, #obSignin, .ob-choices';
 const stepParts = (c         )            => c.matches(OB_GROUPS) ? [...c.children].flatMap(stepParts) : [c];
-function playStep(prev        , n        , fromButtons               = [], fromHeading               = [], fromEls                = [], leaving                     = null)       {
+function playStep(prev        , n        , oldLogo                    , from                ,
+  fromButtons               = [], fromHeading               = [], fromEls                = [], leaving                     = null)       {
   const el = stepEl(n), logo = stepLogo(n);
   const settled = () => {
     $('#onboard').classList.remove('ob-flying');
@@ -620,9 +624,10 @@ function playStep(prev        , n        , fromButtons               = [], fromH
       // Reduced motion: the new screen fades in, nothing travels.
       if (n !== STEP.home) [...el.children].forEach(c => obAnim(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease' }));
     } else {
-      // The leaving step's pieces that ghosts carry are hidden in it.
+      // The leaving step's pieces that ghosts carry are hidden in it (and its logo, if this step has one to glide to).
       const carried = [...fromEls];
-      if (logo) fadeAt(logo, OB_D * .2); // back on the welcome, the one step with a logo
+      if (logo && oldLogo && from) { glideLogo(logo, from); if (leaving?.contains(oldLogo)) carried.push(oldLogo); }
+      else if (logo) fadeAt(logo, OB_D * .2); // no logo on the screen it came from
       const heading = stepHeading(n);
       if (heading) {
         const back = fromHeading.length > 0, oldHeading = stepHeading(prev);
@@ -637,7 +642,7 @@ function playStep(prev        , n        , fromButtons               = [], fromH
         // Setup's last Continue: Home fades up under the tools step as that fades away, and its panel settles in, all
         // on one clock with a gentle start (Home's first frame is a heavy one; a late frame mustn't jump far).
         obRun(el, [{ opacity: 0 }, { opacity: 1 }], { duration: OB_D * .72, easing: OB_FADE });
-        obRun($('.home-main', el), [{ transform: 'translateY(16px) scale(.985)' }, { transform: 'none' }], { duration: OB_D * .72, easing: OB_EASE });
+        obRun($('.home-shell', el), [{ transform: 'translateY(16px) scale(.985)' }, { transform: 'none' }], { duration: OB_D * .72, easing: OB_EASE });
         obRun($('.home-head', el), [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: OB_D * .62, delay: 90, easing: OB_EASE });
       }
       instantly(carried, () => carried.forEach(e => e.classList.add('ob-held')));
@@ -855,6 +860,7 @@ api.auth.onEvent(ev => {
   } else if (ev.t === 'done' && ev.user) {
     setUser(ev.user);
     signinView(false);
+    background(refreshAccounts());
     // On the account screen the row that replaces the buttons says it; the box to tick is what's next.
     if (signinRoot === onboardSignin) { if (!appState.onboarded && step === STEP.signIn) (termsBox.checked ? accountNext : termsBox).focus(); }
     else { toast(`Signed in as ${ev.user.name}`); closeModal(); }
@@ -888,80 +894,26 @@ const ICONS = {
   git: svg16('<path d="M8 1.6 14.4 8 8 14.4 1.6 8z" fill="#f05033"/><path d="M6.4 5.2v5.6M6.4 6.6 9.6 9.4" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/><circle cx="6.4" cy="10.6" r="1" fill="#fff"/><circle cx="9.6" cy="9.4" r="1" fill="#fff"/><circle cx="6.4" cy="5" r="1" fill="#fff"/>'),
   node: svg16('<path d="M8 1.3 13.8 4.6v6.8L8 14.7 2.2 11.4V4.6z" fill="#8cc84b" fill-opacity=".2" stroke="#8cc84b" stroke-width="1.2" stroke-linejoin="round"/><path d="M6 6.2v3.6M10 6.2v3.6M6 6.2l4 3.6" stroke="#8cc84b" stroke-width="1.2" stroke-linecap="round"/>'),
   py: svg16('<path d="M8 1.5c-3 0-3 1.3-3 2.3V6h3.2v.6H3.6C2.3 6.6 1.5 7.6 1.5 9.4s.8 2.9 2 2.9H5V10.5c0-1.2 1-2.2 2.2-2.2h3.3c1 0 1.8-.8 1.8-1.8V3.8c0-1.2-1.2-2.3-4.3-2.3z" fill="#3776ab"/><path d="M8 14.5c3 0 3-1.3 3-2.3V10H7.8v-.6h4.6c1.3 0 2.1-1 2.1-2.8s-.8-2.9-2-2.9H11v1.8c0 1.2-1 2.2-2.2 2.2H5.5c-1 0-1.8.8-1.8 1.8v2.7c0 1.2 1.2 2.3 4.3 2.3z" fill="#ffd43b"/>'),
-  cpp: '<svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-lang-cpp" width="16" height="16"/></svg>',
-  cs: badge('#68217a', '#ffffff', 'C#'),
-  java: '<svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-lang-java" width="16" height="16"/></svg>',
   rust: '<svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-lang-rust" width="16" height="16"/></svg>',
-  go: badge('#00add8', '#ffffff', 'GO', 5.4),
-  lua: svg16('<circle cx="7.5" cy="8.5" r="6" fill="#000080"/><circle cx="7.5" cy="8.5" r="6" fill="none" stroke="#7a7aff" stroke-width=".8"/><circle cx="10" cy="6" r="1.6" fill="#fff"/><circle cx="13.5" cy="2.5" r="1.4" fill="#7a7aff"/>'),
-  php: badge('#777bb4', '#ffffff', 'PHP', 4.6),
-  sql: svg16('<ellipse cx="8" cy="4" rx="5" ry="2" fill="#42a5f5" fill-opacity=".25" stroke="#42a5f5" stroke-width="1.2"/><path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2" fill="none" stroke="#42a5f5" stroke-width="1.2"/>'),
-  rb: svg16('<path d="M4 2.5h8l2.5 3.5L8 14 1.5 6z" fill="#cc342d" fill-opacity=".25" stroke="#cc342d" stroke-width="1.2" stroke-linejoin="round"/><path d="M1.5 6h13M5.5 6 8 14l2.5-8M4 2.5 5.5 6 8 2.5 10.5 6 12 2.5" fill="none" stroke="#cc342d" stroke-width=".9" stroke-linejoin="round"/>'),
-  kt: badge('#7f52ff', '#ffffff', 'KT', 5.4),
-  swift: badge('#f05138', '#ffffff', 'SW', 5.4),
-  dart: svg16('<path d="M4 1.5 1.5 4v7l3.2 3.5h7l2.8-2.8V6.5L9 1.5z" fill="#0175c2" fill-opacity=".25"/><path d="M4 1.5h5l5.5 5v5.2L4.7 1.9zM1.5 4l9 9.5h-5.8L1.5 11z" fill="#0175c2"/>'),
-  zig: badge('#f7a41d', '#1e1e1e', 'ZIG', 4.4),
-  scala: svg16('<path d="M4 2.5c3 .8 8 1 8 1v2.5s-5-.2-8-1zM4 6.8c3 .8 8 1 8 1v2.5s-5-.2-8-1zM4 11c3 .8 8 1 8 1v2.5s-5-.2-8-1z" fill="#dc322f"/>'),
-  elixir: svg16('<path d="M8.2 1.5c-2.5 2.6-4.7 6-4.7 8.6 0 2.4 2 4.4 4.5 4.4s4.5-1.8 4.5-4.3c0-3-2.6-4.3-2.6-6.6-1 1.3-1.5 2.3-1.7 3.4-.6-1.6-.4-3.7 0-5.5z" fill="#6e4a7e"/><path d="M6.2 9.5c-.3 1.5.4 3 1.8 3.3" fill="none" stroke="#c3a0d6" stroke-width=".9" stroke-linecap="round"/>'),
-  haskell: svg16('<path d="M1.5 13.5 5 8 1.5 2.5h2.6L7.6 8l-3.5 5.5z" fill="#5e5086"/><path d="M5.1 13.5 8.6 8 5.1 2.5h2.6l7 11h-2.6l-2.2-3.4-2.2 3.4z" fill="#8f4e8b"/><path d="M11.4 6.2h3.1v1.5h-2.2zM12.3 8.5h2.2V10h-1.2z" fill="#5e5086"/>'),
-  r: badge('#276dc3', '#ffffff', 'R'),
-  perl: badge('#39457e', '#ffffff', 'PL', 5.4),
-  groovy: badge('#4298b8', '#ffffff', 'GR', 5.4),
-  shell: svg16('<rect x="1.5" y="2.5" width="13" height="11" rx="2" fill="#4caf50" fill-opacity=".14" stroke="#4caf50" stroke-width="1.2"/><path d="m4.3 6 2.2 2-2.2 2M8 10.5h3.5" fill="none" stroke="#4caf50" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>'),
-  powershell: svg16('<path d="M3.4 2.5h11.1l-1.9 11H1.5z" fill="#012456" stroke="#2d7dd2" stroke-width="1" stroke-linejoin="round"/><path d="m5 5.4 3.1 2.6-3.7 2.6M8.3 10.6h2.9" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>'),
-  html: svg16('<path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5" fill="none" stroke="#f16529" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="m9 3.5-2 9" stroke="#f9a77d" stroke-width="1.4" stroke-linecap="round"/>'),
+  cpp: '<svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-lang-cpp" width="16" height="16"/></svg>',
+  java: '<svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-lang-java" width="16" height="16"/></svg>',
+  cs: badge('#68217a', '#ffffff', 'C#'),
 };
 /* ----- Setup's agent and build tools steps: rows of logos. A gray one isn't on this computer; picking it turns the
    step's button into its install ----- */
-// Every build tool and language server Settings lists (main.ts sys:detect, lsp.ts INSTALL): what each is for, and its logo (ICONS).
-const OB_TOOLS                                                               = {
+// What each build tool is for, and its logo (ICONS). `under`: comes with that one, so it is only named when it alone is missing.
+// Rust links with the C/C++ compiler (rustc calls gcc/clang), Maven needs a JDK, and most agents install with Node.js.
+const OB_TOOLS                                                                               = {
   git: { name: 'Git', what: 'Saves versions of your work', icon: 'git' },
   node: { name: 'Node.js', what: 'Runs JavaScript, and installs most agents', icon: 'node' },
   python: { name: 'Python', what: 'Runs Python projects', icon: 'py' },
-  cc: { name: 'C/C++', what: 'Builds C, C++ and Rust projects', icon: 'cpp' },
-  dotnet: { name: 'C#', what: 'Builds C# projects', icon: 'cs' },
-  java: { name: 'Java', what: 'Builds Java projects', icon: 'java' },
-  maven: { name: 'Maven', what: 'Builds bigger Java projects, and needs Java too', icon: 'java' },
   rust: { name: 'Rust', what: 'Builds Rust projects', icon: 'rust' },
-  cargo: { name: 'Cargo', what: 'Builds Rust projects, and comes with Rust', icon: 'rust' },
-  go: { name: 'Go', what: 'Builds Go projects', icon: 'go' },
-  dlv: { name: 'Delve', what: 'Debugs Go projects, and needs Go too', icon: 'go' },
-  lua: { name: 'Lua', what: 'Runs Lua scripts', icon: 'lua' },
-  php: { name: 'PHP', what: 'Runs PHP projects', icon: 'php' },
-  sqlite: { name: 'SQLite', what: 'Runs SQL files', icon: 'sql' },
-  ruby: { name: 'Ruby', what: 'Runs Ruby projects', icon: 'rb' },
-  kotlin: { name: 'Kotlin', what: 'Builds Kotlin projects', icon: 'kt' },
-  swift: { name: 'Swift', what: 'Builds Swift projects', icon: 'swift' },
-  dart: { name: 'Dart', what: 'Runs Dart projects', icon: 'dart' },
-  zig: { name: 'Zig', what: 'Builds Zig projects', icon: 'zig' },
-  scala: { name: 'Scala', what: 'Builds Scala projects', icon: 'scala' },
-  elixir: { name: 'Elixir', what: 'Runs Elixir projects', icon: 'elixir' },
-  haskell: { name: 'Haskell', what: 'Builds Haskell projects', icon: 'haskell' },
-  r: { name: 'R', what: 'Runs R scripts', icon: 'r' },
-  perl: { name: 'Perl', what: 'Runs Perl scripts', icon: 'perl' },
-  groovy: { name: 'Groovy', what: 'Runs Groovy scripts', icon: 'groovy' },
-  bash: { name: 'Bash', what: 'Runs shell scripts', icon: 'shell' },
-  zsh: { name: 'Zsh', what: 'Runs Zsh scripts', icon: 'shell' },
-  powershell: { name: 'PowerShell', what: 'Runs PowerShell scripts', icon: 'powershell' },
-  'lsp-python': { name: 'Python checks', what: 'Checks Python code as you type, and needs Node.js to install', icon: 'py' },
-  'lsp-rust': { name: 'Rust checks', what: 'Checks Rust code as you type, and needs Rust to install', icon: 'rust' },
-  'lsp-go': { name: 'Go checks', what: 'Checks Go code as you type, and needs Go to install', icon: 'go' },
-  'lsp-clangd': { name: 'C/C++ checks', what: 'Checks C/C++ code as you type', icon: 'cpp' },
-  'lsp-csharp': { name: 'C# checks', what: 'Checks C# code as you type, and needs the .NET SDK to install', icon: 'cs' },
-  'lsp-css': { name: 'Web checks', what: 'Checks CSS, HTML and JSON code as you type, and needs Node.js to install', icon: 'html' },
-  'lsp-java': { name: 'Java checks', what: 'Checks Java code as you type', icon: 'java' },
-  'lsp-php': { name: 'PHP checks', what: 'Checks PHP code as you type, and needs Node.js to install', icon: 'php' },
-  'lsp-ruby': { name: 'Ruby checks', what: 'Checks Ruby code as you type, and needs Ruby to install', icon: 'rb' },
-  'lsp-kotlin': { name: 'Kotlin checks', what: 'Checks Kotlin code as you type', icon: 'kt' },
-  'lsp-swift': { name: 'Swift checks', what: 'Checks Swift code as you type, and comes with Swift', icon: 'swift' },
-  'lsp-dart': { name: 'Dart checks', what: 'Checks Dart code as you type, and comes with Dart', icon: 'dart' },
-  'lsp-zig': { name: 'Zig checks', what: 'Checks Zig code as you type', icon: 'zig' },
-  'lsp-scala': { name: 'Scala checks', what: 'Checks Scala code as you type, and needs Coursier to install', icon: 'scala' },
-  'lsp-elixir': { name: 'Elixir checks', what: 'Checks Elixir code as you type', icon: 'elixir' },
-  'lsp-haskell': { name: 'Haskell checks', what: 'Checks Haskell code as you type, and needs GHCup to install', icon: 'haskell' },
-  'lsp-r': { name: 'R checks', what: 'Checks R code as you type, and needs R to install', icon: 'r' },
-  'lsp-perl': { name: 'Perl checks', what: 'Checks Perl code as you type, and needs Node.js to install', icon: 'perl' },
-  'lsp-groovy': { name: 'Groovy checks', what: 'Checks Groovy code as you type', icon: 'groovy' },
+  cargo: { name: 'Cargo', what: 'Builds Rust projects', icon: 'rust', under: 'rust' },
+  'lsp-rust': { name: 'Rust checks', what: 'Checks Rust code as you type', icon: 'rust', under: 'rust' },
+  cc: { name: 'C++', what: 'Builds C, C++ and Rust projects', icon: 'cpp' },
+  java: { name: 'Java', what: 'Builds Java projects', icon: 'java' },
+  maven: { name: 'Maven', what: 'Builds bigger Java projects, and needs Java too', icon: 'java', under: 'java' },
+  dotnet: { name: 'C#', what: 'Builds C# projects', icon: 'cs' },
 };
 let obLooking = false, obScanError = '';
 let obAgentPick                = null; // an agent that isn't here yet, picked to install; it becomes the main one once found
@@ -978,9 +930,11 @@ function obTools()                 {
   const d = appState.detect;
   if (!d) return [];
   const byId = new Map                      ([...d.tools, ...(d.servers ?? [])].map(t => [t.id, t]));
-  return Object.entries(OB_TOOLS).flatMap(([id, { name }]) => {
-    const t = byId.get(id);
-    return t ? [{ ...t, name }] : [];
+  return Object.entries(OB_TOOLS).flatMap(([id, { name, under }]) => {
+    const t = byId.get(id), main = under ? byId.get(under) : undefined;
+    // Rust's parts come with it, so they show only when Rust is here without them. Maven installs by itself.
+    const folded = main && (under === 'rust' ? t?.found || !main.found : t?.found && main.found);
+    return !t || folded ? [] : [{ ...t, name }];
   });
 }
 // How the installs started from this step are doing.
@@ -1003,7 +957,7 @@ function obAgentsHtml()         {
 }
 function obBuildToolsHtml()         {
   const tools = obTools();
-  const group = (label        , id        , list                ) => !list.length ? '' : `<div class="ob-group" data-part="${list.length / tools.length}" role="group" aria-labelledby="${id}"><p class="ob-small" id="${id}">${label}</p><div class="ob-logos">${list.map(t => {
+  const group = (label        , id        , list                ) => !list.length ? '' : `<div class="ob-group" role="group" aria-labelledby="${id}"><p class="ob-small" id="${id}">${label}</p><div class="ob-logos">${list.map(t => {
     const { icon, what } = OB_TOOLS[t.id], body = `${ICONS[icon]}<span>${esc(t.name)}</span>`;
     return t.found ? `<span class="ob-have" title="${escAttr(obVersion(t))}">${body}</span>`
       : `<button class="ob-pick" type="button" data-pick="${escAttr(t.id)}" title="${escAttr(what)}">${body}</button>`;
@@ -1037,8 +991,6 @@ function syncObPicks()       {
   $$('[data-pick]', $('#obAgentList')).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pick === lit?.id)));
   $$('[data-pick]', $('#obToolList')).forEach(b => b.setAttribute('aria-pressed', String(obToolPicks.has(b.dataset.pick ?? ''))));
   const get = wanted && obInstalls.get(wanted.id) !== 'running';
-  $('#obAgentNext').classList.toggle('ob-get', !!get);
-  $('#obToolsNext').classList.toggle('ob-get', !!picked.length);
   sayOb($('#obAgentNext > span'), get ? `Get ${wanted.name}` : main ? `Continue with ${main.name}` : 'Continue');
   sayOb($('#obToolsNext > span'), !picked.length ? 'Continue' : `Get ${picked.length === 1 ? picked[0].name : `${picked.length} tools`} and continue`);
   if (picked.length) sayOb($('#obToolsSkip > span'), `Continue without ${picked.length === 1 ? 'it' : 'them'}`); // unpicked, it fades out as it was
@@ -1099,10 +1051,8 @@ $('#obToolsNext').onclick = () => {
   const picked = obTools().filter(t => obToolPicks.has(t.id));
   if (!picked.length) { goStep(STEP.home); return; }
   obStarting = true;
-  // Some come in one install (Rust and Cargo, Git and Bash): it runs once.
-  const from = (t              ) => t.cmd || t.url, installs = picked.filter((t, i) => picked.findIndex(o => from(o) === from(t)) === i);
-  background(Promise.all(installs.map(startObInstall)).then(ok => {
-    installs.forEach((t, i) => { if (ok[i]) picked.filter(o => from(o) === from(t)).forEach(o => obToolPicks.delete(o.id)); });
+  background(Promise.all(picked.map(startObInstall)).then(ok => {
+    picked.forEach((t, i) => { if (ok[i]) obToolPicks.delete(t.id); });
     if (ok.every(Boolean) && step === STEP.tools) goStep(STEP.home); else refreshObTools();
   }).finally(() => { obStarting = false; }));
 };

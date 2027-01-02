@@ -278,55 +278,19 @@ function bindToolButtons(root: HTMLElement): void {
 }
 /* ----- Setup's agent and build tools steps: rows of logos. A gray one isn't on this computer; picking it turns the
    step's button into its install ----- */
-// Every build tool and language server Settings lists (main.ts sys:detect, lsp.ts INSTALL): what each is for, and its logo (ICONS).
-const OB_TOOLS: Record<string, { name: string; what: string; icon: string }> = {
+// What each build tool is for, and its logo (ICONS). `under`: comes with that one, so it is only named when it alone is missing.
+// Rust links with the C/C++ compiler (rustc calls gcc/clang), Maven needs a JDK, and most agents install with Node.js.
+const OB_TOOLS: Record<string, { name: string; what: string; icon: string; under?: string }> = {
   git: { name: 'Git', what: 'Saves versions of your work', icon: 'git' },
   node: { name: 'Node.js', what: 'Runs JavaScript, and installs most agents', icon: 'node' },
   python: { name: 'Python', what: 'Runs Python projects', icon: 'py' },
-  cc: { name: 'C/C++', what: 'Builds C, C++ and Rust projects', icon: 'cpp' },
-  dotnet: { name: 'C#', what: 'Builds C# projects', icon: 'cs' },
-  java: { name: 'Java', what: 'Builds Java projects', icon: 'java' },
-  maven: { name: 'Maven', what: 'Builds bigger Java projects, and needs Java too', icon: 'java' },
   rust: { name: 'Rust', what: 'Builds Rust projects', icon: 'rust' },
-  cargo: { name: 'Cargo', what: 'Builds Rust projects, and comes with Rust', icon: 'rust' },
-  go: { name: 'Go', what: 'Builds Go projects', icon: 'go' },
-  dlv: { name: 'Delve', what: 'Debugs Go projects, and needs Go too', icon: 'go' },
-  lua: { name: 'Lua', what: 'Runs Lua scripts', icon: 'lua' },
-  php: { name: 'PHP', what: 'Runs PHP projects', icon: 'php' },
-  sqlite: { name: 'SQLite', what: 'Runs SQL files', icon: 'sql' },
-  ruby: { name: 'Ruby', what: 'Runs Ruby projects', icon: 'rb' },
-  kotlin: { name: 'Kotlin', what: 'Builds Kotlin projects', icon: 'kt' },
-  swift: { name: 'Swift', what: 'Builds Swift projects', icon: 'swift' },
-  dart: { name: 'Dart', what: 'Runs Dart projects', icon: 'dart' },
-  zig: { name: 'Zig', what: 'Builds Zig projects', icon: 'zig' },
-  scala: { name: 'Scala', what: 'Builds Scala projects', icon: 'scala' },
-  elixir: { name: 'Elixir', what: 'Runs Elixir projects', icon: 'elixir' },
-  haskell: { name: 'Haskell', what: 'Builds Haskell projects', icon: 'haskell' },
-  r: { name: 'R', what: 'Runs R scripts', icon: 'r' },
-  perl: { name: 'Perl', what: 'Runs Perl scripts', icon: 'perl' },
-  groovy: { name: 'Groovy', what: 'Runs Groovy scripts', icon: 'groovy' },
-  bash: { name: 'Bash', what: 'Runs shell scripts', icon: 'shell' },
-  zsh: { name: 'Zsh', what: 'Runs Zsh scripts', icon: 'shell' },
-  powershell: { name: 'PowerShell', what: 'Runs PowerShell scripts', icon: 'powershell' },
-  'lsp-python': { name: 'Python checks', what: 'Checks Python code as you type, and needs Node.js to install', icon: 'py' },
-  'lsp-rust': { name: 'Rust checks', what: 'Checks Rust code as you type, and needs Rust to install', icon: 'rust' },
-  'lsp-go': { name: 'Go checks', what: 'Checks Go code as you type, and needs Go to install', icon: 'go' },
-  'lsp-clangd': { name: 'C/C++ checks', what: 'Checks C/C++ code as you type', icon: 'cpp' },
-  'lsp-csharp': { name: 'C# checks', what: 'Checks C# code as you type, and needs the .NET SDK to install', icon: 'cs' },
-  'lsp-css': { name: 'Web checks', what: 'Checks CSS, HTML and JSON code as you type, and needs Node.js to install', icon: 'html' },
-  'lsp-java': { name: 'Java checks', what: 'Checks Java code as you type', icon: 'java' },
-  'lsp-php': { name: 'PHP checks', what: 'Checks PHP code as you type, and needs Node.js to install', icon: 'php' },
-  'lsp-ruby': { name: 'Ruby checks', what: 'Checks Ruby code as you type, and needs Ruby to install', icon: 'rb' },
-  'lsp-kotlin': { name: 'Kotlin checks', what: 'Checks Kotlin code as you type', icon: 'kt' },
-  'lsp-swift': { name: 'Swift checks', what: 'Checks Swift code as you type, and comes with Swift', icon: 'swift' },
-  'lsp-dart': { name: 'Dart checks', what: 'Checks Dart code as you type, and comes with Dart', icon: 'dart' },
-  'lsp-zig': { name: 'Zig checks', what: 'Checks Zig code as you type', icon: 'zig' },
-  'lsp-scala': { name: 'Scala checks', what: 'Checks Scala code as you type, and needs Coursier to install', icon: 'scala' },
-  'lsp-elixir': { name: 'Elixir checks', what: 'Checks Elixir code as you type', icon: 'elixir' },
-  'lsp-haskell': { name: 'Haskell checks', what: 'Checks Haskell code as you type, and needs GHCup to install', icon: 'haskell' },
-  'lsp-r': { name: 'R checks', what: 'Checks R code as you type, and needs R to install', icon: 'r' },
-  'lsp-perl': { name: 'Perl checks', what: 'Checks Perl code as you type, and needs Node.js to install', icon: 'perl' },
-  'lsp-groovy': { name: 'Groovy checks', what: 'Checks Groovy code as you type', icon: 'groovy' },
+  cargo: { name: 'Cargo', what: 'Builds Rust projects', icon: 'rust', under: 'rust' },
+  'lsp-rust': { name: 'Rust checks', what: 'Checks Rust code as you type', icon: 'rust', under: 'rust' },
+  cc: { name: 'C++', what: 'Builds C, C++ and Rust projects', icon: 'cpp' },
+  java: { name: 'Java', what: 'Builds Java projects', icon: 'java' },
+  maven: { name: 'Maven', what: 'Builds bigger Java projects, and needs Java too', icon: 'java', under: 'java' },
+  dotnet: { name: 'C#', what: 'Builds C# projects', icon: 'cs' },
 };
 let obLooking = false, obScanError = '';
 let obAgentPick: string | null = null; // an agent that isn't here yet, picked to install; it becomes the main one once found
@@ -343,9 +307,11 @@ function obTools(): DetectedTool[] {
   const d = appState.detect;
   if (!d) return [];
   const byId = new Map<string, DetectedTool>([...d.tools, ...(d.servers ?? [])].map(t => [t.id, t]));
-  return Object.entries(OB_TOOLS).flatMap(([id, { name }]) => {
-    const t = byId.get(id);
-    return t ? [{ ...t, name }] : [];
+  return Object.entries(OB_TOOLS).flatMap(([id, { name, under }]) => {
+    const t = byId.get(id), main = under ? byId.get(under) : undefined;
+    // Rust's parts come with it, so they show only when Rust is here without them. Maven installs by itself.
+    const folded = main && (under === 'rust' ? t?.found || !main.found : t?.found && main.found);
+    return !t || folded ? [] : [{ ...t, name }];
   });
 }
 // How the installs started from this step are doing.
@@ -368,7 +334,7 @@ function obAgentsHtml(): string {
 }
 function obBuildToolsHtml(): string {
   const tools = obTools();
-  const group = (label: string, id: string, list: DetectedTool[]) => !list.length ? '' : `<div class="ob-group" data-part="${list.length / tools.length}" role="group" aria-labelledby="${id}"><p class="ob-small" id="${id}">${label}</p><div class="ob-logos">${list.map(t => {
+  const group = (label: string, id: string, list: DetectedTool[]) => !list.length ? '' : `<div class="ob-group" role="group" aria-labelledby="${id}"><p class="ob-small" id="${id}">${label}</p><div class="ob-logos">${list.map(t => {
     const { icon, what } = OB_TOOLS[t.id], body = `${ICONS[icon]}<span>${esc(t.name)}</span>`;
     return t.found ? `<span class="ob-have" title="${escAttr(obVersion(t))}">${body}</span>`
       : `<button class="ob-pick" type="button" data-pick="${escAttr(t.id)}" title="${escAttr(what)}">${body}</button>`;
@@ -402,8 +368,6 @@ function syncObPicks(): void {
   $$('[data-pick]', $('#obAgentList')).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pick === lit?.id)));
   $$('[data-pick]', $('#obToolList')).forEach(b => b.setAttribute('aria-pressed', String(obToolPicks.has(b.dataset.pick ?? ''))));
   const get = wanted && obInstalls.get(wanted.id) !== 'running';
-  $('#obAgentNext').classList.toggle('ob-get', !!get);
-  $('#obToolsNext').classList.toggle('ob-get', !!picked.length);
   sayOb($('#obAgentNext > span'), get ? `Get ${wanted.name}` : main ? `Continue with ${main.name}` : 'Continue');
   sayOb($('#obToolsNext > span'), !picked.length ? 'Continue' : `Get ${picked.length === 1 ? picked[0].name : `${picked.length} tools`} and continue`);
   if (picked.length) sayOb($('#obToolsSkip > span'), `Continue without ${picked.length === 1 ? 'it' : 'them'}`); // unpicked, it fades out as it was
@@ -464,10 +428,8 @@ $('#obToolsNext').onclick = () => {
   const picked = obTools().filter(t => obToolPicks.has(t.id));
   if (!picked.length) { goStep(STEP.home); return; }
   obStarting = true;
-  // Some come in one install (Rust and Cargo, Git and Bash): it runs once.
-  const from = (t: DetectedTool) => t.cmd || t.url, installs = picked.filter((t, i) => picked.findIndex(o => from(o) === from(t)) === i);
-  background(Promise.all(installs.map(startObInstall)).then(ok => {
-    installs.forEach((t, i) => { if (ok[i]) picked.filter(o => from(o) === from(t)).forEach(o => obToolPicks.delete(o.id)); });
+  background(Promise.all(picked.map(startObInstall)).then(ok => {
+    picked.forEach((t, i) => { if (ok[i]) obToolPicks.delete(t.id); });
     if (ok.every(Boolean) && step === STEP.tools) goStep(STEP.home); else refreshObTools();
   }).finally(() => { obStarting = false; }));
 };
@@ -769,7 +731,8 @@ function renderAgentBar(): void {
   renderPromptModels();
   updateScmGenBtn();
   paintReadyAgents();
-  if (typeof renderBoardModels === 'function') renderBoardModels(); // the Agent board's boxes show the same model and effort
+  if (typeof renderHomeAsk === 'function') renderHomeAsk(); // Home's prompt box shows the same model and effort
+  if (typeof renderBoardModels === 'function') renderBoardModels(); // and so do the Agent board's boxes
   if (typeof paintAgentMarks === 'function') paintAgentMarks(); // the board button and the title bar wear the default agent's logo
 }
 
@@ -823,25 +786,40 @@ function openAgentPicker(toKey = false): void {
 }
 
 /* ----- Home: jump back into a recent project, or start one ----- */
-// null until the first list arrives, so Home doesn't flash its new-user layout.
+// null until the first list arrives, so Home shows placeholder rows instead of flashing its empty layout.
 let homeRecent: RecentFolder[] | null = null;
 let homeSeq = 0;
+// Long paths keep their end, the part that tells two projects apart.
+const shortPath = (p: string, max = 52) => p.length > max ? `…${p.slice(-(max - 1))}` : p;
 // No Scan button: Home looks again as it opens and on each section (the cards redraw when the scan lands).
 function scanForHome(): void {
   if (appState.detect) autoRescan();
   else detectTools().catch(() => { /* the cards show the error */ });
 }
-// What Home shows: its own page ('session'), or one agent's usage ('agent', from Settings).
+// What shows under Home's sky: the chats, calendar and usage ('session'), or one agent's usage ('agent'), for which the
+// sky shrinks to a strip. The strip's box is the same prompt box, so a message half written stays in it.
 function showHomeView(view: string): void {
   const main = $('.home-main');
-  if (main.dataset.view !== view) {
+  if (main.dataset.view === view) { if (view === 'agent') loadAgentDash(); return; }
+  const change = () => {
     main.dataset.view = view;
     $$('.home-view').forEach(v => v.classList.toggle('hidden', v.dataset.view !== view));
+    if (view === 'session') renderHomeChats(true);
     main.scrollTop = 0;
     // Coming to the page, the bars rise in afresh rather than morph from the last visit's.
-    if (view === 'agent') { dashDrawn = dashSized = ''; $('#adBars').textContent = ''; }
-  }
-  if (view === 'agent') loadAgentDash();
+    if (view === 'agent') { dashDrawn = dashSized = ''; $('#adBars').textContent = ''; loadAgentDash(); }
+  };
+  // The sky grows and shrinks between its two sizes (a view transition, .home-morph in breeze.css).
+  const root = document.documentElement;
+  if (!main.getClientRects().length || !document.startViewTransition || motionOff() || matchMedia('(prefers-reduced-motion: reduce)').matches
+    || [...root.classList].some(c => c.endsWith('-morph') || c === 'scm-fade')) { change(); return; }
+  root.classList.add('home-morph');
+  const done = () => root.classList.remove('home-morph');
+  startMorph(change).finished.then(done, done);
+}
+function closeHomeUsage(): void {
+  showHomeView('session');
+  $('#homeLimits').querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
 }
 
 /* ----- Home → Agent: one agent's token use, and the other agents ----- */
@@ -1304,26 +1282,36 @@ $('#adBars').addEventListener('pointerover', e => {
   if (b) { clearTimeout(dashTipHide); showDashTip(b); } else hideDashTip();
 });
 $('#adBars').addEventListener('pointerleave', hideDashTip);
-$('#homeLogo').onclick = $('#homeToHome').onclick = () => showHomeView('session');
+$('#homeLogo').onclick = () => showHomeView('session');
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.defaultPrevented || $('.home-main').dataset.view !== 'agent' || !$('.home-main').getClientRects().length) return;
   if (modalOpen() || $('#menuRoot .menu', document) || (e.target as HTMLElement).closest?.('textarea, input')) return;
-  showHomeView('session');
+  closeHomeUsage();
 });
-function renderHome(): void {
+// rise: false when Home is already up and only its data is refreshed, so the chats don't come in twice.
+function renderHome(rise = true): void {
   showHomeView('session');
   background(offerInvite());
-  renderHomeContrib();
+  renderHomeGreeting();
   scanForHome();
+  renderHomeAsk();
+  loadHomeChats(rise);
   const seq = ++homeSeq;
-  background(api.fs.recent(true).catch(() => [] as RecentFolder[]).then(list => {
+  background(api.fs.recent().catch(() => [] as RecentFolder[]).then(list => {
     if (seq !== homeSeq) return;
     homeRecent = list;
-    renderHomeRecent();
+    renderHomeAsk();
+    readHomeChats();
+    renderHomeChats();
     loadHomeTokens();
   }));
 }
+// The folder a project sits in: its button names the project itself.
 const parentDir = (p: string) => p.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, '') || p;
+const recentDay = (at: number) => {
+  const today = new Date().setHours(0, 0, 0, 0);
+  return at >= today ? 'Today' : at >= new Date(today).setDate(new Date(today).getDate() - 1) ? 'Yesterday' : timeAgo(at);
+};
 // Opening a project from Home goes back to the page it was left on: the Agent board if it was there, else the editor.
 function leaveHome(): void {
   if (rootInfo && store.get<string>(projectScreenKey(rootInfo.root), '') === '#board') returnToBoard();
@@ -1335,25 +1323,32 @@ function goHome(): void {
   goStep(STEP.home);
 }
 $('#logoHome').onclick = goHome;
-// A folder or a file off the Recent list.
-async function openFromHome(p: string): Promise<void> {
-  if (rootInfo?.root !== p || rootInfo.solo) {
-    if (!(await confirmDiscard())) return;
-    try { await openPicked(await api.fs.openRecent(p)); } catch (e) { toastError(errMsg(e)); renderHome(); return; }
+async function openFromHome(dir: string, row?: HTMLElement): Promise<void> {
+  const r = homeRecent?.find(x => x.path === dir);
+  // A folder that's gone can't be opened, so picking it takes it off the list.
+  if (r?.missing) {
+    homeRecent = (homeRecent ?? []).filter(x => x.path !== dir);
+    renderHomeAsk();
+    homeChatsSoon();
+    background(api.fs.forgetRecent(dir).then(() => toast(`${r.name} was moved or deleted, so it's off the list`)));
+    return;
   }
+  if (rootInfo?.root !== dir) {
+    if (!(await confirmDiscard())) return;
+    row?.classList.add('busy');
+    try { await loadWorkspace(homeAskPicked?.root === dir ? homeAskPicked : await api.fs.openRecent(dir)); } catch (e) { row?.classList.remove('busy'); toastError(errMsg(e)); renderHome(); return; }
+  }
+  store.set('breeze.homeAskDir', dir); // back on Home, the agent works in the folder opened last
   enterIde(); // the editor by name: chats have their own way to the board
 }
-// Off the list only; the file or folder itself is left alone.
-function forgetFromHome(p: string): void {
-  const r = homeRecent?.find(x => x.path === p);
+// The × beside a project: off the list only; the folder itself is left alone.
+function forgetFromHome(dir: string): void {
+  const r = homeRecent?.find(x => x.path === dir);
   if (!r) return;
-  homeRecent = (homeRecent ?? []).filter(x => x.path !== p);
-  renderHomeRecent();
-  background(api.fs.forgetRecent(p).then(() => toast(`Removed ${r.name} from Recent`)));
-}
-async function openPicked(r: RootInfo | LaunchInfo): Promise<void> {
-  if (rootInfo?.root !== r.root || !!rootInfo.solo !== !!r.solo) await loadWorkspace(r);
-  if ('open' in r && r.open) openFile(r.open);
+  homeRecent = (homeRecent ?? []).filter(x => x.path !== dir);
+  renderHomeAsk();
+  homeChatsSoon(); // its chats go with it
+  background(api.fs.forgetRecent(dir).then(() => toast(`Removed ${r.name} from Recent`)));
 }
 // "Open folder" picks an existing folder; "Create new" makes a new, empty project folder. Both open it.
 async function chooseProject(create: boolean): Promise<void> {
@@ -1371,24 +1366,24 @@ async function chooseFile(): Promise<void> {
   if (!(await confirmDiscard())) return;
   const r = await api.fs.openFile();
   if (!r) return;
-  await openPicked(r);
+  if (rootInfo?.root !== r.root) await loadWorkspace(r);
+  if (r.open) openFile(r.open);
   toast(`Opened ${r.open ?? r.name}`);
   enterIde();
 }
-// "New file" goes straight to an empty editor of its own: the folder that was open is closed first. Its name is ready to
-// be typed over in the Explorer; Enter goes on to the text. The file is written once it is saved or run, which asks where
-// to put it (see saveUntitled).
+// "New file" asks only for a name, then opens it in an empty editor of its own: the folder that was open is closed
+// first. The file is written once it is saved or run, which asks where to put it (see saveUntitled).
 async function newUntitledFile(): Promise<void> {
+  const name = (await askName('New file', 'untitled.txt', 'Create'))?.replaceAll('\\', '/').split('/').pop()?.trim();
+  if (!name) return;
   if (rootInfo && !(await closeFolderCmd())) return;
   enterIde();
-  const b = untitledBuffer('untitled.txt');
+  const b = untitledBuffer(name);
   openTabs.push(b.path);
-  showView('files', true);
   setActive(b.path);
-  await renameEntry(b.path);
-  if (document.activeElement === $('#tree')) b.ta?.focus(); // not when a click ended it by going elsewhere
+  b.ta?.focus();
 }
-// Clone a repository and Join a session each open a small box under their row. They are native popovers: Esc or a
+// Clone a repository and Join a session each open a small box under their button. They are native popovers: Esc or a
 // click elsewhere closes them and the focus goes back. What went wrong stays in the box, so the link can be fixed.
 const cloneForm = $<HTMLFormElement>('#homeClone'), cloneUrl = $<HTMLInputElement>('#homeCloneUrl');
 const joinForm = $<HTMLFormElement>('#homeJoinPop'), joinLink = $<HTMLInputElement>('#homeJoinLink');
@@ -1512,6 +1507,8 @@ function swapSettled(seq: number): void {
   afterSwapQueue = [];
   for (const fn of queue) { try { fn(); } catch (e) { console.error(e); } }
 }
+// What was clicked on Home to open the chats page, which grows out of it as a menu does out of its button (openFrom).
+let popFrom: DOMRect | null = null;
 function swapScreen(to: string): void {
   store.set(SCREEN_KEY, to);
   if (rootInfo && (to === '#ide' || to === '#board')) store.set(projectScreenKey(rootInfo.root), to);
@@ -1557,8 +1554,10 @@ function swapScreen(to: string): void {
     && ![...root.classList].some(c => c.endsWith('-morph') || c === 'scm-fade')) {
     next.classList.add('screen-prep');
     prev.classList.add('page-vt');
+    const pop = prev.id === 'onboard' && next.id === 'board' ? popFrom : null;
     root.classList.add('page-morph');
-    const done = () => { root.classList.remove('page-morph'); for (const el of screens) el.classList.remove('page-vt'); swapSettled(seq); };
+    root.classList.toggle('page-pop', !!pop);
+    const done = () => { root.classList.remove('page-morph', 'page-pop'); for (const el of screens) el.classList.remove('page-vt'); swapSettled(seq); };
     startMorph(() => {
       if (seq !== swapSeq) return; // switched again before it played
       prev.classList.remove('page-vt', 'screen-out', 'screen-soft');
@@ -1566,6 +1565,10 @@ function swapScreen(to: string): void {
       next.classList.remove('screen-prep');
       next.classList.add('page-vt');
       if (next.id === 'ide') terminalBack();
+      if (pop) {
+        const page = boardMain.getBoundingClientRect();
+        root.style.setProperty('--pop-at', `${pop.left + pop.width / 2 - page.left}px ${pop.top + pop.height / 2 - page.top}px`);
+      }
     }).finished.then(done, done);
     return;
   }

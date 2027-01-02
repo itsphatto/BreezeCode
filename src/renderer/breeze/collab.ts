@@ -318,8 +318,7 @@ async function collabCreate(dir: boolean, into?: string): Promise<void> {
 }
 async function collabRename(rel: string): Promise<void> {
   if (collab.role !== 'edit') { toast('You can only read in this session'); return; }
-  for (let d = dirName(rel); d; d = dirName(d)) collabExpanded.add(d);
-  const name = (await nameInTree({ dir: '', folder: false, rename: collabBufferPath(rel) }, 'Rename', baseName(rel), 'Rename'))?.trim();
+  const name = (await askName('Rename', baseName(rel), 'Rename'))?.trim();
   if (!name || name === baseName(rel)) return;
   if (/[\\/]/.test(name)) { toast('Names cannot contain slashes'); return; }
   const moved = joinPath(dirName(rel), name);
@@ -358,7 +357,7 @@ collabTreeHook = el => {
       const open = e.dir && collabExpanded.has(e.path);
       const cls = ['tree-item', e.path === activeRel ? 'on' : '', !e.dir && !openable.get(e.path) ? 'git-ignored' : ''].filter(Boolean).join(' ');
       rows.push(`<div class="${cls}" data-depth="${depth}" data-path="${escAttr(collabBufferPath(e.path))}" data-collab="${escAttr(e.path)}" ${e.dir ? 'data-dir="1" ' : ''}role="treeitem" aria-level="${depth + 1}"${e.dir ? ` aria-expanded="${open}"` : ''} draggable="false">
-        <span class="chev ${e.dir ? (open ? 'open' : '') : 'none'}">${CHEV}</span><span class="ico">${e.dir ? folderIcon(e.name, open) : fileIcon(e.path)}</span>${treeEdit?.rename === collabBufferPath(e.path) ? treeInputHtml(`Rename ${e.name}`) : `<span class="nm">${e.dir ? `<span class="nm-base">${esc(e.name)}</span>` : fileNameHtml(e.name)}</span>`}</div>`);
+        <span class="chev ${e.dir ? (open ? 'open' : '') : 'none'}">${CHEV}</span><span class="ico">${e.dir ? folderIcon(e.name, open) : fileIcon(e.path)}</span><span class="nm">${e.dir ? `<span class="nm-base">${esc(e.name)}</span>` : fileNameHtml(e.name)}</span></div>`);
       if (open) walk(e.path, depth + 1);
     }
   };

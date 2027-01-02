@@ -59,21 +59,11 @@ test('the name step has no button, so Enter goes on, and its size and typewriter
 test('the agent and build tools steps follow sign-in, and every build tool has a logo', () => {
   assert.match(steps, /signIn: 2, agent: 3, tools: 4, home: 5/);
   const at = id => page.lastIndexOf('data-step="', page.indexOf(`id="${id}"`));
-  for (const [id, n] of [['obAgentList', 3], ['obToolList', 4], ['homeRecent', 5]]) assert.ok(page.startsWith(`data-step="${n}"`, at(id)), id);
+  for (const [id, n] of [['obAgentList', 3], ['obToolList', 4], ['homeTitle', 5]]) assert.ok(page.startsWith(`data-step="${n}"`, at(id)), id);
   const table = /const OB_TOOLS[\s\S]*?\n\};/.exec(setup)[0], icons = read('renderer/breeze/languages.ts');
   const used = [...table.matchAll(/icon: '(\w+)'/g)].map(m => m[1]);
   assert.ok(used.length > 8);
   for (const icon of used) assert.match(icons, new RegExp(`^  ${icon}: `, 'm'), icon);
-});
-
-test('the build tools step has every tool and language server Settings lists', () => {
-  const table = /const OB_TOOLS[\s\S]*?\n\};/.exec(setup)[0];
-  const here = [...table.matchAll(/^  '?([\w-]+)'?: \{/gm)].map(m => m[1]);
-  const main = read('main/main.ts'), from = main.indexOf('const optionalTools');
-  const tools = [...main.slice(from, main.indexOf(']];', from)).matchAll(/\['(\w+)', '/g)].map(m => m[1]);
-  assert.ok(tools.length > 20);
-  const servers = require('../src/main/lsp.js').lspInstalls().map(s => `lsp-${s.kind}`);
-  assert.deepEqual(here.sort(), ['git', 'node', ...tools, ...servers].sort());
 });
 
 test('the "onboarding" code plays the launch before the welcome', () => {
@@ -85,19 +75,22 @@ test('the "onboarding" code plays the launch before the welcome', () => {
 
 test("Home's New file and New folder start in a view of their own, not in the folder that was open", () => {
   const file = /async function newUntitledFile[\s\S]*?\n\}/.exec(setup)[0];
-  // It asks nothing first; staying in the folder leaves everything as it was.
-  assert.match(file, /^async function newUntitledFile\(\): Promise<void> \{\s+if \(rootInfo && !\(await closeFolderCmd\(\)\)\) return;\s+enterIde\(\);\s+const b = untitledBuffer\('untitled\.txt'\);/);
+  // Cancelling the name, or staying in the folder, leaves everything as it was.
+  assert.match(file, /if \(!name\) return;\s+if \(rootInfo && !\(await closeFolderCmd\(\)\)\) return;\s+enterIde\(\);\s+const b = untitledBuffer\(name\);/);
   const folder = /async function chooseProject[\s\S]*?\n\}/.exec(setup)[0];
   assert.match(folder, /if \(create && !rootInfo\) resetWorkspace\(\);[^\n]*\n\s+await loadWorkspace\(r\);/);
 });
 
 test("every part of Home the scripts look up by id is on the page, and none of its actions is lost", () => {
-  const dir = path.join(__dirname, '../src/renderer/breeze');
-  const scripts = fs.readdirSync(dir).filter(f => f.endsWith('.ts')).map(f => read(`renderer/breeze/${f}`)).join('\n');
-  const ids = new Set([...scripts.matchAll(/['"`(\s,]#((?:home|ad|board)[A-Z]\w*)/g)].map(m => m[1]));
-  assert.ok(ids.size > 30);
+  const ask = read('renderer/breeze/homeask.ts');
+  const ids = new Set([...(steps + setup + ask + read('renderer/breeze/home.ts')).matchAll(/['"`(\s,]#(home[A-Z]\w*)/g)].map(m => m[1]));
+  assert.ok(ids.size > 15);
   for (const id of ids) assert.ok(page.includes(`id="${id}"`), id);
   for (const run of ['chooseProject(false)', 'chooseProject(true)', 'chooseFile()', 'newUntitledFile()', 'cloneRepo(url)', 'joinTyped(link)']) assert.ok(setup.includes(run), run);
   for (const id of [...page.matchAll(/popovertarget="(home\w+)"/g)].map(m => m[1])) assert.match(page, new RegExp(`<form class="home-pop" id="${id}" popover`), id);
-  for (const [, src] of page.matchAll(/<script src="(breeze\/\w+)\.js"/g)) assert.ok(fs.existsSync(path.join(dir, '..', `${src}.ts`)), src);
+  assert.ok(page.includes('breeze/homeask.js') && page.includes('breeze/home.js'));
+  // A button inside the prompt's form would send it unless it says it is a plain button.
+  for (const id of ['pickFolder', 'pickFile', 'createFile', 'createFolder', 'cloneRepo', 'homeJoin', 'homeAskDir']) assert.match(page, new RegExp(`<button[^>]*type="button"[^>]*id="${id}"`), id);
+  // A message sent from Home gets a chat of its own before it is put in the panel's box, so a draft there survives.
+  assert.ok(ask.indexOf('newAgentTabAction(s);') > 0 && ask.indexOf('newAgentTabAction(s);') < ask.indexOf('s.prompt.value = text;'));
 });

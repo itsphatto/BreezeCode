@@ -8,7 +8,7 @@
 interface Composer {
   box: HTMLElement;                          // the .composer-box
   meta: HTMLElement;                         // the .cmp-meta line under it
-  surface?: Surface;                         // its chat surface
+  surface?: Surface;                         // its chat surface; Home has none (it sends through the Agents panel, homeask.ts)
   agent?: () => string | null | undefined;   // the agent it sends to, whose plan usage the meter shows; the chosen agent by default
   folder?: () => string | null;              // the folder it sends to; the open project by default
   attach: (files: File[]) => void;
@@ -517,6 +517,7 @@ function refreshComposers(): void {
     if (!c.box.isConnected && !parkedTab(composerTab(c))) { composers.splice(i, 1); continue; }
     paintComposer(c);
   }
+  if (typeof renderHomeLimits === 'function') renderHomeLimits(); // the same numbers, for every agent
 }
 
 // The Agents panel; each board box registers in board.ts.

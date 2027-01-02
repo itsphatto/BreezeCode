@@ -58,7 +58,7 @@ function treeRow(e: DirEntry, p: string, depth: number, decor: ReturnType<typeof
   const icon = e.dir ? folderIcon(e.name, open) : fileIcon(p);
   const nameHtml = e.dir ? `<span class="nm-base">${esc(e.name)}</span>` : fileNameHtml(e.name);
   const renaming = treeEdit?.rename === p;
-  return `<div class="${cls}" data-depth="${depth}" data-path="${escAttr(p)}" ${e.dir ? 'data-dir="1" ' : ''}role="treeitem" aria-level="${depth + 1}"${e.dir ? ` aria-expanded="${open}"` : ''} draggable="${!renaming && !isUntitled(p)}"${showPathTips ? ` title="${escAttr(shownPath(p))}"` : ''}>
+  return `<div class="${cls}" data-depth="${depth}" data-path="${escAttr(p)}" ${e.dir ? 'data-dir="1" ' : ''}role="treeitem" aria-level="${depth + 1}"${e.dir ? ` aria-expanded="${open}"` : ''} draggable="${!renaming}"${showPathTips ? ` title="${escAttr(p)}"` : ''}>
     <span class="chev ${chevClass(e, open)}">${CHEV}</span><span class="ico">${icon}</span>${renaming ? treeInputHtml(`Rename ${e.name}`) : `<span class="nm">${nameHtml}</span>`}${lockTag}${gitTag}${inTag}</div>`;
 }
 // Off: a .js compiled from a .ts beside it (generatedFiles, treecore.ts) is left out of the tree. The tree's right-click
@@ -79,13 +79,12 @@ function togglePathTips(): void {
 // A session guest's Explorer shows the host's shared files instead (collab.ts sets this; true when it drew them).
 let collabTreeHook: ((el: HTMLElement) => boolean) | null = null;
 // The tree as a list, top to bottom. Past TREE_ALL rows only those near the view are in the page; empty space (breeze.css
-// #tree, above the first row and ::after) stands in for the rest. `e` is null for a new entry's name box.
+// #tree::before and ::after) stands in for the rest. `e` is null for a new entry's name box.
 interface TreeLine { e: DirEntry | null; p: string; depth: number; enter: boolean }
 const TREE_ALL = 150, TREE_SPARE = 30;
 let treeLines: TreeLine[] = [], treeDrawn = [0, 0], treeRowH = 26;
 let treeDecor: ReturnType<typeof gitDecor> | null = null;
 function drawTree(el: HTMLElement): void {
-  if (!treeEdit) treeLines = treeLines.filter(l => l.e); // a name box on its way out (endTreeEdit)
   const n = treeLines.length;
   let from = 0, to = n;
   if (n > TREE_ALL) {
@@ -138,26 +137,13 @@ function markTreeCursor(el: HTMLElement): void {
 function renderTree(): void {
   const el = $('#tree');
   treeLines = [];
-  // A name box survives redraws (the watcher, git) with its text and caret.
-  const typing = $<HTMLInputElement>('#treeEditIn', el);
-  if (typing && treeEdit) { treeEdit.value = typing.value; treeEdit.sel = [typing.selectionStart ?? 0, typing.selectionEnd ?? 0]; }
-  treeRendering = true;
-  const shared = collabTreeHook?.(el);
-  treeRendering = false;
-  if (shared) { padTree(el, 0, 0); markTreeCursor(el); bindTreeEdit(el); return; }
+  if (collabTreeHook?.(el)) { padTree(el, 0, 0); markTreeCursor(el); return; }
   if (!rootInfo) {
     padTree(el, 0, 0);
     if (restoringWorkspace) { el.innerHTML = skeletonRows(9); return; }
-    if (!$('#newFiles', el)) el.innerHTML = `<div id="newFiles"></div><div class="side-note">You have not opened a folder yet.<button class="btn btn-primary btn-sm" data-act="file.openFolder">Open Folder</button></div><div id="recentList"></div>`;
-    // New files not saved anywhere yet: a row each, to rename them by (renameEntry).
-    const decor = gitDecor();
-    treeErrs = errorPaths();
-    treeRendering = true;
-    patchRows($('#newFiles', el), openTabs.filter(isUntitled).map(p => treeRow({ name: baseName(p), dir: false }, p, 0, decor, false)));
-    treeRendering = false;
+    el.innerHTML = `<div class="side-note">You have not opened a folder yet.<button class="btn btn-primary btn-sm" data-act="file.openFolder">Open Folder</button></div><div id="recentList"></div>`;
     void renderRecent();
     markTreeCursor(el);
-    bindTreeEdit(el);
     return;
   }
   treeDecor = gitDecor();
@@ -181,6 +167,9 @@ function renderTree(): void {
     }
   };
   walk('', 0);
+  // A name box survives redraws (the watcher, git) with its text and caret.
+  const typing = $<HTMLInputElement>('#treeEditIn', el);
+  if (typing && treeEdit) { treeEdit.value = typing.value; treeEdit.sel = [typing.selectionStart ?? 0, typing.selectionEnd ?? 0]; }
   drawTree(el);
   if (!treeLines.length) el.innerHTML = '<p class="side-note">This folder is empty.</p>';
   for (const l of treeLines) l.enter = false; // animated once, not again as they scroll back
@@ -214,72 +203,42 @@ function bindTreeEdit(el: HTMLElement): void {
     endTreeEdit(e.key === 'Enter' ? input.value.trim() || null : null);
     $('#tree').focus({ preventScroll: true }); // the keys carry on in the tree
   };
-  // The icon follows the ending as it is typed, and an open file's tab follows the whole name.
-  const row = input.parentElement!;
-  if (!ed.folder && !row.dataset.dir) {
-    input.oninput = () => {
-      const name = input.value.trim() || baseName(ed.rename ?? 'untitled');
-      $('.ico', row)!.innerHTML = fileIcon(name);
-      if (ed.rename) showTabName(ed.rename, name);
-    };
-    input.dispatchEvent(new Event('input')); // typed before this redraw
-  }
   // Clicking away keeps what was typed, as in VS Code; an empty box just goes.
   input.onblur = () => { if (!treeRendering) endTreeEdit(input.value.trim() || null); };
-}
-function showTabName(path: string, name: string): void {
-  const tab = $$<HTMLElement>('#tabs [data-tab]').find(t => t.dataset.tab === path);
-  if (!tab) return;
-  $('.ico', tab)!.innerHTML = fileIcon(name);
-  $('.nm', tab)!.innerHTML = fileNameHtml(name);
-  placeTabInk();
 }
 function endTreeEdit(name: string | null): void {
   const ed = treeEdit;
   if (!ed) return;
   treeEdit = null;
-  const finish = () => { if (ed.rename) showTabName(ed.rename, baseName(ed.rename)); renderTree(); ed.done(name); };
+  const finish = () => { renderTree(); ed.done(name); };
   const input = $<HTMLInputElement>('#treeEditIn');
   const ms = input ? growTreeEdit(input, ed, true) : 0;
   if (ms) setTimeout(finish, ms); else finish(); // a timer, since a redraw meanwhile drops the animation
 }
-// A new entry's row opens up from nothing (and closes back); a rename is typed over the name where it stands. Returns how
-// long it runs.
+// A new entry's row opens up from nothing (and closes back); a rename's box widens out of the name (and back in).
+// Returns how long it runs.
 function growTreeEdit(input: HTMLInputElement, ed: TreeEdit, out: boolean): number {
   const row = input.closest<HTMLElement>('.tree-item');
-  if (ed.rename != null || !row) return 0;
   const timing: KeyframeAnimationOptions = { duration: out ? 150 : 300, easing: SPRING, direction: out ? 'reverse' : 'normal', fill: out ? 'forwards' : 'none' };
-  const cs = getComputedStyle(row);
-  row.style.overflow = 'hidden';
-  row.animate([
-    { height: '0px', paddingBlock: '0px', borderBlockWidth: '0px', opacity: 0, transform: 'scale(.96)' },
-    { height: cs.height, paddingBlock: cs.paddingTop, borderBlockWidth: cs.borderTopWidth, opacity: 1, transform: 'none' },
-  ], timing).onfinish = () => { if (!out) row.style.overflow = ''; };
+  input.animate([{ borderColor: 'transparent' }], timing); // its blue edge fades with it, never a lone blue line
+  if (ed.rename == null && row) {
+    const cs = getComputedStyle(row);
+    row.style.overflow = 'hidden';
+    row.animate([
+      { height: '0px', paddingBlock: '0px', borderBlockWidth: '0px', opacity: 0, transform: 'scale(.96)' },
+      { height: cs.height, paddingBlock: cs.paddingTop, borderBlockWidth: cs.borderTopWidth, opacity: 1, transform: 'none' },
+    ], timing).onfinish = () => { if (!out) row.style.overflow = ''; };
+  } else {
+    input.animate([{ opacity: 0, transform: 'scaleX(.4)' }, { opacity: 1, transform: 'none' }], timing);
+  }
   return timing.duration as number;
 }
-function nameInTab(p: string, initial: string): Promise<string | null> {
-  const tab = $$<HTMLElement>('#tabs [data-tab]').find(t => t.dataset.tab === p);
-  if (!tab) return askName('Rename', initial, 'Rename');
-  return new Promise(done => {
-    renameInline($('.nm', tab)!, initial, name => { $('.ico', tab)!.innerHTML = fileIcon(p); done(name); }, 'File name');
-    const input = $<HTMLInputElement>('.rename-input', tab)!, dot = initial.lastIndexOf('.');
-    input.maxLength = 255;
-    input.setSelectionRange(0, dot > 0 ? dot : initial.length);
-    input.oninput = () => { $('.ico', tab)!.innerHTML = fileIcon(input.value.trim() || p); placeTabInk(); };
-  });
-}
-// The name is typed in the tree (opening the Explorer, and the folders it sits in). The dialog is only for when there is
-// no tree to type in.
+// The name box in the tree when the explorer is showing (opening the folders it sits in), else the dialog.
 async function nameInTree(edit: { dir: string; folder: boolean; rename?: string }, title: string, initial: string, okLabel: string): Promise<string | null> {
-  const p = edit.rename, untitled = isUntitled(p), shared = p != null && collabRelOf(p) != null;
-  // A new file is in the tree only while no folder is open; with one open it is named on its tab.
-  if (untitled && (rootInfo || $('#tree [data-collab]'))) return nameInTab(p!, initial);
-  const showing = () => $('#tree').checkVisibility({ visibilityProperty: true }); // a closed side bar is only hidden
-  if (!showing() && (rootInfo || untitled || shared)) showView('files', true);
-  if (!(rootInfo || untitled || shared) || !showing()) return askName(title, initial, okLabel);
+  if (!rootInfo || !$('#tree').offsetParent) return askName(title, initial, okLabel);
   endTreeEdit(null); // a box already open gives way
   const dirs: string[] = [];
-  if (!untitled && !shared) for (let d = edit.rename != null ? dirName(edit.rename) : edit.dir; d; d = dirName(d)) dirs.push(d);
+  for (let d = edit.rename != null ? dirName(edit.rename) : edit.dir; d; d = dirName(d)) dirs.push(d);
   dirs.forEach(d => expanded.add(d));
   await Promise.all(dirs.filter(d => !dirCache.has(d)).map(loadDir));
   const dot = initial.lastIndexOf('.');
@@ -341,7 +300,7 @@ async function renderRecent(): Promise<void> {
   const recent = await api.fs.recent().catch(() => []);
   const el = document.getElementById('recentList');
   if (!el || !recent.length) return;
-  const rows = recent.map(r => `<div class="tree-item" data-recent="${escAttr(r.path)}"${showPathTips ? ` title="${escAttr(r.path)}"` : ''}><span class="ico">${folderIcon(r.name, false)}</span><span class="nm">${esc(r.name)}</span></div>`);
+  const rows = recent.map(r => `<div class="tree-item" data-recent="${escAttr(r.path)}"${showPathTips ? ` title="${escAttr(r.path)}"` : ''}><span class="ico">${svgIcon('chevronRight', 14)}</span><span class="nm">${esc(r.name)}</span></div>`);
   el.innerHTML = '<div class="side-head pl-8">Recent</div>' + rows.join('');
 }
 $('#tree').addEventListener('click', e => {
@@ -353,10 +312,6 @@ $('#tree').addEventListener('click', e => {
   if (t.dataset.collab != null) { collabTreeClick(t.dataset.collab, !!t.dataset.dir); return; } // a session guest's shared file
   treeSel = p;
   if (t.dataset.dir) void toggleDir(p); else openFile(p);
-});
-$('#tree').addEventListener('dblclick', e => {
-  const p = (e.target as HTMLElement).closest<HTMLElement>('[data-path]')?.dataset.path;
-  if (isUntitled(p) && !(e.target as HTMLElement).closest('.tree-input')) background(renameEntry(p!));
 });
 // The arrow keys, as in other file trees: up and down move, right opens a folder or goes into it, left closes it or goes
 // to the folder it is in, Enter and Space do what a click does.
@@ -498,8 +453,6 @@ document.addEventListener('dragend', () => {
 $('#tree').addEventListener('contextmenu', e => {
   e.preventDefault();
   if ((e.target as HTMLElement).closest('.tree-input')) return; // right-clicking a name box keeps it open
-  const fresh = (e.target as HTMLElement).closest<HTMLElement>('[data-path]')?.dataset.path;
-  if (isUntitled(fresh)) { popupMenu(e.clientX, e.clientY, [{ label: 'Rename', key: 'F2', run: () => background(renameEntry(fresh!)) }, { label: 'Close', run: () => closeTab(fresh!) }]); return; }
   if (!rootInfo) return;
   // The menu key: the row the arrow keys are on.
   const byKey = e.target === e.currentTarget && e.button !== 2 ? $('#treeCursor') : null;
@@ -637,7 +590,7 @@ async function renameEntry(p: string): Promise<void> {
 }
 async function moveEntry(p: string, to: string): Promise<void> {
   if (p === to || bigMoveRefused(p)) return;
-  if (!isUntitled(p)) try { await api.fs.rename(p, to); } catch (e) { toastError(errMsg(e)); return; }
+  try { await api.fs.rename(p, to); } catch (e) { toastError(errMsg(e)); return; }
   const move = (x: string) => {
     if (x === p) return to;
     return x.startsWith(p + '/') ? to + x.slice(p.length) : x;
@@ -666,8 +619,7 @@ async function moveEntry(p: string, to: string): Promise<void> {
   expanded.clear();
   for (const d of dirs) expanded.add(move(d));
   dirCache.clear();
-  if (rootInfo) await refreshTree(); else renderTree();
-  renderTabs(); renderEditor(); saveSession();
+  await refreshTree(); renderTabs(); renderEditor(); saveSession();
 }
 const binName = () => (isDesktop && navigator.userAgent.includes('Windows') ? 'Recycle Bin' : 'Trash');
 // No confirm: it goes to the Recycle Bin, and Ctrl+Z puts it straight back (undoAppAction, 'tree-delete').
